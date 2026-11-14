@@ -66,6 +66,10 @@ def test_sanitize_string_helper():
     assert '\x00' not in cleaned
     assert '..' in cleaned or 'test' in cleaned  # slashes stripped
 
+    # Preserves apostrophes in fighter / athlete names
+    name_with_apostrophe = "Sean O'Malley"
+    assert sanitize_string(name_with_apostrophe) == "Sean O'Malley"
+
 
 def test_cors_configuration():
     origins = get_allowed_cors_origins()

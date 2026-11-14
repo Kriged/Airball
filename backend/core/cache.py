@@ -149,9 +149,9 @@ class Cache:
         finally:
             if not wait:
                 with self.lock:
+                    wait_event.set()
                     if key in self.inflight:
                         del self.inflight[key]
-                wait_event.set()
 
 
 # Singleton cache instance shared across all adapters. Local Cache() instances remain

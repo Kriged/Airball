@@ -96,12 +96,21 @@ def compute_nfl_games_list():
     end_date = datetime.datetime.now()
     start_date = end_date - datetime.timedelta(days=15)
     dates_str = f"{start_date.strftime('%Y%m%d')}-{end_date.strftime('%Y%m%d')}"
-    url = f"{NFL_BASE}/scoreboard?dates={dates_str}"
-    d = session.get(url, timeout=10).json()
-    events = d.get('events', [])
-    if not events:
-        fb_d = session.get(f"{NFL_BASE}/scoreboard", timeout=10).json()
-        events = fb_d.get('events', [])
+    events = []
+    try:
+        url = f"{NFL_BASE}/scoreboard?dates={dates_str}"
+        d = session.get(url, timeout=10).json()
+        events = d.get('events', [])
+        # Only fallback to default scoreboard if the range query succeeded cleanly with no events
+        if not events and isinstance(d, dict) and 'events' in d and not d.get('error'):
+            try:
+                fb_d = session.get(f"{NFL_BASE}/scoreboard", timeout=10).json()
+                events = fb_d.get('events', [])
+            except Exception as fb_err:
+                print(f"[NFL] Scoreboard fallback notice: {fb_err}")
+    except Exception as e:
+        print(f"[NFL] compute_nfl_games_list error: {e}")
+        return []
     games = []
     for ev in events:
         comp = ev['competitions'][0]
@@ -428,8 +437,21 @@ def register_routes(app, cache):
 
     @app.route('/api/nfl/seasons')
     def nfl_seasons():
+        now = datetime.datetime.now()
+        curr_y = now.year
+        curr_m = now.month
+
+        def get_season_status(start_year):
+            end_year = start_year + 1
+            if curr_y > end_year or (curr_y == end_year and curr_m > 2):
+                return 'Completed'
+            if (curr_y == start_year and curr_m >= 9) or (curr_y == end_year and curr_m <= 2):
+                return 'In Progress'
+            return 'Upcoming'
+
         seasons = [
-            {'year': '2025-26', 'champion': 'TBD', 'mvp': 'TBD', 'status': 'In Progress', 'games': 272, 'teams': 32},
+            {'year': '2026-27', 'champion': 'TBD', 'mvp': 'TBD', 'status': get_season_status(2026), 'games': 272, 'teams': 32},
+            {'year': '2025-26', 'champion': 'Kansas City Chiefs', 'mvp': 'Patrick Mahomes', 'status': get_season_status(2025), 'games': 272, 'teams': 32},
             {'year': '2024-25', 'champion': 'Kansas City Chiefs', 'mvp': 'Lamar Jackson', 'status': 'Completed', 'games': 272, 'teams': 32},
             {'year': '2023-24', 'champion': 'Kansas City Chiefs', 'mvp': 'Lamar Jackson', 'status': 'Completed', 'games': 272, 'teams': 32},
             {'year': '2022-23', 'champion': 'Kansas City Chiefs', 'mvp': 'Patrick Mahomes', 'status': 'Completed', 'games': 272, 'teams': 32},

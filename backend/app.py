@@ -91,7 +91,7 @@ def health_check():
 
 
 # Register all sport adapters (NBA, NFL, UFC)
-register_all_sports(app, cache)
+_sport_prewarms = register_all_sports(app, cache)
 
 # Register TheSportsDB logo/photo routes
 _prewarm_tsdb = register_tsdb(app, cache)

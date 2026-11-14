@@ -20,7 +20,11 @@ SPORT_ADAPTERS = {
 
 
 def register_all_sports(app, cache):
-    """Register all sport adapters' routes on the Flask app."""
+    """Register all sport adapters' routes on the Flask app and return prewarm functions."""
+    prewarm_fns = {}
     for sport, register_fn in SPORT_ADAPTERS.items():
-        register_fn(app, cache)
+        fn = register_fn(app, cache)
+        if callable(fn):
+            prewarm_fns[sport] = fn
         print(f"[REGISTRY] Registered {sport.upper()} routes")
+    return prewarm_fns

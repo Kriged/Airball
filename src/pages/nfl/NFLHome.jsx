@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { cachedFetch, getCached, setCached, getSportCacheKey } from '../../utils/cache';
 import { useSportPolling } from '../../utils/polling';
+import { useStreamDelay } from '../../utils/streamDelay';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import { useTimezone } from '../../context/useTimezone';
 import './NFL.css';
@@ -14,6 +15,7 @@ function NFLHome() {
   const cached = getCached(cacheKey, 30000);
   const [games, setGames] = useState(cached && Array.isArray(cached.data) ? cached.data : []);
   const [standings, setStandings] = useState(null);
+  const [streamDelay] = useStreamDelay();
 
   const teamLogos = useTeamLogos('nfl');
   const hasLiveGame = games.some((g) => g.status === 'LIVE');
@@ -26,6 +28,7 @@ function NFLHome() {
     {
       sport: 'nfl',
       isLive: hasLiveGame,
+      delaySeconds: streamDelay,
       onData: (data) => {
         if (!Array.isArray(data)) return;
         setGames(data);

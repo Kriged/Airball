@@ -130,6 +130,7 @@ function NFLPlayers() {
         <PlayerModal
           player={selectedPlayer}
           teamName={selectedPlayer.team}
+          sport="nfl"
           onClose={() => setSelectedPlayer(null)}
         />
       )}

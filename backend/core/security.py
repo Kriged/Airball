@@ -7,7 +7,7 @@ import os
 import logging
 import threading
 from collections import defaultdict
-from flask import request, jsonify, current_app
+from flask import request, jsonify, current_app, g
 
 logger = logging.getLogger("airball.security")
 
@@ -105,11 +105,14 @@ SAFE_DATE_REGEX = re.compile(r"^\d{4}-?\d{2}-?\d{2}$")
 
 
 def sanitize_string(val, max_len=100):
-    """Sanitize arbitrary user string input, stripping dangerous chars."""
+    """Sanitize arbitrary user string input, stripping dangerous chars.
+    
+    Retains single quotes (apostrophes) to support names like Sean O'Malley.
+    """
     if not val or not isinstance(val, str):
         return ""
-    # Strip null bytes, script characters, path traversals
-    clean = re.sub(r'[\x00\r\n\t<>"\'/\\]', '', val).strip()
+    # Strip null bytes, script characters, HTML tags, path traversals
+    clean = re.sub(r'[\x00\r\n\t<>"/\\]', '', val).strip()
     return clean[:max_len]
 
 
@@ -181,6 +184,9 @@ def register_security_middleware(app):
             client_ip = get_client_ip()
             allowed, reason, retry_after = limiter.acquire(client_ip)
             if not allowed:
+                # Tag request so after_request does NOT release a slot
+                # that was never acquired.
+                g.rate_limit_acquired = False
                 resp = jsonify({
                     "error": "Too many requests. Please slow down.",
                     "status": 429
@@ -189,6 +195,7 @@ def register_security_middleware(app):
                 resp.headers["Retry-After"] = str(retry_after)
                 resp.headers["Cache-Control"] = "no-store"
                 return resp
+            g.rate_limit_acquired = True
 
         # Input validation runs on all requests
         validation_error = validate_request_inputs()
@@ -203,10 +210,11 @@ def register_security_middleware(app):
 
     @app.after_request
     def security_after_request(response):
-        # Release in-flight concurrency count
+        # Release in-flight concurrency count only if acquire() succeeded.
         if not current_app.config.get("TESTING"):
-            client_ip = get_client_ip()
-            limiter.release(client_ip)
+            if getattr(g, 'rate_limit_acquired', False):
+                client_ip = get_client_ip()
+                limiter.release(client_ip)
 
         # Apply security headers
         headers = response.headers

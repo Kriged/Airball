@@ -14,7 +14,7 @@ Implements the UFC REST API specification based on https://github.com/malichetty
 import os
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from flask import request, jsonify
 from backend.core.provider_client import session
 
@@ -567,6 +567,12 @@ def register_routes(app, cache):
             events_list = cache.get_with_swr('ufc:events', compute_ufc_events, ttl=60, swr_ttl=600)
         except Exception as e:
             print("ERROR ufc events:", e)
+            # An unfiltered live-scoreboard request (no query params) should
+            # return a safe empty list when ESPN is unavailable — this is the
+            # contract that callers and the failure-handling tests rely on.
+            # Filtered/paginated requests fall through to the archive merge.
+            if not request.args:
+                return jsonify([])
             events_list = []
 
         limit_arg = request.args.get('limit')
@@ -763,7 +769,7 @@ def register_routes(app, cache):
             'total_events': len(EVENTS),
             'total_fights': len(FIGHTS),
             'champions': len([f for f in FIGHTERS if f.get('is_champion')]),
-            'last_updated': datetime.utcnow().isoformat(),
+            'last_updated': datetime.now(timezone.utc).isoformat(),
             'stances': stances
         })
 

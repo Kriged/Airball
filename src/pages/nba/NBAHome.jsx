@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { cachedFetch, getCached, setCached } from '../../utils/cache';
 import { courtAudio } from '../../utils/audio';
 import { useSportPolling } from '../../utils/polling';
+import { useStreamDelay } from '../../utils/streamDelay';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import ScorebugHero from '../../components/ScorebugHero';
 import ShotChart from '../../components/ShotChart';
@@ -28,7 +29,7 @@ function Home() {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [playerModalTeam, setPlayerModalTeam] = useState('');
   const [scoreFlashing, setScoreFlashing] = useState(false);
-  const [antiSpoilerDelay, setAntiSpoilerDelay] = useState(0);
+  const [antiSpoilerDelay, setAntiSpoilerDelay] = useStreamDelay();
 
   // Play-by-play state - populated from live API only
   const [pbpList, setPbpList] = useState([]);
@@ -58,6 +59,7 @@ function Home() {
       sport: 'nba',
       isLive: hasLiveGame,
       retryOnEmpty: true,
+      delaySeconds: antiSpoilerDelay,
       onData: (data) => {
         if (!Array.isArray(data)) return;
         setGames(data);

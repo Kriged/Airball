@@ -57,6 +57,7 @@ export function useSportPolling(fetchFn, {
   isLive = false,
   disabled = false,
   retryOnEmpty = false,
+  delaySeconds = 0,
   onData,
 } = {}) {
   const [data, setData]       = useState(null);
@@ -67,6 +68,8 @@ export function useSportPolling(fetchFn, {
   const [retrying, setRetrying] = useState(false);
   const mountedRef             = useRef(true);
   const intervalRef            = useRef(null);
+  const delayTimerRef          = useRef(null);
+  const hasDeliveredInitial    = useRef(false);
   const onDataRef              = useRef(onData);
   useEffect(() => {
     onDataRef.current = onData;
@@ -84,10 +87,24 @@ export function useSportPolling(fetchFn, {
       if (!mountedRef.current) return;
       setDetectedLive(containsLiveGame(result));
       setRetrying(retryOnEmpty && isEmptyResult(result));
-      if (onDataRef.current) {
-        onDataRef.current(result);
+
+      const deliver = () => {
+        if (!mountedRef.current) return;
+        if (onDataRef.current) {
+          onDataRef.current(result);
+        } else {
+          setData(result);
+        }
+      };
+
+      const delayMs = Math.max(0, parseInt(delaySeconds, 10) || 0) * 1000;
+      // When stream sync delay is active, delay live updates on subsequent polls
+      if (delayMs > 0 && hasDeliveredInitial.current && containsLiveGame(result)) {
+        if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
+        delayTimerRef.current = setTimeout(deliver, delayMs);
       } else {
-        setData(result);
+        hasDeliveredInitial.current = true;
+        deliver();
       }
       setError(null);
     } catch (err) {
@@ -97,7 +114,7 @@ export function useSportPolling(fetchFn, {
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [fetchFn, retryOnEmpty]);
+  }, [fetchFn, retryOnEmpty, delaySeconds]);
 
   useEffect(() => {
     const updateVisibility = () => setVisible(documentIsVisible());
@@ -130,6 +147,7 @@ export function useSportPolling(fetchFn, {
     return () => {
       mountedRef.current = false;
       clearInterval(intervalRef.current);
+      if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
     };
   }, []);
 

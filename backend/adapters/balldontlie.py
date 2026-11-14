@@ -75,10 +75,11 @@ _MEMORY_CACHE = {}
 
 
 def _request_headers():
-    return {
-        "Authorization": get_api_key(),
-        "Accept": "application/json"
-    }
+    headers = {"Accept": "application/json"}
+    api_key = get_api_key()
+    if api_key:
+        headers["Authorization"] = api_key
+    return headers
 
 
 def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):

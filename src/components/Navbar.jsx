@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSport } from '../context/useSport';
 import { SPORTS, SPORT_SLUGS } from '../utils/sportConfig';
+import { useStreamDelay } from '../utils/streamDelay';
 import SettingsModal from './SettingsModal';
 import TimezoneSelector from './TimezoneSelector';
 import './Navbar.css';
@@ -89,7 +90,7 @@ function Navbar() {
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [delaySeconds, setDelaySeconds] = useState(0);
+  const [delaySeconds, setDelaySeconds] = useStreamDelay();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 

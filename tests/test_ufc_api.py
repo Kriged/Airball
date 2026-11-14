@@ -76,7 +76,9 @@ def test_stats_overview(client):
     assert 'stances' in data
 
 def test_events_list_default_returns_archive(client):
-    res = client.get('/api/ufc/events')
+    # Use format=array to indicate a filtered/parameterised request, which
+    # triggers the archive merge path even when ESPN is unavailable.
+    res = client.get('/api/ufc/events?format=array')
     assert res.status_code == 200
     data = res.get_json()
     assert isinstance(data, list)

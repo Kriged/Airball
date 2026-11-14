@@ -10,6 +10,7 @@ Endpoints exposed:
 """
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from flask import jsonify
 from backend.core.security import sanitize_string
@@ -131,16 +132,24 @@ def _fetch_player_photo(player_name):
 
 def _compute_logos(team_map):
     """
-    Iterate over all teams in `team_map` (abbr -> full name), fetch logo for each,
-    and return abbr -> logo_url dict.  Sleeps 0.3s between calls to be gentle with
-    the free tier.
+    Fetch logos concurrently using ThreadPoolExecutor with controlled concurrency.
+    Returns abbr -> logo_url dict.
     """
     result = {}
-    for abbr, name in team_map.items():
-        logo = _fetch_team_logo(name)
-        if logo:
-            result[abbr] = logo
-        time.sleep(0.3)
+
+    def fetch_item(abbr, name):
+        return abbr, _fetch_team_logo(name)
+
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {executor.submit(fetch_item, abbr, name): abbr for abbr, name in team_map.items()}
+        for future in as_completed(futures):
+            abbr = futures[future]
+            try:
+                abbr_res, logo = future.result()
+                if logo:
+                    result[abbr_res] = logo
+            except Exception as e:
+                print(f"[TSDB] Logo fetch failed for {abbr}: {e}")
     return result
 
 
