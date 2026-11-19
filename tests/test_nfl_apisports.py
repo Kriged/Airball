@@ -10,13 +10,73 @@ def client():
     with app.test_client() as client:
         yield client
 
-def test_nfl_apisports_status(client):
+def test_nfl_apisports_status(client, monkeypatch):
+    from backend.core.cache import cache
+    cache.store.pop('nfl:apisports:status', None)
+    monkeypatch.setenv('API_SPORTS_KEY', 'secret_prefix_9988_suffix')
     res = client.get('/api/nfl/apisports/status')
     assert res.status_code == 200
     data = res.get_json()
     assert data['status'] == 'active'
     assert data['provider'] == 'API-Sports'
-    assert 'd0b5' in data['api_key']
+    assert data['is_configured'] is True
+    assert data['api_key'] == '***configured***'
+    assert 'secret' not in data['api_key']
+    assert 'suffix' not in data['api_key']
+
+
+def test_nfl_apisports_standings_win_pct_calculation(monkeypatch):
+    from backend.adapters import apisports_nfl
+
+    sample_payload = {
+        'response': [
+            {
+                'conference': 'American Football Conference',
+                'division': 'AFC West',
+                'position': 1,
+                'team': {'id': 17, 'name': 'Kansas City Chiefs', 'logo': None},
+                'games': {'won': 12, 'lost': 5, 'ties': 0},
+                'streak': 'W4',
+                'points': {'for': 385, 'against': 300, 'difference': 85},
+            },
+            {
+                'conference': 'National Football Conference',
+                'division': 'NFC East',
+                'position': 2,
+                'team': {'id': 1, 'name': 'Tie Team', 'logo': None},
+                'games': {'won': 8, 'lost': 8, 'ties': 1},
+                'streak': 'L1',
+                'points': {'for': 310, 'against': 310, 'difference': 0},
+            },
+            {
+                'conference': 'National Football Conference',
+                'division': 'NFC North',
+                'position': 3,
+                'team': {'id': 2, 'name': 'Zero Games', 'logo': None},
+                'games': {'won': 0, 'lost': 0, 'ties': 0},
+                'streak': 'W0',
+                'points': {'for': 0, 'against': 0, 'difference': 0},
+            },
+        ]
+    }
+    monkeypatch.setattr(apisports_nfl, 'fetch_apisports', lambda *args, **kwargs: sample_payload)
+
+    standings = apisports_nfl.get_standings(season=2024)
+    kc = standings['AFC'][0]
+    assert kc['pct'] == '0.706'
+    assert kc['streak'] == 'W4'
+    tie_team = standings['NFC'][0]
+    assert tie_team['pct'] == '0.500'
+    zero_team = standings['NFC'][1]
+    assert zero_team['pct'] == '.000'
+
+
+def test_nfl_apisports_cache_lock_present():
+    from backend.adapters import apisports_nfl
+    assert hasattr(apisports_nfl, '_MEMORY_CACHE_LOCK')
+    with apisports_nfl._MEMORY_CACHE_LOCK:
+        assert isinstance(apisports_nfl._MEMORY_CACHE, dict)
+
 
 def test_nfl_apisports_teams(client):
     res = client.get('/api/nfl/apisports/teams')

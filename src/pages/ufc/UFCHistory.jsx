@@ -12,7 +12,7 @@ function UFCHistory() {
   const [activeTab, setActiveTab] = useState('seasons'); // 'seasons' | 'fights'
   const [selectedYear, setSelectedYear] = useState('2026');
   const [yearEvents, setYearEvents] = useState([]);
-  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [loadingEvents, setLoadingEvents] = useState(true);
 
   // Fights archive search
   const [fightQuery, setFightQuery] = useState('');
@@ -20,50 +20,88 @@ function UFCHistory() {
   const [loadingFights, setLoadingFights] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     cachedResponseFetch('/api/ufc/history')
       .then(r => r.ok ? r.json() : [])
       .then(d => {
+        if (cancelled) return;
         setHistory(d || []);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
-  // Fetch events for selected year
+  // Fetch events for selected year with cancellation guard against race conditions
   useEffect(() => {
     if (activeTab !== 'seasons' || !selectedYear) return;
-    setLoadingEvents(true);
-    cachedResponseFetch(`/api/ufc/events?year=${selectedYear}&limit=100`)
-      .then(r => r.ok ? r.json() : [])
-      .then(d => {
-        const list = Array.isArray(d) ? d : (d?.data || []);
-        setYearEvents(list);
-        setLoadingEvents(false);
-      })
-      .catch(() => setLoadingEvents(false));
-  }, [selectedYear, activeTab]);
-
-  // Fetch fights when in fights search mode
-  useEffect(() => {
-    if (activeTab !== 'fights') return;
     let cancelled = false;
-    setLoadingFights(true);
-    const url = fightQuery.trim()
-      ? `/api/ufc/fights?search=${encodeURIComponent(fightQuery.trim())}&limit=50`
-      : `/api/ufc/fights?limit=30`;
-
-    cachedResponseFetch(url)
+    cachedResponseFetch(`/api/ufc/events?year=${selectedYear}&limit=100`)
       .then(r => r.ok ? r.json() : [])
       .then(d => {
         if (cancelled) return;
         const list = Array.isArray(d) ? d : (d?.data || []);
-        setFightsResults(list);
-        setLoadingFights(false);
+        setYearEvents(list);
+        setLoadingEvents(false);
       })
-      .catch(() => { if (!cancelled) setLoadingFights(false); });
+      .catch(() => {
+        if (!cancelled) setLoadingEvents(false);
+      });
 
     return () => { cancelled = true; };
+  }, [selectedYear, activeTab]);
+
+  // Fetch fights when in fights search mode (300ms debounce on search input)
+  useEffect(() => {
+    if (activeTab !== 'fights') return;
+    let cancelled = false;
+    const trimmed = fightQuery.trim();
+    const delayMs = trimmed ? 300 : 0;
+
+    const timer = setTimeout(() => {
+      const url = trimmed
+        ? `/api/ufc/fights?search=${encodeURIComponent(trimmed)}&limit=50`
+        : `/api/ufc/fights?limit=30`;
+
+      cachedResponseFetch(url)
+        .then(r => r.ok ? r.json() : [])
+        .then(d => {
+          if (cancelled) return;
+          const list = Array.isArray(d) ? d : (d?.data || []);
+          setFightsResults(list);
+          setLoadingFights(false);
+        })
+        .catch(() => { if (!cancelled) setLoadingFights(false); });
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [fightQuery, activeTab]);
+
+  const handleTabChange = (nextTab) => {
+    if (nextTab === activeTab) return;
+    if (nextTab === 'seasons') {
+      setLoadingEvents(true);
+    } else if (nextTab === 'fights') {
+      setLoadingFights(true);
+    }
+    setActiveTab(nextTab);
+  };
+
+  const handleSelectYear = (year) => {
+    if (year === selectedYear) return;
+    setLoadingEvents(true);
+    setSelectedYear(year);
+  };
+
+  const handleFightQueryChange = (value) => {
+    setLoadingFights(true);
+    setFightQuery(value);
+  };
 
   return (
     <PageLayout
@@ -77,13 +115,13 @@ function UFCHistory() {
       <div className="filter-tabs" id="ufc-history-mode-tabs" style={{ marginBottom: '24px' }}>
         <button
           className={`filter-tab ${activeTab === 'seasons' ? 'active' : ''}`}
-          onClick={() => setActiveTab('seasons')}
+          onClick={() => handleTabChange('seasons')}
         >
           📅 By Season / Year
         </button>
         <button
           className={`filter-tab ${activeTab === 'fights' ? 'active' : ''}`}
-          onClick={() => setActiveTab('fights')}
+          onClick={() => handleTabChange('fights')}
         >
           🥊 Search All Historical Fights
         </button>
@@ -112,7 +150,7 @@ function UFCHistory() {
                     <div
                       className={`season-card ${isSelected ? 'active' : ''}`}
                       key={item.year}
-                      onClick={() => setSelectedYear(item.year)}
+                      onClick={() => handleSelectYear(item.year)}
                       style={{
                         cursor: 'pointer',
                         borderColor: isSelected ? '#ffffff' : undefined,
@@ -248,7 +286,7 @@ function UFCHistory() {
               type="text"
               placeholder="Search across 2,275 historical fights by fighter or event (e.g. McGregor, Oliveira, Jones, UFC 300)..."
               value={fightQuery}
-              onChange={e => setFightQuery(e.target.value)}
+              onChange={e => handleFightQueryChange(e.target.value)}
             />
           </div>
 

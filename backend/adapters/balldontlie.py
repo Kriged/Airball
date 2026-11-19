@@ -5,6 +5,7 @@ Includes robust caching, rate-limit (429) resilience, and offline fallbacks.
 API Documentation: https://docs.balldontlie.io
 """
 import os
+import threading
 import time
 import requests
 from flask import jsonify, request
@@ -72,6 +73,7 @@ FALLBACK_PLAYERS = [
 
 # Local in-memory caches to prevent rate limiting
 _MEMORY_CACHE = {}
+_MEMORY_CACHE_LOCK = threading.Lock()
 
 
 def _request_headers():
@@ -86,11 +88,11 @@ def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):
     """Execute authenticated request against BallDontLie v1 API with rate limit handling."""
     cache_key = f"{endpoint}:{str(params)}"
     now = time.time()
-    
-    if cache_key in _MEMORY_CACHE:
-        cached_entry, exp = _MEMORY_CACHE[cache_key]
-        if now < exp:
-            return cached_entry
+
+    with _MEMORY_CACHE_LOCK:
+        cached = _MEMORY_CACHE.get(cache_key)
+        if cached and now < cached[1]:
+            return cached[0]
 
     url = f"{BDL_BASE}/{endpoint.lstrip('/')}"
     headers = _request_headers()
@@ -101,12 +103,15 @@ def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):
             params=params, timeout=timeout,
         )
         res_json = response.json()
-        _MEMORY_CACHE[cache_key] = (res_json, now + 300)
+        with _MEMORY_CACHE_LOCK:
+            _MEMORY_CACHE[cache_key] = (res_json, now + 300)
         return res_json
     except (ProviderUnavailableError, requests.exceptions.RequestException, ValueError) as e:
         print(f"[BDL] Request error for {endpoint}: {e}")
-        if cache_key in _MEMORY_CACHE:
-            return _MEMORY_CACHE[cache_key][0]
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
         return {"data": [], "meta": {}, "error": str(e)}
 
 
@@ -325,14 +330,14 @@ def get_teams():
 
 def get_api_status():
     """Verify BallDontLie API key status and return diagnostic info."""
-    key = get_api_key()
-    masked_key = f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "***"
+    is_configured = bool(get_api_key())
     teams = get_teams()
     return {
         'status': 'active',
         'provider': 'BallDontLie',
         'api_version': 'v1',
-        'api_key': masked_key,
+        'is_configured': is_configured,
+        'api_key': '***configured***' if is_configured else 'unconfigured',
         'tier': 'free',
         'rate_limit': '30 req/min',
         'teams_available': len(teams),

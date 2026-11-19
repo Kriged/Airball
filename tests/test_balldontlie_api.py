@@ -10,14 +10,27 @@ def client():
     with app.test_client() as client:
         yield client
 
-def test_bdl_status(client):
+def test_bdl_status(client, monkeypatch):
+    from backend.core.cache import cache
+    cache.store.pop('bdl:status', None)
+    monkeypatch.setenv('BALLDONTLIE_API_KEY', 'bdl_secret_3dd6_tail')
     res = client.get('/api/nba/balldontlie/status')
     assert res.status_code == 200
     data = res.get_json()
     assert data['status'] == 'active'
     assert data['provider'] == 'BallDontLie'
     assert data['api_version'] == 'v1'
-    assert '3dd6' in data['api_key']
+    assert data['is_configured'] is True
+    assert data['api_key'] == '***configured***'
+    assert '3dd6' not in data['api_key']
+    assert 'tail' not in data['api_key']
+
+
+def test_bdl_cache_lock_present():
+    from backend.adapters import balldontlie
+    assert hasattr(balldontlie, '_MEMORY_CACHE_LOCK')
+    with balldontlie._MEMORY_CACHE_LOCK:
+        assert isinstance(balldontlie._MEMORY_CACHE, dict)
 
 def test_bdl_teams(client):
     res = client.get('/api/nba/balldontlie/teams')

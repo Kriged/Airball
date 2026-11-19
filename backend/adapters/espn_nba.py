@@ -151,11 +151,21 @@ def extract_line_score(competitor):
 
 
 def map_espn_event(ev):
-    comp = ev['competitions'][0]
-    home_team = next(c for c in comp['competitors'] if c['homeAway'] == 'home')
-    away_team = next(c for c in comp['competitors'] if c['homeAway'] == 'away')
-    status_name = ev['status']['type'].get('name', '')
-    status_type = ev['status']['type']
+    competitions = ev.get('competitions') or []
+    if not competitions:
+        return None
+    comp = competitions[0]
+    competitors = comp.get('competitors') or []
+    home_team = next((c for c in competitors if c.get('homeAway') == 'home'), None)
+    away_team = next((c for c in competitors if c.get('homeAway') == 'away'), None)
+    if not home_team or not away_team:
+        return None
+
+    home_team_info = home_team.get('team') or {}
+    away_team_info = away_team.get('team') or {}
+    status_obj = ev.get('status') or {}
+    status_type = status_obj.get('type') or {}
+    status_name = status_type.get('name', '')
     is_postponed = 'POSTPONED' in status_name
     is_delayed = 'DELAYED' in status_name
     if not is_postponed and not is_delayed and (
@@ -166,18 +176,18 @@ def map_espn_event(ev):
         status = 'POSTPONED'
     elif status_name == 'STATUS_DELAYED':
         status = 'DELAYED'
-    elif ev['status']['type']['state'] == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
+    elif status_type.get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
         status = 'LIVE'
     else:
         status = 'UPCOMING'
-    quarter = ev['status']['type']['detail']
-    time_val = ev['status']['displayClock'] if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
-    home_abbr = home_team['team']['abbreviation']
-    away_abbr = away_team['team']['abbreviation']
+    quarter = status_type.get('detail', '')
+    time_val = status_obj.get('displayClock', '') if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
+    home_abbr = home_team_info.get('abbreviation', '')
+    away_abbr = away_team_info.get('abbreviation', '')
     home_quarters, home_overtime = extract_line_score(home_team)
     away_quarters, away_overtime = extract_line_score(away_team)
-    game_id = ev['id']
-    game_stats = extract_stats_from_competitors(comp.get('competitors', []))
+    game_id = ev.get('id', '')
+    game_stats = extract_stats_from_competitors(competitors)
     if not game_stats:
         game_stats = {
             'fgPct': {'home': 0.0, 'away': 0.0}, 'fg3Pct': {'home': 0.0, 'away': 0.0},
@@ -188,14 +198,14 @@ def map_espn_event(ev):
     return {
         'id': game_id, 'date': ev_date.split('T')[0] if ev_date else '',
         'isoDate': ev_date, 'startTime': ev_date,
-        'home': home_team['team']['name'], 'away': away_team['team']['name'],
+        'home': home_team_info.get('name', 'Home'), 'away': away_team_info.get('name', 'Away'),
         'homeAbbr': normalize_abbr_to_app(home_abbr), 'awayAbbr': normalize_abbr_to_app(away_abbr),
         'homeScore': int(home_team['score']) if home_team.get('score') else 0,
         'awayScore': int(away_team['score']) if away_team.get('score') else 0,
         'homeColor': TEAM_COLORS.get(normalize_abbr_to_app(home_abbr), '#f58426'),
         'awayColor': TEAM_COLORS.get(normalize_abbr_to_app(away_abbr), '#1d428a'),
-        'homeLogo': home_team['team'].get('logo', ''),
-        'awayLogo': away_team['team'].get('logo', ''),
+        'homeLogo': home_team_info.get('logo', ''),
+        'awayLogo': away_team_info.get('logo', ''),
         'homeQuarters': home_quarters, 'awayQuarters': away_quarters,
         'homeOvertime': home_overtime, 'awayOvertime': away_overtime,
         'quarter': quarter, 'time': time_val, 'status': status,
@@ -226,7 +236,7 @@ def compute_today_games(cache, date_str=None, tz_name=None):
             # Keep this route's contract consistent even if a test double or
             # a future session implementation raises a raw requests error.
             raise ProviderUnavailableError("NBA scoreboard is temporarily unavailable") from e
-        return [map_espn_event(ev) for ev in d.get('events', [])]
+        return [g for g in (map_espn_event(ev) for ev in d.get('events', [])) if g is not None]
 
     # Timezone-aware date resolution: determine US Eastern scoreboard dates overlapping target calendar day
     import zoneinfo
@@ -275,6 +285,8 @@ def compute_today_games(cache, date_str=None, tz_name=None):
             mapped = map_espn_event(ev)
         except Exception as e:
             print(f"Warning: Failed to map event {ev.get('id')}: {e}")
+            continue
+        if mapped is None:
             continue
 
         ev_date = ev.get('date', '')

@@ -109,3 +109,15 @@ def test_fights_search_by_year_and_query(client):
     data = res.get_json()
     assert len(data['data']) > 0
     assert all(f.get('date', '').startswith('2024') for f in data['data'])
+
+
+def test_ufc_invalid_int_query_params_do_not_500(client):
+    endpoints = [
+        '/api/ufc/fighters?offset=notanumber',
+        '/api/ufc/events?offset=invalid&year=2024',
+        '/api/ufc/fights?offset=xyz',
+        '/api/ufc/stats/leaders?stat=slpm&min_fights=invalid',
+    ]
+    for url in endpoints:
+        res = client.get(url)
+        assert res.status_code == 200, f"Expected 200 for {url}, got {res.status_code}"

@@ -49,14 +49,23 @@ export async function cachedFetch(url, options = {}) {
 
   const request = fetch(url, fetchOptions)
     .then(async (response) => {
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        try {
+          error.data = await response.json();
+        } catch {
+          error.data = null;
+        }
+        throw error;
+      }
       const data = await response.json();
       if (isFallbackPayload(data) && cached?.data) return cached.data;
       writePersistentCache(url, data);
       return data;
     })
     .catch((error) => {
-      if (cached?.data !== undefined) return cached.data;
+      if (error?.status !== 404 && cached?.data !== undefined) return cached.data;
       throw error;
     })
     .finally(() => {
@@ -69,11 +78,23 @@ export async function cachedFetch(url, options = {}) {
 
 /**
  * Compatibility wrapper for screens that still need a Fetch-like response.
- * It keeps those callers on the same deduplicated/local-storage request path.
+ * It keeps those callers on the same deduplicated/local-storage request path
+ * while propagating structured HTTP error statuses (such as 404).
  */
 export async function cachedResponseFetch(url, options = {}) {
-  const data = await cachedFetch(url, options);
-  return { ok: true, status: 200, json: async () => data };
+  try {
+    const data = await cachedFetch(url, options);
+    return { ok: true, status: 200, json: async () => data };
+  } catch (error) {
+    if (typeof error?.status === 'number') {
+      return {
+        ok: false,
+        status: error.status,
+        json: async () => error.data ?? { error: error.message },
+      };
+    }
+    throw error;
+  }
 }
 
 /**

@@ -26,7 +26,7 @@ class IPRateLimiter:
         self._last_cleanup = time.time()
 
     def _cleanup_stale_locked(self, now):
-        """Prune IP records older than 2 minutes to keep memory bounded."""
+        """Prune stale IP records and zeroed concurrency counters to keep memory bounded."""
         if now - self._last_cleanup < 60:
             return
         self._last_cleanup = now
@@ -40,6 +40,13 @@ class IPRateLimiter:
         for ip in stale_ips:
             del self.requests[ip]
 
+        stale_concurrency = [
+            ip for ip, count in self.active_concurrency.items()
+            if count <= 0
+        ]
+        for ip in stale_concurrency:
+            del self.active_concurrency[ip]
+
     def acquire(self, ip):
         """
         Check rate limit and increment concurrency.
@@ -49,13 +56,13 @@ class IPRateLimiter:
         with self.lock:
             self._cleanup_stale_locked(now)
 
-            # Concurrency check
-            if self.active_concurrency[ip] >= self.max_concurrent:
+            # Concurrency check (use .get to avoid inserting zero entries)
+            if self.active_concurrency.get(ip, 0) >= self.max_concurrent:
                 return False, "Too many concurrent requests", 5
 
             # Sliding window check
             window_start = now - 60
-            recent = [t for t in self.requests[ip] if t > window_start]
+            recent = [t for t in self.requests.get(ip, []) if t > window_start]
             if len(recent) >= self.rpm:
                 self.requests[ip] = recent
                 oldest = recent[0]
@@ -64,14 +71,17 @@ class IPRateLimiter:
 
             recent.append(now)
             self.requests[ip] = recent
-            self.active_concurrency[ip] += 1
+            self.active_concurrency[ip] = self.active_concurrency.get(ip, 0) + 1
             return True, "", 0
 
     def release(self, ip):
-        """Decrement active concurrency counter."""
+        """Decrement active concurrency counter and remove zeroed entries."""
         with self.lock:
-            if self.active_concurrency[ip] > 0:
-                self.active_concurrency[ip] -= 1
+            current = self.active_concurrency.get(ip, 0)
+            if current > 1:
+                self.active_concurrency[ip] = current - 1
+            elif ip in self.active_concurrency:
+                del self.active_concurrency[ip]
 
 
 def get_client_ip():

@@ -43,3 +43,19 @@ def test_map_espn_event_includes_both_teams_quarter_scores():
     assert result['awayQuarters'] == [24, 29, 27, 20]
     assert result['homeOvertime'] == 5
     assert result['awayOvertime'] == 5
+
+
+def test_map_espn_event_handles_missing_home_away_without_stop_iteration():
+    malformed_event = {
+        'id': 'bad-1',
+        'date': '2026-10-29T00:00:00Z',
+        'status': {'type': {'name': 'STATUS_SCHEDULED', 'state': 'pre', 'detail': 'Scheduled'}},
+        'competitions': [{
+            'competitors': [
+                {'homeAway': 'home', 'team': {'abbreviation': 'LAL', 'name': 'Lakers'}},
+                # Missing 'away' competitor
+            ],
+        }],
+    }
+    assert map_espn_event(malformed_event) is None
+    assert map_espn_event({'id': 'empty-comp', 'competitions': []}) is None

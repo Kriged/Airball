@@ -84,3 +84,25 @@ def test_production_validation_does_not_require_optional_bdl_key(monkeypatch):
     monkeypatch.delenv('NBA_API_KEY', raising=False)
 
     assert validate_environment() is True
+
+
+def test_rate_limiter_prunes_active_concurrency():
+    import time
+    from backend.core.security import IPRateLimiter
+
+    rl = IPRateLimiter(requests_per_minute=10, max_concurrent=5)
+    for i in range(25):
+        ip = f"10.0.0.{i}"
+        allowed, _, _ = rl.acquire(ip)
+        assert allowed is True
+        rl.release(ip)
+
+    # Zeroed keys are removed immediately on release
+    assert len(rl.active_concurrency) == 0
+
+    # Also verify periodic cleanup removes any manually zeroed/stale entries
+    rl.active_concurrency["192.168.1.99"] = 0
+    rl._last_cleanup = time.time() - 120
+    with rl.lock:
+        rl._cleanup_stale_locked(time.time())
+    assert "192.168.1.99" not in rl.active_concurrency

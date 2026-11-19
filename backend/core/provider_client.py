@@ -5,6 +5,33 @@ from urllib.parse import parse_qs, urlparse
 from .cache import cache
 
 
+def _execute_with_circuit_breaker(provider_name, request_fn, *, raise_for_status=False):
+    """Execute a single HTTP request behind the shared per-provider circuit breaker."""
+    now = time.time()
+    if cache.cooldown_until(provider_name) > now:
+        raise ProviderCircuitOpenError(f"{provider_name} circuit is open")
+
+    try:
+        response = request_fn()
+    except ProviderUnavailableError:
+        raise
+    except requests.RequestException as error:
+        cache.set_cooldown(provider_name, now + 15)
+        raise ProviderUnavailableError(str(error)) from error
+
+    if response.status_code in (402, 403, 429):
+        cache.set_cooldown(provider_name, now + _retry_after_seconds(response))
+        raise ProviderRateLimitedError(f"{provider_name} returned HTTP {response.status_code}")
+    if response.status_code >= 500:
+        cache.set_cooldown(provider_name, now + 15)
+        raise ProviderUnavailableError(f"{provider_name} returned HTTP {response.status_code}")
+
+    if raise_for_status:
+        response.raise_for_status()
+    cache.clear_cooldown(provider_name)
+    return response
+
+
 class FailFastSession(requests.Session):
     """Session used by ESPN adapters that still call ``session.get`` directly."""
     provider_name = "espn"
@@ -25,29 +52,20 @@ class FailFastSession(requests.Session):
             provider_key = f"{provider_key}:{dates[0]}"
         return provider_key
 
+    def raw_request(self, method, url, **kwargs):
+        """Perform an underlying pooled HTTP request without circuit-breaker wrapping."""
+        return super().request(method, url, **kwargs)
+
     def request(self, method, url, **kwargs):
         provider_key = self.provider_key(url)
-        now = time.time()
-        if cache.cooldown_until(provider_key) > now:
-            raise ProviderCircuitOpenError(f"{provider_key} circuit is open")
-
         # Adapter call sites historically supplied timeout=10. Clamp every call here
         # so one overlooked call cannot consume a serverless request's whole budget.
         kwargs["timeout"] = (2.0, 3.0)
-        try:
-            response = super().request(method, url, **kwargs)
-        except requests.RequestException as error:
-            cache.set_cooldown(provider_key, now + 15)
-            raise ProviderUnavailableError(str(error)) from error
-
-        if response.status_code in (402, 403, 429):
-            cache.set_cooldown(provider_key, now + _retry_after_seconds(response))
-            raise ProviderRateLimitedError(f"{provider_key} returned HTTP {response.status_code}")
-        if response.status_code >= 500:
-            cache.set_cooldown(provider_key, now + 15)
-            raise ProviderUnavailableError(f"{provider_key} returned HTTP {response.status_code}")
-        cache.clear_cooldown(provider_key)
-        return response
+        return _execute_with_circuit_breaker(
+            provider_key,
+            lambda: self.raw_request(method, url, **kwargs),
+            raise_for_status=False,
+        )
 
 
 # Persistent HTTP session with connection pooling. Retries are deliberately disabled:
@@ -114,27 +132,17 @@ def _retry_after_seconds(response, default=60):
 def fetch_with_circuit_breaker(provider_name, url, *, request_session=None, headers=None,
                                params=None, timeout=(2.0, 3.0)):
     """Make one bounded request, with no retry sleeps and a persisted cooldown."""
-    now = time.time()
-    if cache.cooldown_until(provider_name) > now:
-        raise ProviderCircuitOpenError(f"{provider_name} circuit is open")
-
     active_session = request_session or session
-    try:
-        response = active_session.get(url, headers=headers, params=params, timeout=timeout)
-    except requests.RequestException as error:
-        cache.set_cooldown(provider_name, now + 15)
-        raise ProviderUnavailableError(str(error)) from error
+    if isinstance(active_session, FailFastSession):
+        request_fn = lambda: active_session.raw_request(
+            "GET", url, headers=headers, params=params, timeout=timeout
+        )
+    else:
+        request_fn = lambda: active_session.get(
+            url, headers=headers, params=params, timeout=timeout
+        )
 
-    if response.status_code in (402, 403, 429):
-        cache.set_cooldown(provider_name, now + _retry_after_seconds(response))
-        raise ProviderRateLimitedError(f"{provider_name} returned HTTP {response.status_code}")
-    if response.status_code >= 500:
-        cache.set_cooldown(provider_name, now + 15)
-        raise ProviderUnavailableError(f"{provider_name} returned HTTP {response.status_code}")
-
-    response.raise_for_status()
-    cache.clear_cooldown(provider_name)
-    return response
+    return _execute_with_circuit_breaker(provider_name, request_fn, raise_for_status=True)
 
 
 def fetch_json(url, timeout=(2.0, 3.0)):

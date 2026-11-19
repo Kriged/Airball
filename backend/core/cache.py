@@ -18,11 +18,12 @@ class Cache:
     Serves cached data instantly (<1ms). If stale, returns stale data immediately
     and triggers a non-blocking background thread to refresh from the data source.
     """
-    def __init__(self, persist_path=None):
+    def __init__(self, persist_path=None, inflight_wait_timeout=15.0):
         self.store = {}
         self.lock = threading.Lock()
         self.refreshing = set()
         self.inflight = {}
+        self.inflight_wait_timeout = inflight_wait_timeout
         self.provider_cooldowns = {}
         self.persist_path = Path(persist_path) if persist_path else None
         if self.persist_path:
@@ -133,12 +134,12 @@ class Cache:
                 wait = False
 
         if wait:
-            wait_event.wait()
+            wait_event.wait(timeout=self.inflight_wait_timeout)
             with self.lock:
                 entry = self.store.get(key)
                 if entry and time.time() < entry['hard_expiry']:
                     return entry['value']
-            # Fallthrough if the other thread failed
+            # Fallthrough if the other thread failed or timed out
 
         # Compute synchronously
         try:
@@ -150,7 +151,7 @@ class Cache:
             if not wait:
                 with self.lock:
                     wait_event.set()
-                    if key in self.inflight:
+                    if self.inflight.get(key) is wait_event:
                         del self.inflight[key]
 
 

@@ -21,11 +21,14 @@ function UFCStats() {
   const [activeStat, setActiveStat] = useState('slpm');
   const [minFights, setMinFights] = useState(5);
   const [leaders, setLeaders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
   const [overview, setOverview] = useState(() => {
     const c = getCached(OVERVIEW_KEY, 3600000);
     return c ? c.data : null;
   });
+
+  const currentQueryKey = `${activeStat}_${minFights}`;
+  const loading = loadedKey !== currentQueryKey;
 
   // Fetch overview database counts
   useEffect(() => {
@@ -46,19 +49,24 @@ function UFCStats() {
   useEffect(() => {
     let cancelled = false;
     const cacheKey = `${STATS_KEY}_${activeStat}_${minFights}`;
+    const queryKey = `${activeStat}_${minFights}`;
     cachedResponseFetch(`/api/ufc/stats/leaders?stat=${activeStat}&limit=15&min_fights=${minFights}`)
       .then(r => r.ok ? r.json() : null)
       .then(res => {
-        if (!cancelled && res && Array.isArray(res.leaders)) {
+        if (cancelled) return;
+        if (res && Array.isArray(res.leaders)) {
           setLeaders(res.leaders);
           setCached(cacheKey, res.leaders);
-          setLoading(false);
-        } else if (!cancelled) {
-          setLoading(false);
+        } else {
+          setLeaders([]);
         }
+        setLoadedKey(queryKey);
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLeaders([]);
+          setLoadedKey(queryKey);
+        }
       });
 
     return () => { cancelled = true; };
@@ -114,7 +122,7 @@ function UFCStats() {
           <button
             key={cat.key}
             className={`filter-tab ${activeStat === cat.key ? 'active' : ''}`}
-            onClick={() => { setLoading(true); setActiveStat(cat.key); }}
+            onClick={() => setActiveStat(cat.key)}
             id={`stat-tab-${cat.key}`}
           >
             {cat.label}
@@ -129,7 +137,7 @@ function UFCStats() {
           <select
             className="ufc-select"
             value={minFights}
-            onChange={(e) => { setLoading(true); setMinFights(Number(e.target.value)); }}
+            onChange={(e) => setMinFights(Number(e.target.value))}
             id="min-fights-select"
           >
             <option value="1">1+ fight</option>

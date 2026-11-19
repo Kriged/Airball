@@ -7,6 +7,7 @@ Integrates https://v1.american-football.api-sports.io for official NFL data:
 - Players (search by name, team rosters, headshots, college, physical attributes)
 """
 import os
+import threading
 import time
 import requests
 from flask import jsonify, request
@@ -22,6 +23,7 @@ def get_api_key():
 
 _session = requests.Session()
 _MEMORY_CACHE = {}
+_MEMORY_CACHE_LOCK = threading.Lock()
 
 # API-Sports is an enhancement, not the sole source of truth for basic NFL
 # navigation. Keep the app useful when the provider is rate-limited or offline.
@@ -120,16 +122,18 @@ def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
     cache_key = f"{endpoint}:{str(params)}"
     now = time.time()
 
-    if cache_key in _MEMORY_CACHE:
-        val, exp = _MEMORY_CACHE[cache_key]
-        if now < exp:
-            return val
+    with _MEMORY_CACHE_LOCK:
+        cached = _MEMORY_CACHE.get(cache_key)
+        if cached and now < cached[1]:
+            return cached[0]
 
     # Guard against exceeding the 100 req/day free quota
     if not api_sports_limiter.can_call():
         print(f"[API-SPORTS] Quota exhausted (remaining: {api_sports_limiter.remaining}). Serving cached/fallback.")
-        if cache_key in _MEMORY_CACHE:
-            return _MEMORY_CACHE[cache_key][0]
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
         return {"response": [], "results": 0, "quota_exhausted": True}
 
     url = f"{API_BASE}/{endpoint.lstrip('/')}"
@@ -139,19 +143,21 @@ def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
             params=params, timeout=timeout,
         )
         data = resp.json()
-        _MEMORY_CACHE[cache_key] = (data, now + ttl)
+        with _MEMORY_CACHE_LOCK:
+            _MEMORY_CACHE[cache_key] = (data, now + ttl)
         return data
     except (ProviderUnavailableError, requests.RequestException, ValueError) as e:
         print(f"[API-SPORTS] Error fetching {endpoint}: {e}")
-        if cache_key in _MEMORY_CACHE:
-            return _MEMORY_CACHE[cache_key][0]
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
         return {"response": [], "results": 0, "error": str(e)}
 
 
 def get_status():
     """Check API-Sports account status and daily remaining quota."""
-    key = get_api_key()
-    masked = f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "***"
+    is_configured = bool(get_api_key())
     raw = fetch_apisports('status', ttl=300)
     resp = raw.get('response', {})
     # The provider's status endpoint returns an object, while our standard
@@ -170,7 +176,8 @@ def get_status():
         'status': 'active' if sub.get('active', True) else 'inactive',
         'provider': 'API-Sports',
         'sport': 'American Football (NFL)',
-        'api_key': masked,
+        'is_configured': is_configured,
+        'api_key': '***configured***' if is_configured else 'unconfigured',
         'plan': sub.get('plan', 'Free'),
         'quota_daily_limit': reqs.get('limit_day', 100),
         'quota_current_used': reqs.get('current', 0),
@@ -277,16 +284,22 @@ def get_standings(season=2024):
         games = item.get('games', {})
         pts = item.get('points', {})
 
+        wins = int(games.get('won', 0) or 0)
+        losses = int(games.get('lost', 0) or 0)
+        ties = int(games.get('ties', 0) or 0)
+        total_games = wins + losses + ties
+        pct = f"{(wins + 0.5 * ties) / total_games:.3f}" if total_games > 0 else ".000"
+
         standings[conf_key].append({
             'rank': item.get('position', 0),
             'team': team.get('name', ''),
             'teamId': team.get('id'),
             'logo': team.get('logo'),
             'division': item.get('division', ''),
-            'wins': games.get('won', 0),
-            'losses': games.get('lost', 0),
-            'ties': games.get('ties', 0),
-            'pct': str(games.get('streak', {}).get('pct') or item.get('streak', '-')),
+            'wins': wins,
+            'losses': losses,
+            'ties': ties,
+            'pct': pct,
             'streak': str(item.get('streak') or '-'),
             'pf': pts.get('for', 0),
             'pa': pts.get('against', 0),

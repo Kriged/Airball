@@ -320,6 +320,23 @@ def compute_ufc_rankings():
 # ROUTE REGISTRATION
 # ---------------------------------------------------------------------------
 
+def _parse_int_arg(raw_value, default, *, min_value=None, max_value=None):
+    """Safely parse an integer query parameter without raising ValueError/TypeError."""
+    if raw_value is None:
+        val = default
+    else:
+        raw_str = str(raw_value).strip()
+        try:
+            val = int(raw_str)
+        except (TypeError, ValueError):
+            val = default
+    if min_value is not None:
+        val = max(val, min_value)
+    if max_value is not None:
+        val = min(val, max_value)
+    return val
+
+
 def register_routes(app, cache):
     """
     Register all UFC API routes.
@@ -332,8 +349,8 @@ def register_routes(app, cache):
 
     def handle_list_fighters():
         """List fighters with pagination, filtering, and sorting."""
-        limit = min(int(request.args.get('limit', 50)), 500)
-        offset = max(int(request.args.get('offset', 0)), 0)
+        limit = _parse_int_arg(request.args.get('limit'), 50, min_value=1, max_value=500)
+        offset = _parse_int_arg(request.args.get('offset'), 0, min_value=0)
         search = request.args.get('search', '').strip().lower()
         weight_class = request.args.get('weight_class', request.args.get('division', '')).strip().lower()
         stance = request.args.get('stance', '').strip().lower()
@@ -601,8 +618,8 @@ def register_routes(app, cache):
 
         # If pagination was specifically requested
         if limit_arg is not None or offset_arg is not None:
-            limit = min(int(limit_arg or 50), 200)
-            offset = max(int(offset_arg or 0), 0)
+            limit = _parse_int_arg(limit_arg, 50, min_value=1, max_value=200)
+            offset = _parse_int_arg(offset_arg, 0, min_value=0)
             paginated = results[offset:offset + limit]
 
             if return_format == 'array':
@@ -643,8 +660,8 @@ def register_routes(app, cache):
 
     def handle_list_fights():
         """List all fights with method, year, and search filters."""
-        limit = min(int(request.args.get('limit', 50)), 200)
-        offset = max(int(request.args.get('offset', 0)), 0)
+        limit = _parse_int_arg(request.args.get('limit'), 50, min_value=1, max_value=200)
+        offset = _parse_int_arg(request.args.get('offset'), 0, min_value=0)
         search = request.args.get('search', '').strip().lower()
         method = request.args.get('method', '').strip().lower()
         year = request.args.get('year', '').strip()
@@ -699,8 +716,8 @@ def register_routes(app, cache):
         Supports both single-stat query (ufc-stats-api) and multi-category (frontend).
         """
         stat = request.args.get('stat', '').strip().lower()
-        limit = min(int(request.args.get('limit', 10)), 50)
-        min_fights = max(int(request.args.get('min_fights', 5)), 1)
+        limit = _parse_int_arg(request.args.get('limit'), 10, min_value=1, max_value=50)
+        min_fights = _parse_int_arg(request.args.get('min_fights'), 5, min_value=1)
 
         # Helper to compute leaders for a given metric
         def get_leaders_for_stat(s_name, lim=10, min_f=5):
