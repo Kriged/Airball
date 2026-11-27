@@ -47,46 +47,73 @@ NFL_V2_BASE = "https://site.api.espn.com/apis/v2/sports/football/nfl"
 NFL_WEB_BASE = "https://site.web.api.espn.com/apis/common/v3/sports/football/nfl"
 
 
+def _extract_score(raw_score):
+    """Safely parse ESPN score values (int, str, dict, or None) into an int."""
+    if raw_score is None or raw_score == '':
+        return 0
+    if isinstance(raw_score, dict):
+        raw_score = raw_score.get('value', raw_score.get('displayValue', 0))
+    try:
+        return int(float(raw_score))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _safe_int(value, default=0):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def compute_nfl_today_games():
     """Fetch today's/this week's NFL games from ESPN scoreboard."""
     url = f"{NFL_BASE}/scoreboard"
     d = session.get(url, timeout=10).json()
     mapped_games = []
     for ev in d.get('events', []):
-        comp = ev['competitions'][0]
-        home_team = next((c for c in comp['competitors'] if c['homeAway'] == 'home'), None)
-        away_team = next((c for c in comp['competitors'] if c['homeAway'] == 'away'), None)
+        comps = ev.get('competitions') or []
+        if not comps:
+            continue
+        comp = comps[0]
+        competitors = comp.get('competitors') or []
+        home_team = next((c for c in competitors if c.get('homeAway') == 'home'), None)
+        away_team = next((c for c in competitors if c.get('homeAway') == 'away'), None)
         if not home_team or not away_team:
             continue
+        status_obj = ev.get('status') or {}
+        status_type = status_obj.get('type') or {}
         status = 'UPCOMING'
-        if ev['status']['type']['state'] == 'in':
+        if status_type.get('state') == 'in':
             status = 'LIVE'
-        elif ev['status']['type']['completed']:
+        elif status_type.get('completed'):
             status = 'FINAL'
-        quarter = ev['status']['type']['detail']
-        time_val = ev['status']['displayClock'] if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
-        home_abbr = home_team['team']['abbreviation']
-        away_abbr = away_team['team']['abbreviation']
+        quarter = status_type.get('detail', '')
+        time_val = status_obj.get('displayClock', '') if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
+        home_info = home_team.get('team') or {}
+        away_info = away_team.get('team') or {}
+        home_abbr = home_info.get('abbreviation', '')
+        away_abbr = away_info.get('abbreviation', '')
         ev_date = ev.get('date', '') or comp.get('date', '')
         mapped_games.append({
-            'id': ev['id'],
+            'id': ev.get('id', ''),
             'date': ev_date.split('T')[0] if ev_date else '',
             'isoDate': ev_date,
             'startTime': ev_date,
-            'home': home_team['team']['name'],
-            'away': away_team['team']['name'],
+            'home': home_info.get('name', 'Home'),
+            'away': away_info.get('name', 'Away'),
             'homeAbbr': home_abbr,
             'awayAbbr': away_abbr,
-            'homeScore': int(home_team['score']) if home_team.get('score') else 0,
-            'awayScore': int(away_team['score']) if away_team.get('score') else 0,
+            'homeScore': _extract_score(home_team.get('score')),
+            'awayScore': _extract_score(away_team.get('score')),
             'homeColor': NFL_TEAM_COLORS.get(home_abbr, '#013369'),
             'awayColor': NFL_TEAM_COLORS.get(away_abbr, '#D50A0A'),
-            'homeLogo': home_team['team'].get('logo', ''),
-            'awayLogo': away_team['team'].get('logo', ''),
+            'homeLogo': home_info.get('logo', ''),
+            'awayLogo': away_info.get('logo', ''),
             'quarter': quarter,
             'time': time_val,
             'status': status,
-            'arena': comp.get('venue', {}).get('fullName', 'NFL Stadium'),
+            'arena': (comp.get('venue') or {}).get('fullName', 'NFL Stadium'),
         })
     return mapped_games
 
@@ -308,25 +335,25 @@ def register_routes(app, cache):
             url = f"{NFL_BASE}/summary?event={game_id}"
             d = session.get(url, timeout=10).json()
             header = d.get('header', {})
-            comps = header.get('competitions', [{}])[0]
-            competitors = comps.get('competitors', [])
+            comps = (header.get('competitions') or [{}])[0]
+            competitors = comps.get('competitors') or []
             home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
             away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
-            status_type = comps.get('status', {}).get('type', {})
+            status_type = (comps.get('status') or {}).get('type') or {}
             status = 'UPCOMING'
             if status_type.get('completed'): status = 'FINAL'
             elif status_type.get('state') == 'in': status = 'LIVE'
-            home_team = home.get('team', {})
-            away_team = away.get('team', {})
+            home_team = home.get('team') or {}
+            away_team = away.get('team') or {}
 
             # Extract scoring summary by quarter
             scoring_summary = []
             scoring_plays = d.get('scoringPlays', [])
             for play in scoring_plays:
                 scoring_summary.append({
-                    'quarter': play.get('period', {}).get('number', 0),
-                    'time': play.get('clock', {}).get('displayValue', ''),
-                    'team': play.get('team', {}).get('abbreviation', ''),
+                    'quarter': (play.get('period') or {}).get('number', 0),
+                    'time': (play.get('clock') or {}).get('displayValue', ''),
+                    'team': (play.get('team') or {}).get('abbreviation', ''),
                     'text': play.get('text', ''),
                     'awayScore': play.get('awayScore', 0),
                     'homeScore': play.get('homeScore', 0),
@@ -335,22 +362,22 @@ def register_routes(app, cache):
             # Extract quarter-by-quarter line score
             line_score = []
             for c in competitors:
-                team_ls = {'abbr': c.get('team', {}).get('abbreviation', ''), 'periods': []}
+                team_ls = {'abbr': (c.get('team') or {}).get('abbreviation', ''), 'periods': []}
                 for period in c.get('linescores', []):
-                    team_ls['periods'].append(int(float(period.get('displayValue', 0))))
+                    team_ls['periods'].append(_safe_int(period.get('displayValue', period.get('value', 0))))
                 line_score.append(team_ls)
 
             # ESPN only includes this while it has a current drive. Keep the
             # optional fields separate so the UI can hide the tracker when no
             # live field-position data is supplied.
-            raw_drive = d.get('drives', {}).get('current') or {}
+            raw_drive = (d.get('drives') or {}).get('current') or {}
             current_drive = None
             if raw_drive:
                 drive_plays = raw_drive.get('plays', [])
                 current_drive = {
-                    'team': raw_drive.get('team', {}).get('abbreviation', ''),
-                    'startYardLine': raw_drive.get('start', {}).get('yardLine'),
-                    'currentYardLine': raw_drive.get('end', {}).get('yardLine'),
+                    'team': (raw_drive.get('team') or {}).get('abbreviation', ''),
+                    'startYardLine': (raw_drive.get('start') or {}).get('yardLine'),
+                    'currentYardLine': (raw_drive.get('end') or {}).get('yardLine'),
                     'playCount': len(drive_plays) if isinstance(drive_plays, list) else None,
                     'yards': raw_drive.get('yards'),
                     'description': raw_drive.get('description', ''),
@@ -362,11 +389,11 @@ def register_routes(app, cache):
                 'isoDate': comp_date, 'startTime': comp_date,
                 'home': home_team.get('displayName', 'Home'), 'away': away_team.get('displayName', 'Away'),
                 'homeAbbr': home_team.get('abbreviation', ''), 'awayAbbr': away_team.get('abbreviation', ''),
-                'homeScore': int(home.get('score', 0)) if home.get('score') else 0,
-                'awayScore': int(away.get('score', 0)) if away.get('score') else 0,
+                'homeScore': _extract_score(home.get('score')),
+                'awayScore': _extract_score(away.get('score')),
                 'status': status, 'quarter': status_type.get('detail', ''),
-                'time': comps.get('status', {}).get('displayClock', '00:00'),
-                'arena': comps.get('venue', {}).get('fullName', 'NFL Stadium'),
+                'time': (comps.get('status') or {}).get('displayClock', '00:00'),
+                'arena': (comps.get('venue') or {}).get('fullName', 'NFL Stadium'),
                 'scoringSummary': scoring_summary,
                 'lineScore': line_score,
                 'currentDrive': current_drive,

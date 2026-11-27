@@ -13,6 +13,14 @@ import { cachedFetch } from './cache';
 
 const SESSION_PREFIX = 'ufc_photo_';
 
+function readStoredPhoto(sessionKey) {
+  try {
+    return sessionStorage.getItem(sessionKey) || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * @param {string} name - Fighter display name
  * @returns {string} Photo URL, empty string while loading or if not found
@@ -20,25 +28,25 @@ const SESSION_PREFIX = 'ufc_photo_';
 export function useFighterPhoto(name) {
   const sessionKey = `${SESSION_PREFIX}${(name || '').toLowerCase()}`;
 
-  const [photoUrl, setPhotoUrl] = useState(() => {
-    try {
-      return sessionStorage.getItem(sessionKey) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [photoState, setPhotoState] = useState(() => ({
+    key: sessionKey,
+    url: name ? readStoredPhoto(sessionKey) : '',
+  }));
+
+  const currentUrl = !name
+    ? ''
+    : (photoState.key === sessionKey ? photoState.url : readStoredPhoto(sessionKey));
 
   useEffect(() => {
     if (!name) return;
-    // Already cached
-    if (photoUrl) return;
+    if (readStoredPhoto(sessionKey)) return;
 
     let cancelled = false;
     cachedFetch(`/api/ufc/fighter/${encodeURIComponent(name)}/photo`)
       .then((data) => {
         if (cancelled) return;
         const url = data?.photoUrl || '';
-        setPhotoUrl(url);
+        setPhotoState({ key: sessionKey, url });
         if (url) {
           try { sessionStorage.setItem(sessionKey, url); } catch { /* storage full */ }
         }
@@ -46,10 +54,9 @@ export function useFighterPhoto(name) {
       .catch(() => {});
 
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name]);
+  }, [name, sessionKey]);
 
-  return photoUrl;
+  return currentUrl;
 }
 
 export default useFighterPhoto;

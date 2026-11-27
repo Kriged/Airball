@@ -68,7 +68,7 @@ export function useSportPolling(fetchFn, {
   const [retrying, setRetrying] = useState(false);
   const mountedRef             = useRef(true);
   const intervalRef            = useRef(null);
-  const delayTimerRef          = useRef(null);
+  const delayTimersRef         = useRef(new Set());
   const hasDeliveredInitial    = useRef(false);
   const onDataRef              = useRef(onData);
   useEffect(() => {
@@ -99,9 +99,13 @@ export function useSportPolling(fetchFn, {
 
       const delayMs = Math.max(0, parseInt(delaySeconds, 10) || 0) * 1000;
       // When stream sync delay is active, delay live updates on subsequent polls
+      // without cancelling earlier in-flight timers (which would starve updates when delayMs >= interval).
       if (delayMs > 0 && hasDeliveredInitial.current && containsLiveGame(result)) {
-        if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
-        delayTimerRef.current = setTimeout(deliver, delayMs);
+        const timerId = setTimeout(() => {
+          delayTimersRef.current.delete(timerId);
+          deliver();
+        }, delayMs);
+        delayTimersRef.current.add(timerId);
       } else {
         hasDeliveredInitial.current = true;
         deliver();
@@ -144,10 +148,12 @@ export function useSportPolling(fetchFn, {
 
   // Cleanup on unmount
   useEffect(() => {
+    const timers = delayTimersRef.current;
     return () => {
       mountedRef.current = false;
       clearInterval(intervalRef.current);
-      if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
+      timers.forEach((id) => clearTimeout(id));
+      timers.clear();
     };
   }, []);
 

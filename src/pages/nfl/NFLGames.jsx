@@ -36,9 +36,10 @@ function NFLGames() {
   }, []);
 
   const filtered = games.filter(g => {
-    const matchStatus = activeStatus === 'All' || g.status === activeStatus;
-    const matchSearch = g.home.toLowerCase().includes(search.toLowerCase()) ||
-                        g.away.toLowerCase().includes(search.toLowerCase());
+    const matchStatus = activeStatus === 'All' || String(g.status || '').toUpperCase() === activeStatus;
+    const q = search.toLowerCase();
+    const matchSearch = (g.home || '').toLowerCase().includes(q) ||
+                        (g.away || '').toLowerCase().includes(q);
     return matchStatus && matchSearch;
   });
 
@@ -91,7 +92,7 @@ function NFLGames() {
                 </div>
               </div>
               <div className="game-meta">
-                <span className={`game-status ${game.status.toLowerCase()}`}>{game.status}</span>
+                <span className={`game-status ${String(game.status || 'upcoming').toLowerCase()}`}>{game.status || 'UPCOMING'}</span>
                 <span className="game-arena">{game.arena}</span>
               </div>
             </Link>

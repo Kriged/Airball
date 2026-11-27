@@ -206,12 +206,14 @@ def get_teams(season=2024):
 
 def format_game(raw_g):
     """Normalize API-Sports game into Airball standard game model."""
-    g = raw_g.get('game', {})
-    teams = raw_g.get('teams', {})
-    scores = raw_g.get('scores', {})
-    home = teams.get('home', {})
-    away = teams.get('away', {})
-    status_info = g.get('status', {})
+    g = raw_g.get('game') or {}
+    teams = raw_g.get('teams') or {}
+    scores = raw_g.get('scores') or {}
+    home = teams.get('home') or {}
+    away = teams.get('away') or {}
+    status_info = g.get('status') or {}
+    date_info = g.get('date') or {}
+    venue_info = g.get('venue') or {}
 
     short_status = (status_info.get('short') or '').upper()
     if short_status in ('FT', 'AOT'):
@@ -223,17 +225,17 @@ def format_game(raw_g):
     else:
         status = 'UPCOMING'
 
-    home_sc = scores.get('home', {})
-    away_sc = scores.get('away', {})
+    home_sc = scores.get('home') or {}
+    away_sc = scores.get('away') or {}
 
     return {
         'id': str(g.get('id')),
-        'date': g.get('date', {}).get('date'),
-        'time': g.get('date', {}).get('time'),
+        'date': date_info.get('date'),
+        'time': date_info.get('time'),
         'stage': g.get('stage'),
         'week': g.get('week'),
-        'venue': g.get('venue', {}).get('name'),
-        'city': g.get('venue', {}).get('city'),
+        'venue': venue_info.get('name'),
+        'city': venue_info.get('city'),
         'status': status,
         'statusDetail': status_info.get('long', status),
         'home': home.get('name', 'Home'),
@@ -280,9 +282,9 @@ def get_standings(season=2024):
     for item in data:
         conf = item.get('conference') or ''
         conf_key = 'AFC' if 'American' in conf or 'AFC' in conf else 'NFC'
-        team = item.get('team', {})
-        games = item.get('games', {})
-        pts = item.get('points', {})
+        team = item.get('team') or {}
+        games = item.get('games') or {}
+        pts = item.get('points') or {}
 
         wins = int(games.get('won', 0) or 0)
         losses = int(games.get('lost', 0) or 0)

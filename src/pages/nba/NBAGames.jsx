@@ -55,8 +55,9 @@ function Games() {
   const filtered = games.filter((g) => {
     const normalizedStatus = String(g.status || '').toUpperCase();
     const matchStatus = activeStatus === 'All' || normalizedStatus === activeStatus;
-    const matchSearch = g.home.toLowerCase().includes(search.toLowerCase()) ||
-                        g.away.toLowerCase().includes(search.toLowerCase());
+    const q = search.toLowerCase();
+    const matchSearch = (g.home || '').toLowerCase().includes(q) ||
+                        (g.away || '').toLowerCase().includes(q);
     return matchStatus && matchSearch;
   });
 

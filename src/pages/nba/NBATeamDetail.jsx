@@ -20,7 +20,7 @@ function TeamDetail() {
 
   useEffect(() => {
     let cancelled = false;
-    const abbr = teamAbbr.toUpperCase();
+    const abbr = (teamAbbr || '').toUpperCase();
 
     // BUG-008 + BUG-012: Check res.ok and handle 404
     Promise.all([

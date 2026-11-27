@@ -225,14 +225,14 @@ function UFCHistory() {
                               <div className="ufc-bout-fighters" style={{ flex: 1 }}>
                                 <div className="ufc-bout-fighter-col">
                                   <span className={`ufc-fighter-name ${f1Win ? 'winner' : f2Win ? 'loser' : ''}`}>
-                                    {mainBout.fighter1.name}
+                                    {mainBout.fighter1?.name || 'TBA'}
                                   </span>
                                   {f1Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                                 </div>
                                 <span className="ufc-bout-vs">VS</span>
                                 <div className="ufc-bout-fighter-col" style={{ alignItems: 'flex-end' }}>
                                   <span className={`ufc-fighter-name ${f2Win ? 'winner' : f1Win ? 'loser' : ''}`}>
-                                    {mainBout.fighter2.name}
+                                    {mainBout.fighter2?.name || 'TBA'}
                                   </span>
                                   {f2Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                                 </div>

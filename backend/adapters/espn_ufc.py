@@ -380,7 +380,19 @@ def register_routes(app, cache):
             reverse = True
             if sort_by == 'losses':
                 reverse = True
-            results = sorted(results, key=lambda x: x.get(sort_by) or 0, reverse=reverse)
+
+            def _sort_key(item):
+                val = item.get(sort_by)
+                if val is None or val == '':
+                    return (1, 0.0, '')
+                if isinstance(val, (int, float)):
+                    return (0, float(val), '')
+                try:
+                    return (0, float(val), '')
+                except (TypeError, ValueError):
+                    return (0, 0.0, str(val).lower())
+
+            results = sorted(results, key=_sort_key, reverse=reverse)
 
         total = len(results)
         paginated = results[offset:offset + limit]
@@ -418,7 +430,12 @@ def register_routes(app, cache):
 
         def safe_num(d, key, default=0.0):
             val = d.get(key)
-            return float(val) if val is not None else default
+            if val is None or val == '':
+                return default
+            try:
+                return float(val)
+            except (TypeError, ValueError):
+                return default
 
         comparison = {
             'fighter1': {
@@ -719,21 +736,41 @@ def register_routes(app, cache):
         limit = _parse_int_arg(request.args.get('limit'), 10, min_value=1, max_value=50)
         min_fights = _parse_int_arg(request.args.get('min_fights'), 5, min_value=1)
 
+        ALLOWED_LEADER_STATS = {
+            'slpm', 'str_acc', 'sapm', 'str_def',
+            'td_avg', 'td_acc', 'td_def', 'sub_avg', 'wins',
+        }
+
         # Helper to compute leaders for a given metric
         def get_leaders_for_stat(s_name, lim=10, min_f=5):
             qualified = [
                 f for f in FIGHTERS
                 if (f.get('wins', 0) + f.get('losses', 0) + f.get('draws', 0)) >= min_f
             ]
+            def _num_val(fighter, key):
+                val = fighter.get(key)
+                if val is None or val == '':
+                    return None
+                try:
+                    return float(val)
+                except (TypeError, ValueError):
+                    return None
+
             if s_name == 'wins':
-                sorted_f = sorted(qualified, key=lambda x: x.get('wins') or 0, reverse=True)
+                sorted_f = sorted(qualified, key=lambda x: _num_val(x, 'wins') or 0.0, reverse=True)
             elif s_name == 'sapm':
                 # For strikes absorbed, lower is better
-                sorted_f = sorted([f for f in qualified if f.get(s_name) is not None and f.get(s_name) > 0],
-                                  key=lambda x: x.get(s_name), reverse=False)
+                sorted_f = sorted(
+                    [f for f in qualified if (_num_val(f, s_name) or 0.0) > 0],
+                    key=lambda x: _num_val(x, s_name) or 0.0,
+                    reverse=False,
+                )
             else:
-                sorted_f = sorted([f for f in qualified if f.get(s_name) is not None],
-                                  key=lambda x: x.get(s_name) or 0, reverse=True)
+                sorted_f = sorted(
+                    [f for f in qualified if _num_val(f, s_name) is not None],
+                    key=lambda x: _num_val(x, s_name) or 0.0,
+                    reverse=True,
+                )
 
             out = []
             for i, f in enumerate(sorted_f[:lim]):
@@ -750,6 +787,8 @@ def register_routes(app, cache):
 
         # If specific stat requested, return the single-stat response format
         if stat:
+            if stat not in ALLOWED_LEADER_STATS:
+                return jsonify({'error': f"Invalid stat '{stat}'"}), 400
             leaders = get_leaders_for_stat(stat, limit, min_fights)
             return jsonify({
                 'stat': stat,

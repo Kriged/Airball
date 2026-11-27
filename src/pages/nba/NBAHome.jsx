@@ -134,24 +134,37 @@ function Home() {
   }, [activeGameId]);
 
   // Flash & chime audio when real live scores change
-  const prevScoresRef = useRef({ home: null, away: null });
+  const prevScoresRef = useRef({ gameId: null, home: null, away: null });
   useEffect(() => {
-    if (!activeGame || activeGame.status !== 'LIVE') return;
+    if (!activeGame || activeGame.status !== 'LIVE') {
+      prevScoresRef.current = { gameId: activeGame?.id ?? null, home: null, away: null };
+      return;
+    }
     const prev = prevScoresRef.current;
-    if (prev.home !== null && prev.away !== null) {
+    const sameGame = prev.gameId === activeGame.id;
+    let cleanup;
+
+    if (sameGame && prev.home !== null && prev.away !== null) {
       if (activeGame.homeScore > prev.home || activeGame.awayScore > prev.away) {
         const timer = setTimeout(() => setScoreFlashing(true), 0);
         const ptsDiff = (activeGame.homeScore - prev.home) || (activeGame.awayScore - prev.away);
         if (ptsDiff === 3) courtAudio.play('three');
         else courtAudio.play('swish');
         const clearTimer = setTimeout(() => setScoreFlashing(false), 800);
-        return () => {
+        cleanup = () => {
           clearTimeout(timer);
           clearTimeout(clearTimer);
         };
       }
     }
-    prevScoresRef.current = { home: activeGame.homeScore, away: activeGame.awayScore };
+
+    prevScoresRef.current = {
+      gameId: activeGame.id,
+      home: activeGame.homeScore,
+      away: activeGame.awayScore,
+    };
+
+    return cleanup;
   }, [activeGame]);
 
   // Filter games for carousel
@@ -312,7 +325,7 @@ function Home() {
                           {g.away}
                         </span>
                       </div>
-                      <span className={`match-card-score ${g.awayScore >= g.homeScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
+                      <span className={`match-card-score ${g.awayScore > g.homeScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
                         {g.status === 'UPCOMING' ? '—' : g.awayScore}
                       </span>
                     </div>
@@ -334,7 +347,7 @@ function Home() {
                           {g.home}
                         </span>
                       </div>
-                      <span className={`match-card-score ${g.homeScore >= g.awayScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
+                      <span className={`match-card-score ${g.homeScore > g.awayScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
                         {g.status === 'UPCOMING' ? '—' : g.homeScore}
                       </span>
                     </div>
@@ -530,7 +543,7 @@ function Home() {
                               <td>{p.stl ?? 0}</td>
                               <td>{p.blk ?? 0}</td>
                               <td>{p.fgm ?? 0}-{p.fga ?? 0}</td>
-                              <td>{p.fg3m ?? 0}-{p.fg3a ?? 0}</td>
+                              <td>{p.threePm ?? p.fg3m ?? 0}-{p.threePa ?? p.fg3a ?? 0}</td>
                               <td>{p.ftm ?? 0}-{p.fta ?? 0}</td>
                               <td style={{ color: '#FFB800' }}>{p.pf ?? 0}</td>
                               <td style={{ fontWeight: 800, paddingRight: 12, color: pm !== null ? (pm >= 0 ? '#00E676' : '#FF3B30') : 'var(--court-text-muted)' }}>
@@ -578,7 +591,7 @@ function Home() {
                               <td>{p.stl ?? 0}</td>
                               <td>{p.blk ?? 0}</td>
                               <td>{p.fgm ?? 0}-{p.fga ?? 0}</td>
-                              <td>{p.fg3m ?? 0}-{p.fg3a ?? 0}</td>
+                              <td>{p.threePm ?? p.fg3m ?? 0}-{p.threePa ?? p.fg3a ?? 0}</td>
                               <td>{p.ftm ?? 0}-{p.fta ?? 0}</td>
                               <td style={{ color: '#FFB800' }}>{p.pf ?? 0}</td>
                               <td style={{ fontWeight: 800, paddingRight: 12, color: pm !== null ? (pm >= 0 ? '#00E676' : '#FF3B30') : 'var(--court-text-muted)' }}>

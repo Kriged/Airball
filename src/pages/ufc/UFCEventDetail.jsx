@@ -44,7 +44,7 @@ function UFCEventDetail() {
             <span>•</span>
             <span>{event.venue}</span>
             <span>•</span>
-            <span className={`ufc-status-${event.status.toLowerCase()}`}>{event.status}</span>
+            <span className={`ufc-status-${(event.status || 'upcoming').toLowerCase()}`}>{event.status || 'UPCOMING'}</span>
           </div>
         </div>
       </section>
@@ -64,8 +64,8 @@ function UFCEventDetail() {
                   bout.result?.toLowerCase().includes('draw') ||
                   bout.result?.toLowerCase().includes('no contest')
                 );
-                const winnerName = f1Win ? bout.fighter1.name : (f2Win ? bout.fighter2.name : null);
-                const loserName = f1Win ? bout.fighter2.name : (f2Win ? bout.fighter1.name : null);
+                const winnerName = f1Win ? bout.fighter1?.name : (f2Win ? bout.fighter2?.name : null);
+                const loserName = f1Win ? bout.fighter2?.name : (f2Win ? bout.fighter1?.name : null);
 
                 return (
                   <div className={`ufc-bout-card ${i === 0 ? 'main-event' : ''}`} key={i}>
@@ -73,10 +73,10 @@ function UFCEventDetail() {
                     <div className="ufc-bout-fighters" style={{ flex: 1 }}>
                       {/* Fighter 1 */}
                       <div className="ufc-bout-fighter-col">
-                        {bout.fighter1.photoUrl ? (
+                        {bout.fighter1?.photoUrl ? (
                           <img
                             src={bout.fighter1.photoUrl}
-                            alt={bout.fighter1.name}
+                            alt={bout.fighter1?.name || 'Fighter 1'}
                             className={`ufc-fighter-headshot ${f1Win ? 'winner-ring' : ''}`}
                             onError={(e) => { e.currentTarget.style.display = 'none'; }}
                           />
@@ -84,20 +84,20 @@ function UFCEventDetail() {
                           <div className={`ufc-fighter-headshot-placeholder ${f1Win ? 'winner-ring' : ''}`}>🥊</div>
                         )}
                         <div className={`ufc-fighter-name ${f1Win ? 'winner' : f2Win ? 'loser' : ''}`}>
-                          {bout.fighter1.name}
+                          {bout.fighter1?.name || 'TBA'}
                         </div>
                         {f1Win && <span className="ufc-winner-badge">✓ WINNER</span>}
-                        {bout.fighter1.record && <div className="ufc-fighter-record">{bout.fighter1.record}</div>}
+                        {bout.fighter1?.record && <div className="ufc-fighter-record">{bout.fighter1.record}</div>}
                       </div>
 
                       <span className="ufc-bout-vs">VS</span>
 
                       {/* Fighter 2 */}
                       <div className="ufc-bout-fighter-col" style={{ alignItems: 'flex-end' }}>
-                        {bout.fighter2.photoUrl ? (
+                        {bout.fighter2?.photoUrl ? (
                           <img
                             src={bout.fighter2.photoUrl}
-                            alt={bout.fighter2.name}
+                            alt={bout.fighter2?.name || 'Fighter 2'}
                             className={`ufc-fighter-headshot ${f2Win ? 'winner-ring' : ''}`}
                             onError={(e) => { e.currentTarget.style.display = 'none'; }}
                           />
@@ -105,10 +105,10 @@ function UFCEventDetail() {
                           <div className={`ufc-fighter-headshot-placeholder ${f2Win ? 'winner-ring' : ''}`}>🥊</div>
                         )}
                         <div className={`ufc-fighter-name ${f2Win ? 'winner' : f1Win ? 'loser' : ''}`}>
-                          {bout.fighter2.name}
+                          {bout.fighter2?.name || 'TBA'}
                         </div>
                         {f2Win && <span className="ufc-winner-badge">✓ WINNER</span>}
-                        {bout.fighter2.record && <div className="ufc-fighter-record">{bout.fighter2.record}</div>}
+                        {bout.fighter2?.record && <div className="ufc-fighter-record">{bout.fighter2.record}</div>}
                       </div>
                     </div>
                     <div className="ufc-bout-result">

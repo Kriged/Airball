@@ -15,6 +15,15 @@ import { cachedFetch } from './cache';
 
 const SESSION_KEY_PREFIX = 'sport_logos_';
 
+function readStoredLogos(sessionKey) {
+  try {
+    const stored = sessionStorage.getItem(sessionKey);
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * @param {'nba' | 'nfl'} sport
  * @returns {Record<string, string>} map of abbreviation -> logo URL
@@ -22,27 +31,27 @@ const SESSION_KEY_PREFIX = 'sport_logos_';
 export function useTeamLogos(sport) {
   const sessionKey = `${SESSION_KEY_PREFIX}${sport}`;
 
-  const [logos, setLogos] = useState(() => {
-    try {
-      const stored = sessionStorage.getItem(sessionKey);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [logoState, setLogoState] = useState(() => ({
+    sport,
+    data: sport && ['nba', 'nfl'].includes(sport) ? readStoredLogos(sessionKey) : {},
+  }));
+
+  const currentLogos = (!sport || !['nba', 'nfl'].includes(sport))
+    ? {}
+    : (logoState.sport === sport ? logoState.data : readStoredLogos(sessionKey));
 
   useEffect(() => {
     if (!sport || !['nba', 'nfl'].includes(sport)) return;
 
     // If already hydrated from sessionStorage, skip the fetch
-    if (Object.keys(logos).length > 0) return;
+    if (Object.keys(readStoredLogos(sessionKey)).length > 0) return;
 
     let cancelled = false;
     cachedFetch(`/api/${sport}/teams/logos`)
       .then(data => {
         if (cancelled) return;
         if (data && typeof data === 'object') {
-          setLogos(data);
+          setLogoState({ sport, data });
           try {
             sessionStorage.setItem(sessionKey, JSON.stringify(data));
           } catch {
@@ -55,10 +64,9 @@ export function useTeamLogos(sport) {
       });
 
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sport]);
+  }, [sport, sessionKey]);
 
-  return logos;
+  return currentLogos;
 }
 
 export default useTeamLogos;

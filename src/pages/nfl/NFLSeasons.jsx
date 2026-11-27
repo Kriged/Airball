@@ -15,9 +15,9 @@ function NFLSeasons() {
   }, []);
 
   const filtered = seasons.filter(s =>
-    s.year.includes(search) ||
-    s.champion.toLowerCase().includes(search.toLowerCase()) ||
-    s.mvp.toLowerCase().includes(search.toLowerCase())
+    String(s.year || '').includes(search) ||
+    (s.champion || '').toLowerCase().includes(search.toLowerCase()) ||
+    (s.mvp || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (

@@ -40,6 +40,10 @@ class DailyRateLimiter:
     def remaining(self) -> int:
         """How many calls are left today."""
         with self._lock:
+            now = time.time()
+            if now > self.reset_at:
+                self.count = 0
+                self.reset_at = now + 86400
             return max(0, self.max - self.count)
 
     @property

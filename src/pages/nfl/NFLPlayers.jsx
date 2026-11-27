@@ -61,8 +61,9 @@ function NFLPlayers() {
   }, [search]);
 
   const filtered = players.filter(p => {
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                        (p.team && p.team.toLowerCase().includes(search.toLowerCase()));
+    const q = search.toLowerCase();
+    const matchSearch = (p.name || '').toLowerCase().includes(q) ||
+                        (p.team || '').toLowerCase().includes(q);
     const matchPos = activePos === 'All' || p.pos === activePos;
     return matchSearch && matchPos;
   });

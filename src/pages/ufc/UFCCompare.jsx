@@ -34,51 +34,58 @@ function FighterAvatar({ name }) {
 
 function UFCCompare() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const f1Param = searchParams.get('f1') || searchParams.get('fighter1') || DEFAULT_FIGHTER_1;
-  const f2Param = searchParams.get('f2') || searchParams.get('fighter2') || DEFAULT_FIGHTER_2;
+  const fighter1Id = searchParams.get('f1') || searchParams.get('fighter1') || DEFAULT_FIGHTER_1;
+  const fighter2Id = searchParams.get('f2') || searchParams.get('fighter2') || DEFAULT_FIGHTER_2;
 
-  const [fighter1Id, setFighter1Id] = useState(f1Param);
-  const [fighter2Id, setFighter2Id] = useState(f2Param);
   const [comparison, setComparison] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedPair, setLoadedPair] = useState(null);
   const [allFighters, setAllFighters] = useState([]);
+
+  const currentPair = `${fighter1Id}::${fighter2Id}`;
+  const loading = loadedPair !== currentPair;
 
   // Load fighter dropdown options
   useEffect(() => {
+    let cancelled = false;
     cachedResponseFetch('/api/ufc/fighters?limit=200&sort_by=wins')
       .then(r => r.ok ? r.json() : [])
       .then(d => {
+        if (cancelled) return;
         const list = Array.isArray(d) ? d : (d.data || []);
         setAllFighters(list);
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   // Fetch head-to-head comparison
   useEffect(() => {
     if (!fighter1Id || !fighter2Id) return;
     let cancelled = false;
+    const pairKey = `${fighter1Id}::${fighter2Id}`;
 
     cachedResponseFetch(`/api/ufc/fighters/compare?fighter1=${encodeURIComponent(fighter1Id)}&fighter2=${encodeURIComponent(fighter2Id)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
-        if (!cancelled && data && !data.error) {
+        if (cancelled) return;
+        if (data && !data.error) {
           setComparison(data);
-          setLoading(false);
-        } else if (!cancelled) {
-          setLoading(false);
+        } else {
+          setComparison(null);
         }
+        setLoadedPair(pairKey);
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setComparison(null);
+          setLoadedPair(pairKey);
+        }
       });
 
     return () => { cancelled = true; };
   }, [fighter1Id, fighter2Id]);
 
   const handleSelectMatchup = (f1, f2) => {
-    setFighter1Id(f1);
-    setFighter2Id(f2);
     setSearchParams({ f1, f2 });
   };
 
@@ -136,12 +143,13 @@ function UFCCompare() {
             style={{ width: '100%' }}
             value={fighter1Id}
             onChange={(e) => {
-              setLoading(true);
-              setFighter1Id(e.target.value);
               setSearchParams({ f1: e.target.value, f2: fighter2Id });
             }}
             id="fighter1-select"
           >
+            {f1 && !allFighters.some(f => f.id === f1.id) && (
+              <option key={f1.id} value={f1.id}>{f1.name} ({f1.record || 'UFC'})</option>
+            )}
             {allFighters.map(f => (
               <option key={f.id} value={f.id}>{f.name} ({f.record || 'UFC'})</option>
             ))}
@@ -161,12 +169,13 @@ function UFCCompare() {
             style={{ width: '100%' }}
             value={fighter2Id}
             onChange={(e) => {
-              setLoading(true);
-              setFighter2Id(e.target.value);
               setSearchParams({ f1: fighter1Id, f2: e.target.value });
             }}
             id="fighter2-select"
           >
+            {f2 && !allFighters.some(f => f.id === f2.id) && (
+              <option key={f2.id} value={f2.id}>{f2.name} ({f2.record || 'UFC'})</option>
+            )}
             {allFighters.map(f => (
               <option key={f.id} value={f.id}>{f.name} ({f.record || 'UFC'})</option>
             ))}

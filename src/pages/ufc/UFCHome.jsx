@@ -52,7 +52,7 @@ function UFCHome() {
               <Link to={`/ufc/events/${nextEvent.id}`} className="ufc-event-card" id="ufc-next-event">
                 <div className="ufc-event-header">
                   <span className="ufc-event-name">{nextEvent.name}</span>
-                  <span className={`ufc-status-${nextEvent.status.toLowerCase()}`}>{nextEvent.status}</span>
+                  <span className={`ufc-status-${(nextEvent.status || 'upcoming').toLowerCase()}`}>{nextEvent.status || 'UPCOMING'}</span>
                 </div>
                 {nextEvent.bouts && nextEvent.bouts.length > 0 && (() => {
                   const bout = nextEvent.bouts[0];
@@ -64,14 +64,14 @@ function UFCHome() {
                       <div className="ufc-bout-fighters">
                         <div className="ufc-bout-fighter-col">
                           <span className={`ufc-fighter-name ${f1Win ? 'winner' : (f2Win ? 'loser' : '')}`}>
-                            {bout.fighter1.name}
+                            {bout.fighter1?.name || 'TBA'}
                           </span>
                           {isFinished && f1Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                         </div>
                         <span className="ufc-bout-vs">VS</span>
                         <div className="ufc-bout-fighter-col" style={{ alignItems: 'flex-end' }}>
                           <span className={`ufc-fighter-name ${f2Win ? 'winner' : (f1Win ? 'loser' : '')}`}>
-                            {bout.fighter2.name}
+                            {bout.fighter2?.name || 'TBA'}
                           </span>
                           {isFinished && f2Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                         </div>
@@ -110,14 +110,14 @@ function UFCHome() {
                           <div className="ufc-bout-fighters">
                             <div className="ufc-bout-fighter-col">
                               <span className={`ufc-fighter-name ${f1Win ? 'winner' : f2Win ? 'loser' : ''}`}>
-                                {bout.fighter1.name}
+                                {bout.fighter1?.name || 'TBA'}
                               </span>
                               {f1Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                             </div>
                             <span className="ufc-bout-vs">VS</span>
                             <div className="ufc-bout-fighter-col" style={{ alignItems: 'flex-end' }}>
                               <span className={`ufc-fighter-name ${f2Win ? 'winner' : f1Win ? 'loser' : ''}`}>
-                                {bout.fighter2.name}
+                                {bout.fighter2?.name || 'TBA'}
                               </span>
                               {f2Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                             </div>

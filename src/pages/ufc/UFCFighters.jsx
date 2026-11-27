@@ -85,10 +85,11 @@ function UFCFighters() {
 
   const filtered = fighters
     .filter(f => {
+      const q = search.toLowerCase();
       const matchSearch = !search ||
-        f.name.toLowerCase().includes(search.toLowerCase()) ||
-        (f.nickname && f.nickname.toLowerCase().includes(search.toLowerCase())) ||
-        (f.division || f.weight_class || '').toLowerCase().includes(search.toLowerCase());
+        (f.name || '').toLowerCase().includes(q) ||
+        (f.nickname && f.nickname.toLowerCase().includes(q)) ||
+        (f.division || f.weight_class || '').toLowerCase().includes(q);
 
       const matchDiv = selectedDivision === 'All Divisions' ||
         (f.division || f.weight_class || '').toLowerCase().includes(selectedDivision.toLowerCase());
@@ -103,7 +104,7 @@ function UFCFighters() {
       if (sortBy === 'slpm') return (b.slpm || 0) - (a.slpm || 0);
       if (sortBy === 'str_acc') return (b.str_acc || 0) - (a.str_acc || 0);
       if (sortBy === 'td_avg') return (b.td_avg || 0) - (a.td_avg || 0);
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
       return 0;
     });
 

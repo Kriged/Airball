@@ -1,10 +1,12 @@
 import './FourFactors.css';
 
 function FourFactors({ awayName = 'Away', homeName = 'Home', stats }) {
-  const hasStats = stats && (stats.fgPct?.away > 0 || stats.fgPct?.home > 0);
+  const awayFgPct = typeof stats?.fgPct?.away === 'number' ? stats.fgPct.away : null;
+  const homeFgPct = typeof stats?.fgPct?.home === 'number' ? stats.fgPct.home : null;
+  const hasStats = Boolean(stats && ((awayFgPct ?? 0) > 0 || (homeFgPct ?? 0) > 0));
 
-  const efgAway = hasStats ? stats.fgPct.away.toFixed(1) + '%' : '—';
-  const efgHome = hasStats ? stats.fgPct.home.toFixed(1) + '%' : '—';
+  const efgAway = hasStats && awayFgPct !== null ? awayFgPct.toFixed(1) + '%' : '—';
+  const efgHome = hasStats && homeFgPct !== null ? homeFgPct.toFixed(1) + '%' : '—';
 
   const tovAway = hasStats && stats.turnovers?.away ? stats.turnovers.away : '—';
   const tovHome = hasStats && stats.turnovers?.home ? stats.turnovers.home : '—';
@@ -15,8 +17,8 @@ function FourFactors({ awayName = 'Away', homeName = 'Home', stats }) {
   const ftAway = hasStats ? '—' : '—';
   const ftHome = hasStats ? '—' : '—';
 
-  const efgAwayWidth = hasStats ? Math.min(100, stats.fgPct.away) : 0;
-  const efgHomeWidth = hasStats ? Math.min(100, stats.fgPct.home) : 0;
+  const efgAwayWidth = hasStats && awayFgPct !== null ? Math.min(100, Math.max(0, awayFgPct)) : 0;
+  const efgHomeWidth = hasStats && homeFgPct !== null ? Math.min(100, Math.max(0, homeFgPct)) : 0;
 
   return (
     <div className="glass-panel four-factors-wrapper">

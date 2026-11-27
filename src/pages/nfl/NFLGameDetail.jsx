@@ -179,10 +179,10 @@ function NFLGameDetail() {
                           {teamLogos[team.abbr] && <img src={teamLogos[team.abbr]} alt="" className="table-team-logo" onError={(e) => e.currentTarget.style.display = 'none'} />}
                           {team.abbr}
                         </td>
-                        {team.periods.map((score, i) => (
+                        {(team.periods || []).map((score, i) => (
                           <td key={i}>{score}</td>
                         ))}
-                        <td className="total-cell">{team.periods.reduce((a, b) => a + b, 0)}</td>
+                        <td className="total-cell">{(team.periods || []).reduce((a, b) => a + (Number(b) || 0), 0)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -106,6 +106,25 @@ def normalize_abbr_to_espn(app_abbr):
     return APP_TO_ESPN_ABBR.get(app_abbr, app_abbr)
 
 
+def _extract_score(raw_score):
+    """Safely parse ESPN score values (int, str, dict, or None) into an int."""
+    if raw_score is None or raw_score == '':
+        return 0
+    if isinstance(raw_score, dict):
+        raw_score = raw_score.get('value', raw_score.get('displayValue', 0))
+    try:
+        return int(float(raw_score))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _safe_int(value, default=0):
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def extract_stats_from_competitors(competitors):
     stats = {
         'fgPct': {'home': 0.0, 'away': 0.0},
@@ -200,8 +219,8 @@ def map_espn_event(ev):
         'isoDate': ev_date, 'startTime': ev_date,
         'home': home_team_info.get('name', 'Home'), 'away': away_team_info.get('name', 'Away'),
         'homeAbbr': normalize_abbr_to_app(home_abbr), 'awayAbbr': normalize_abbr_to_app(away_abbr),
-        'homeScore': int(home_team['score']) if home_team.get('score') else 0,
-        'awayScore': int(away_team['score']) if away_team.get('score') else 0,
+        'homeScore': _extract_score(home_team.get('score')),
+        'awayScore': _extract_score(away_team.get('score')),
         'homeColor': TEAM_COLORS.get(normalize_abbr_to_app(home_abbr), '#f58426'),
         'awayColor': TEAM_COLORS.get(normalize_abbr_to_app(away_abbr), '#1d428a'),
         'homeLogo': home_team_info.get('logo', ''),
@@ -209,7 +228,7 @@ def map_espn_event(ev):
         'homeQuarters': home_quarters, 'awayQuarters': away_quarters,
         'homeOvertime': home_overtime, 'awayOvertime': away_overtime,
         'quarter': quarter, 'time': time_val, 'status': status,
-        'arena': comp.get('venue', {}).get('fullName', 'NBA Arena'),
+        'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena'),
         'stats': game_stats, 'playByPlay': [], 'boxScore': {'home': [], 'away': []}
     }
 
@@ -346,16 +365,16 @@ def compute_standings():
         for tm in conf['standings']['entries']:
             stats = {s['name']: s['displayValue'] for s in tm['stats']}
             rank = 0
-            for s in tm['stats']:
+            for s in tm.get('stats', []):
                 if s.get('type') == 'playoffseed':
-                    rank = int(s.get('value', 0))
+                    rank = _safe_int(s.get('value', 0))
                     break
-            l10 = next((s['displayValue'] for s in tm['stats'] if s.get('id') == '901'), '0-0')
+            l10 = next((s['displayValue'] for s in tm.get('stats', []) if s.get('id') == '901'), '0-0')
             espn_abbr = tm['team']['abbreviation']
             app_abbr = normalize_abbr_to_app(espn_abbr)
             standings[c_name].append({
                 'rank': rank, 'team': tm['team']['displayName'], 'abbr': app_abbr,
-                'wins': int(stats.get('wins', 0)), 'losses': int(stats.get('losses', 0)),
+                'wins': _safe_int(stats.get('wins', 0)), 'losses': _safe_int(stats.get('losses', 0)),
                 'pct': stats.get('winPercent', '.000'), 'gb': stats.get('gamesBehind', '-'),
                 'streak': stats.get('streak', '-'), 'last10': l10
             })
@@ -378,7 +397,10 @@ def compute_players():
                 names = global_cats.get(cat_name, [])
                 values = cat_data.get('values', [])
                 for i in range(min(len(names), len(values))):
-                    stats_dict[names[i]] = float(values[i])
+                    try:
+                        stats_dict[names[i]] = float(values[i])
+                    except (TypeError, ValueError):
+                        pass
             result_players.append({
                 'id': ath['id'], 'name': ath['displayName'], 'team': ath['teamShortName'],
                 'pos': ath.get('position', {}).get('abbreviation', 'N/A'),
@@ -573,16 +595,16 @@ def register_routes(app, cache):
             url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
             d = session.get(url, timeout=10).json()
             header = d.get('header', {})
-            comps = header.get('competitions', [{}])[0]
-            competitors = comps.get('competitors', [])
+            comps = (header.get('competitions') or [{}])[0]
+            competitors = comps.get('competitors') or []
             home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
             away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
-            status_type = comps.get('status', {}).get('type', {})
+            status_type = (comps.get('status') or {}).get('type') or {}
             status = 'UPCOMING'
             if status_type.get('completed'): status = 'FINAL'
             elif status_type.get('state') == 'in': status = 'LIVE'
-            home_team = home.get('team', {})
-            away_team = away.get('team', {})
+            home_team = home.get('team') or {}
+            away_team = away.get('team') or {}
             home_abbr = normalize_abbr_to_app(home_team.get('abbreviation', ''))
             away_abbr = normalize_abbr_to_app(away_team.get('abbreviation', ''))
             home_quarters, home_overtime = extract_line_score(home)
@@ -594,13 +616,13 @@ def register_routes(app, cache):
                 'home': home_team.get('displayName', home_team.get('name', 'Home')),
                 'away': away_team.get('displayName', away_team.get('name', 'Away')),
                 'homeAbbr': home_abbr, 'awayAbbr': away_abbr,
-                'homeScore': int(home.get('score', 0)) if home.get('score') else 0,
-                'awayScore': int(away.get('score', 0)) if away.get('score') else 0,
+                'homeScore': _extract_score(home.get('score')),
+                'awayScore': _extract_score(away.get('score')),
                 'homeQuarters': home_quarters, 'awayQuarters': away_quarters,
                 'homeOvertime': home_overtime, 'awayOvertime': away_overtime,
                 'status': status, 'quarter': status_type.get('detail', ''),
-                'time': comps.get('status', {}).get('displayClock', '00:00'),
-                'arena': comps.get('venue', {}).get('fullName', 'NBA Arena')
+                'time': (comps.get('status') or {}).get('displayClock', '00:00'),
+                'arena': (comps.get('venue') or {}).get('fullName', 'NBA Arena')
             }
             cache.set(cache_key, game_data, ttl=15 if status == 'LIVE' else 3600, swr_ttl=86400)
             return jsonify(game_data)
@@ -650,18 +672,18 @@ def register_routes(app, cache):
             # Build athlete ID -> name/team lookup from boxscore
             athlete_map = {}
             team_id_to_side = {}
-            comps = d.get('header', {}).get('competitions', [{}])[0].get('competitors', [])
+            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
             for c in comps:
-                tid = c.get('team', {}).get('id')
+                tid = (c.get('team') or {}).get('id')
                 side = c.get('homeAway', '')
                 if tid:
                     team_id_to_side[tid] = side.upper()  # 'HOME' or 'AWAY'
-            for team_box in d.get('boxscore', {}).get('players', []):
-                t_id = team_box.get('team', {}).get('id', '')
-                t_abbr = team_box.get('team', {}).get('abbreviation', '')
+            for team_box in (d.get('boxscore') or {}).get('players', []):
+                t_id = (team_box.get('team') or {}).get('id', '')
+                t_abbr = (team_box.get('team') or {}).get('abbreviation', '')
                 for stat_section in team_box.get('statistics', []):
                     for ath in stat_section.get('athletes', []):
-                        a = ath.get('athlete', {})
+                        a = ath.get('athlete') or {}
                         athlete_map[a.get('id')] = {
                             'name': a.get('displayName', 'Unknown'),
                             'team_id': t_id,
@@ -673,11 +695,11 @@ def register_routes(app, cache):
             for play in plays:
                 if not play.get('shootingPlay'):
                     continue
-                coord = play.get('coordinate', {})
+                coord = play.get('coordinate') or {}
                 espn_x = coord.get('x', -999)
                 espn_y = coord.get('y', -999)
                 # Filter out invalid sentinel coordinates
-                if espn_x < -1000 or espn_y < -1000:
+                if espn_x is None or espn_y is None or espn_x < -1000 or espn_y < -1000:
                     continue
 
                 # Map ESPN coordinates (0-50 grid, basket at ~25,0)
@@ -690,8 +712,8 @@ def register_routes(app, cache):
                 svg_y = max(15, min(455, svg_y))
 
                 # Resolve player name and team
-                participants = play.get('participants', [])
-                player_id = participants[0]['athlete']['id'] if participants else None
+                participants = play.get('participants') or []
+                player_id = (participants[0].get('athlete') or {}).get('id') if participants else None
                 player_info = athlete_map.get(player_id, {})
                 player_name = player_info.get('name', 'Unknown')
                 team_abbr = player_info.get('team_abbr', '')
@@ -745,19 +767,22 @@ def register_routes(app, cache):
             url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
             d = session.get(url, timeout=10).json()
             team_side_map = {}
-            comps = d.get('header', {}).get('competitions', [{}])[0].get('competitors', [])
+            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
             for c in comps:
-                team_side_map[c.get('team', {}).get('id')] = c.get('homeAway')
-            boxscore_data = d.get('boxscore', {}).get('players', [])
+                team_side_map[(c.get('team') or {}).get('id')] = c.get('homeAway')
+            boxscore_data = (d.get('boxscore') or {}).get('players', [])
             result = {'home': [], 'away': []}
             for team_box in boxscore_data:
-                t_id = team_box.get('team', {}).get('id')
+                t_id = (team_box.get('team') or {}).get('id')
                 team_side = team_side_map.get(t_id)
                 if team_side is None:
                     used_sides = [team_side_map.get(tid) for tid in team_side_map if team_side_map.get(tid)]
                     team_side = 'away' if 'home' in used_sides else 'home'
-                stats_keys = team_box['statistics'][0]['names']
-                athletes = team_box['statistics'][0]['athletes']
+                statistics_list = team_box.get('statistics') or []
+                if not statistics_list:
+                    continue
+                stats_keys = statistics_list[0].get('names', [])
+                athletes = statistics_list[0].get('athletes', [])
 
                 def stat_value(stats_arr, *names, default='0'):
                     for name in names:
@@ -941,14 +966,14 @@ def register_routes(app, cache):
                     if tm['team']['abbreviation'] == espn_abbr:
                         stats = {s['name']: s['displayValue'] for s in tm['stats']}
                         rank = 0
-                        for s in tm['stats']:
+                        for s in tm.get('stats', []):
                             if s.get('type') == 'playoffseed':
-                                rank = int(s.get('value', 0))
+                                rank = _safe_int(s.get('value', 0))
                                 break
-                        l10 = next((s['displayValue'] for s in tm['stats'] if s.get('id') == '901'), '0-0')
+                        l10 = next((s['displayValue'] for s in tm.get('stats', []) if s.get('id') == '901'), '0-0')
                         team_record = {
                             'conference': conf_name, 'rank': rank,
-                            'wins': int(stats.get('wins', 0)), 'losses': int(stats.get('losses', 0)),
+                            'wins': _safe_int(stats.get('wins', 0)), 'losses': _safe_int(stats.get('losses', 0)),
                             'pct': stats.get('winPercent', '.000'), 'streak': stats.get('streak', '-'),
                             'last10': l10, 'gb': stats.get('gamesBehind', '-'),
                         }

@@ -11,6 +11,8 @@ This is a React single-page sports dashboard for NBA, NFL, and UFC data. The bro
 | `src/` | React application source code. |
 | `src/main.jsx` | Browser entry point: creates the React root and renders `App`. |
 | `src/App.jsx` | Declares all client-side routes for NBA, NFL, and UFC, and wraps them in `SportProvider`. |
+| `src/components/ErrorBoundary.jsx` | Catches render-time React errors and shows a recovery screen instead of a blank app. |
+| `src/pages/NotFound.jsx` | Shared not-found screen used for unknown routes. |
 | `src/pages/nba/` | NBA page components (`NBAHome`, game detail, standings, players, stats, and so on); each component owns one screen. |
 | `src/pages/nfl/` | NFL equivalents of the NBA page components. |
 | `src/pages/ufc/` | UFC home, event, fighter, rankings, stats, and history screens. |
@@ -18,7 +20,7 @@ This is a React single-page sports dashboard for NBA, NFL, and UFC data. The bro
 | `src/context/SportContext.jsx` | Derives the selected sport from the URL and exposes its configuration through `SportProvider` / `useSport`. |
 | `src/utils/sportConfig.js` | The declarative NBA/NFL/UFC labels, navigation entries, colours, and feature flags. |
 | `src/utils/polling.js` | `useSportPolling`, the reusable immediate-fetch plus interval-polling hook. |
-| `src/utils/cache.js` | Browser-only, in-memory cache (`getCached`, `setCached`); it disappears on a full page reload. |
+| `src/utils/cache.js` | Provides the page-session `Map` cache (`getCached`, `setCached`), plus URL-based request deduplication and a `localStorage` response cache for API fetches with structured HTTP error handling. |
 | `src/utils/useTeamLogos.js` and `src/utils/useFighterPhoto.js` | React hooks for supplemental logo and fighter-image API requests. |
 | `src/assets/` | Bundled image assets imported by React. |
 | `public/` | Static files served as-is, including page/banner images and SVG assets. |
@@ -28,10 +30,13 @@ This is a React single-page sports dashboard for NBA, NFL, and UFC data. The bro
 | `backend/adapters/espn_nba.py` | NBA ESPN requests, response mapping, and NBA Flask routes; `compute_games_list()` merges all 30 regular-season team schedules into one de-duplicated fixture list. |
 | `backend/adapters/espn_nfl.py` | NFL ESPN requests, response mapping, and NFL Flask routes; it also exposes standings-backed team season fields and optional live-drive fields for game detail. |
 | `backend/adapters/espn_ufc.py` | UFC ESPN requests, response mapping, and UFC Flask routes. |
+| `backend/adapters/balldontlie.py` | Optional NBA player and team data from BallDontLie, with local fallback data and a thread-safe short-lived request cache. |
+| `backend/adapters/apisports_nfl.py` | Optional API-Sports NFL data; routes are available when configured and the integration is enabled. |
 | `backend/adapters/thesportsdb.py` | TheSportsDB team-logo and fighter-photo endpoints. |
-| `backend/core/cache.py` | Thread-safe process-memory stale-while-revalidate cache used by adapters. |
+| `backend/core/cache.py` | Thread-safe stale-while-revalidate cache used by adapters; the shared server cache persists to a temporary JSON file when possible. |
 | `backend/core/provider_client.py` | Shared `requests.Session`, retry configuration, ESPN URL helpers, and `fetch_json`. Note that several adapters call `session.get(...).json()` directly rather than `fetch_json`. |
-| `backend/core/rate_limiter.py` | A daily token-bucket limiter intended for optional API-Sports calls; this file does not show a caller in the current backend adapters. |
+| `backend/core/rate_limiter.py` | Daily API-Sports quota limiter used by the optional NFL integration. |
+| `backend/core/security.py` | API input validation, per-IP request/concurrency limiting, security headers, and sanitized error responses. |
 | `app.py` | Small root-level launcher that imports `backend.app.app` and runs it. |
 | `tests/` | Vitest tests, a test-only Python bridge, and captured ESPN fixture JSON. |
 | `tests/fixtures/raw/` | Captured scoreboard responses used as baseline test data. |
@@ -59,12 +64,13 @@ This is a React single-page sports dashboard for NBA, NFL, and UFC data. The bro
 
 ## Cache behaviour and ESPN failures
 
-There are two separate caches:
+There are several cache layers with different scopes:
 
-- **Browser cache:** `src/utils/cache.js` stores values in a JavaScript `Map`. `NBAHome` treats `today_games` as fresh for 30 seconds, but `useSportPolling` still refreshes it on its polling schedule. This data is per browser tab/process and is lost on reload.
-- **Backend cache:** `backend/core/cache.py` stores values in the Flask process's `Cache.store` dictionary. It is shared by adapters only within that running Python process, so it is not Redis/database-backed and is lost when the backend restarts.
+- **Browser screen cache:** `src/utils/cache.js` stores `getCached` / `setCached` values in a JavaScript `Map`. `NBAHome` treats `today_games` as fresh for 30 seconds, but `useSportPolling` still refreshes it on its polling schedule. These values are per page session and disappear on reload.
+- **Browser API cache:** `cachedFetch()` deduplicates simultaneous requests by URL and stores successful API responses in `localStorage`. Fresh stored responses can be reused for 30 seconds; stale data can be used when the request fails or returns a fallback payload, except for HTTP 404 responses. Storage failures are ignored so private browsing or a full quota does not break requests.
+- **Backend cache:** `backend/core/cache.py` protects its in-memory entries, cooldowns, and in-flight refresh coordination with a lock. Requests for the same missing key normally share one computation; waiters wait up to 15 seconds before trying the computation themselves. The shared singleton is initialized with a temporary-file persistence path (`/tmp/airball_cache.json` on Linux, the platform temp directory on Windows), and writes are replaced atomically. This can preserve data across warm invocations where the temporary filesystem survives, but it is not a durable shared database and should not be assumed to survive restarts or exist across serverless instances. Standalone `Cache()` instances remain in-memory unless given a persistence path.
 
-`Cache.set(key, value, ttl, swr_ttl)` records a soft expiry at `ttl` seconds and a hard expiry at `max(ttl, swr_ttl)` seconds. For the NBA home scoreboard, the soft TTL is **20 seconds** and the hard TTL is **300 seconds**. Before the soft expiry, the stored value is returned. Between soft and hard expiry, `get_with_swr` returns the stale value immediately and starts one background refresh for that key. On a miss or hard expiry, it makes callers wait for a synchronous refresh; the current implementation uses an `inflight` event so concurrent callers wait for the first refresh rather than each calling ESPN.
+`Cache.set(key, value, ttl, swr_ttl)` records a soft expiry at `ttl` seconds and a hard expiry at `max(ttl, swr_ttl)` seconds. For the NBA home scoreboard, the soft TTL is **20 seconds** and the hard TTL is **300 seconds**. Before the soft expiry, the stored value is returned. Between soft and hard expiry, `get_with_swr` returns the stale value immediately and starts one background refresh for that key. On a miss or hard expiry, it makes callers wait for a synchronous refresh; the current implementation uses an `inflight` event so concurrent callers usually wait for the first refresh rather than each calling ESPN. The wait is bounded, so a stalled computation does not block every caller indefinitely.
 
 If ESPN fails during the background refresh, `get_with_swr` logs `[CACHE] Background refresh error ...` and leaves the last stored value in place until its hard expiry. If there is no usable cache entry and `compute_today_games()` fails, `nba_today_games()` catches the exception and returns HTTP 500 with `{ "error": "Failed to fetch games", "games": [] }`. NFL and UFC routes have their own, not fully identical, fallback responses, so do not assume every endpoint has the same status code or body.
 

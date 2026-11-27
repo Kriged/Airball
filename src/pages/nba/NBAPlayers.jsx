@@ -76,8 +76,9 @@ function Players() {
   }, [search]);
 
   const filtered = players.filter((p) => {
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) ||
-                        p.team.toLowerCase().includes(search.toLowerCase());
+    const q = search.toLowerCase();
+    const matchSearch = (p.name || '').toLowerCase().includes(q) ||
+                        (p.team || '').toLowerCase().includes(q);
     const matchPos = activePos === 'All' || p.pos === activePos;
     return matchSearch && matchPos;
   });
@@ -155,8 +156,8 @@ function Players() {
                   <td>{player.rpg}</td>
                   <td>{player.apg}</td>
                   <td>
-                    <span className={`status-badge status-${player.status.toLowerCase()}`}>
-                      {player.status}
+                    <span className={`status-badge status-${(player.status || 'active').toLowerCase()}`}>
+                      {player.status || 'Active'}
                     </span>
                   </td>
                 </tr>

@@ -143,9 +143,9 @@ def format_player(raw_p):
         'draft_year': raw_p.get('draft_year'),
         'draft_round': raw_p.get('draft_round'),
         'draft_number': raw_p.get('draft_number'),
-        'ppg': round(float(raw_p.get('ppg', 0.0)), 1),
-        'rpg': round(float(raw_p.get('rpg', 0.0)), 1),
-        'apg': round(float(raw_p.get('apg', 0.0)), 1),
+        'ppg': round(float(raw_p.get('ppg') or 0.0), 1),
+        'rpg': round(float(raw_p.get('rpg') or 0.0), 1),
+        'apg': round(float(raw_p.get('apg') or 0.0), 1),
         'status': 'Active' if team.get('id') else 'Historical',
         'team_data': team
     }
@@ -238,7 +238,7 @@ def format_game(raw_g):
     raw_status = (raw_g.get('status') or '').upper()
     if 'FINAL' in raw_status:
         status = 'FINAL'
-    elif 'IN PROGRESS' in raw_status or (raw_g.get('period', 0) > 0 and 'FINAL' not in raw_status):
+    elif 'IN PROGRESS' in raw_status or ((raw_g.get('period') or 0) > 0 and 'FINAL' not in raw_status):
         status = 'LIVE'
     else:
         status = 'UPCOMING'

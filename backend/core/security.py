@@ -1,6 +1,7 @@
 """
 Security hardening middleware, input sanitization, rate limiting, and safe error handling.
 """
+import datetime
 import re
 import time
 import os
@@ -10,6 +11,16 @@ from collections import defaultdict
 from flask import request, jsonify, current_app, g
 
 logger = logging.getLogger("airball.security")
+
+
+def _safe_int_env(name, default):
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
 
 
 class IPRateLimiter:
@@ -91,7 +102,7 @@ def get_client_ip():
     are trusted (default 1, meaning only the IP appended by the first
     reverse proxy). Set to 0 to ignore X-Forwarded-For entirely.
     """
-    depth = int(os.getenv("TRUSTED_PROXY_DEPTH", "1"))
+    depth = _safe_int_env("TRUSTED_PROXY_DEPTH", 1)
     if depth > 0:
         x_forwarded = request.headers.get("X-Forwarded-For")
         if x_forwarded:
@@ -105,13 +116,13 @@ def get_client_ip():
 
 
 # Initialize rate limiter from environment
-_configured_rpm = int(os.getenv("API_RATE_LIMIT", "120"))
+_configured_rpm = max(1, _safe_int_env("API_RATE_LIMIT", 120))
 limiter = IPRateLimiter(requests_per_minute=_configured_rpm, max_concurrent=30)
 
 
 # Safe input sanitization patterns
 SAFE_SLUG_REGEX = re.compile(r"^[a-zA-Z0-9_\-]+$")
-SAFE_DATE_REGEX = re.compile(r"^\d{4}-?\d{2}-?\d{2}$")
+SAFE_DATE_REGEX = re.compile(r"^(\d{4}-\d{2}-\d{2}|\d{8})$")
 
 
 def sanitize_string(val, max_len=100):
@@ -162,8 +173,14 @@ def validate_request_inputs():
     # Date validation
     for date_key in ("date", "dates[]"):
         for date_val in args.getlist(date_key):
-            if date_val and (len(date_val) > 10 or not SAFE_DATE_REGEX.match(date_val)):
-                return "Invalid date parameter (expected YYYY-MM-DD or YYYYMMDD)", 400
+            if date_val:
+                if len(date_val) > 10 or not SAFE_DATE_REGEX.match(date_val):
+                    return "Invalid date parameter (expected YYYY-MM-DD or YYYYMMDD)", 400
+                clean = date_val.replace("-", "")
+                try:
+                    datetime.date(int(clean[:4]), int(clean[4:6]), int(clean[6:8]))
+                except ValueError:
+                    return "Invalid date parameter (expected valid YYYY-MM-DD or YYYYMMDD)", 400
 
     # Season validation
     for season_key in ("season", "seasons[]"):

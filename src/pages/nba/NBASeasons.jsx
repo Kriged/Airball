@@ -24,9 +24,9 @@ function Seasons() {
   }, []);
 
   const filtered = seasons.filter((s) =>
-    s.year.includes(search) ||
-    s.champion.toLowerCase().includes(search.toLowerCase()) ||
-    s.mvp.toLowerCase().includes(search.toLowerCase())
+    String(s.year || '').includes(search) ||
+    (s.champion || '').toLowerCase().includes(search.toLowerCase()) ||
+    (s.mvp || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -78,7 +78,7 @@ function Seasons() {
               </div>
               <div className="season-detail">
                 <span className="season-detail-label">Games</span>
-                <span className="season-detail-value">{season.games.toLocaleString()}</span>
+                <span className="season-detail-value">{(season.games ?? 0).toLocaleString()}</span>
               </div>
               <div className="season-detail">
                 <span className="season-detail-label">Status</span>

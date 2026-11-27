@@ -74,16 +74,16 @@ function UFCEvents() {
                 <Link to={`/ufc/events/${event.id}`} key={event.id} className="ufc-event-card">
                   <div className="ufc-event-header">
                     <span className="ufc-event-name">{event.name}</span>
-                    <span className={`ufc-status-${event.status.toLowerCase()}`}>{event.status}</span>
+                    <span className={`ufc-status-${(event.status || 'upcoming').toLowerCase()}`}>{event.status || 'UPCOMING'}</span>
                   </div>
                   {mainBout && (
                     <div className="ufc-event-main-bout">
                       <div className="ufc-bout-fighters" style={{ flex: 1 }}>
                         <div className="ufc-bout-fighter-col">
-                          {mainBout.fighter1.photoUrl ? (
+                          {mainBout.fighter1?.photoUrl ? (
                             <img
                               src={mainBout.fighter1.photoUrl}
-                              alt={mainBout.fighter1.name}
+                              alt={mainBout.fighter1?.name || 'Fighter 1'}
                               className={`ufc-fighter-headshot ${f1Win ? 'winner-ring' : ''}`}
                               style={{ width: 50, height: 50 }}
                               onError={(e) => { e.currentTarget.style.display = 'none'; }}
@@ -91,15 +91,15 @@ function UFCEvents() {
                           ) : (
                             <div className={`ufc-fighter-headshot-placeholder ${f1Win ? 'winner-ring' : ''}`} style={{ width: 50, height: 50, fontSize: '1.2rem' }}>🥊</div>
                           )}
-                          <span className={`ufc-fighter-name ${f1Win ? 'winner' : f2Win ? 'loser' : ''}`}>{mainBout.fighter1.name}</span>
+                          <span className={`ufc-fighter-name ${f1Win ? 'winner' : f2Win ? 'loser' : ''}`}>{mainBout.fighter1?.name || 'TBA'}</span>
                           {f1Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                         </div>
                         <span className="ufc-bout-vs">VS</span>
                         <div className="ufc-bout-fighter-col" style={{ alignItems: 'flex-end' }}>
-                          {mainBout.fighter2.photoUrl ? (
+                          {mainBout.fighter2?.photoUrl ? (
                             <img
                               src={mainBout.fighter2.photoUrl}
-                              alt={mainBout.fighter2.name}
+                              alt={mainBout.fighter2?.name || 'Fighter 2'}
                               className={`ufc-fighter-headshot ${f2Win ? 'winner-ring' : ''}`}
                               style={{ width: 50, height: 50 }}
                               onError={(e) => { e.currentTarget.style.display = 'none'; }}
@@ -107,7 +107,7 @@ function UFCEvents() {
                           ) : (
                             <div className={`ufc-fighter-headshot-placeholder ${f2Win ? 'winner-ring' : ''}`} style={{ width: 50, height: 50, fontSize: '1.2rem' }}>🥊</div>
                           )}
-                          <span className={`ufc-fighter-name ${f2Win ? 'winner' : f1Win ? 'loser' : ''}`}>{mainBout.fighter2.name}</span>
+                          <span className={`ufc-fighter-name ${f2Win ? 'winner' : f1Win ? 'loser' : ''}`}>{mainBout.fighter2?.name || 'TBA'}</span>
                           {f2Win && <span className="ufc-winner-badge sm">✓ WIN</span>}
                         </div>
                       </div>
