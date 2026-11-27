@@ -115,7 +115,7 @@ def prewarm_cache():
         # NBA
         ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
         ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
-        ('nba:games_list_v2', compute_games_list, 300, 900),
+        ('nba:games_list_v3', compute_games_list, 300, 900),
         ('nba:standings', compute_standings, 300, 3600),
         # NFL
         ('nfl:today_games', compute_nfl_today_games, 30, 300),

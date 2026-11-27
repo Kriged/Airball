@@ -488,15 +488,18 @@ def compute_games_list():
             continue
         seen_ids.add(game_id)
         
-        comp = ev.get('competitions', [{}])[0]
-        competitors = comp.get('competitors', [])
+        competitions = ev.get('competitions') or []
+        if not competitions:
+            continue
+        comp = competitions[0]
+        competitors = comp.get('competitors') or []
         home = next((c for c in competitors if c.get('homeAway') == 'home'), None)
         away = next((c for c in competitors if c.get('homeAway') == 'away'), None)
         
         if not home or not away:
             continue
             
-        status_type = ev.get('status', {}).get('type', {})
+        status_type = (ev.get('status') or comp.get('status') or {}).get('type') or {}
         status_name = status_type.get('name', '')
         is_postponed = 'POSTPONED' in status_name
         is_delayed = 'DELAYED' in status_name
@@ -508,7 +511,7 @@ def compute_games_list():
             status = 'POSTPONED'
         elif status_name == 'STATUS_DELAYED':
             status = 'DELAYED'
-        elif ev.get('status', {}).get('type', {}).get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
+        elif status_type.get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
             status = 'LIVE'
         else:
             status = 'UPCOMING'
@@ -534,7 +537,7 @@ def compute_games_list():
             'homeScore': extract_score(home.get('score')),
             'awayScore': extract_score(away.get('score')),
             'status': status,
-            'arena': comp.get('venue', {}).get('fullName', 'NBA Arena')
+            'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena')
         })
         
     # Keep the most recent finished games at the top of the Games tab. The
@@ -938,7 +941,7 @@ def register_routes(app, cache):
     @app.route('/api/games')
     def nba_games_list():
         try:
-            data = cache.get_with_swr('nba:games_list_v2', compute_games_list, ttl=300, swr_ttl=900)
+            data = cache.get_with_swr('nba:games_list_v3', compute_games_list, ttl=300, swr_ttl=900)
             return jsonify(data)
         except Exception as e:
             print("ERROR nba games list:", e)
@@ -1030,7 +1033,7 @@ def register_routes(app, cache):
                     'away': away.get('team', {}).get('shortDisplayName', ''),
                     'homeAbbr': h_ab, 'awayAbbr': a_ab, 'homeScore': hs, 'awayScore': asc,
                     'status': 'FINAL' if is_done else 'UPCOMING',
-                    'arena': comp.get('venue', {}).get('fullName', 'NBA Arena'), 'result': result,
+                    'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena'), 'result': result,
                 })
             games.sort(key=lambda x: x['date'], reverse=True)
             cache.set(cache_key, games, ttl=120, swr_ttl=1800)
@@ -1077,7 +1080,7 @@ def register_routes(app, cache):
         tasks = [
             ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
             ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
-            ('nba:games_list_v2', compute_games_list, 300, 900),
+            ('nba:games_list_v3', compute_games_list, 300, 900),
             ('nba:standings', compute_standings, 300, 3600),
         ]
         for key, fn, ttl, swr_ttl in tasks:

@@ -68,6 +68,7 @@ function Home() {
           setActiveGameId((prev) => (prev && data.some((g) => g.id === prev) ? prev : data[0].id));
         } else {
           setActiveGameId(null);
+          setPbpList([]);
         }
       },
     }
@@ -175,7 +176,7 @@ function Home() {
     return true;
   });
 
-  const latestPlay = pbpList[0];
+  const latestPlay = activeGameId ? pbpList[0] : undefined;
 
   // Derive active boxscore roster from real API data
   const rawRoster =

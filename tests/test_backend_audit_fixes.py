@@ -166,3 +166,49 @@ def test_apisports_formatters_handle_null_nested_dicts(monkeypatch):
     standings = apisports_nfl.get_standings(season=2024)
     assert len(standings["AFC"]) == 1
     assert standings["AFC"][0]["wins"] == 0
+
+
+def test_espn_nba_compute_games_list_reads_competition_status(monkeypatch):
+    from backend.adapters import espn_nba
+
+    class FakeResp:
+        def json(self):
+            return {
+                "events": [
+                    {
+                        "id": "401909001",
+                        "date": "2026-11-26T00:30Z",
+                        "competitions": [
+                            {
+                                "status": {
+                                    "type": {
+                                        "name": "STATUS_FINAL",
+                                        "state": "post",
+                                        "completed": True,
+                                    }
+                                },
+                                "venue": {"fullName": "State Farm Arena"},
+                                "competitors": [
+                                    {
+                                        "homeAway": "home",
+                                        "score": {"value": 111.0, "displayValue": "111"},
+                                        "team": {"shortDisplayName": "Hawks", "abbreviation": "ATL"},
+                                    },
+                                    {
+                                        "homeAway": "away",
+                                        "score": {"value": 97.0, "displayValue": "97"},
+                                        "team": {"shortDisplayName": "Celtics", "abbreviation": "BOS"},
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(espn_nba.session, "get", lambda *args, **kwargs: FakeResp())
+    games = espn_nba.compute_games_list()
+    assert len(games) == 1
+    assert games[0]["status"] == "FINAL"
+    assert games[0]["homeScore"] == 111
+    assert games[0]["awayScore"] == 97

@@ -4,7 +4,7 @@ import PageLayout from '../../components/PageLayout';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { useTimezone } from '../../context/useTimezone';
 
-const GAMES_CACHE_KEY = `games_list_v2_${new Date().toISOString().slice(0, 10)}`;
+const GAMES_CACHE_KEY = `games_list_v3_${new Date().toISOString().slice(0, 10)}`;
 
 // BUG-007: Added 'Live' filter option
 const statusFilters = ['FINAL', 'All', 'LIVE', 'UPCOMING'];
