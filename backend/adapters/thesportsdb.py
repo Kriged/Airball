@@ -99,6 +99,39 @@ NFL_TEAMS = {
 
 
 # ---------------------------------------------------------------------------
+# Instant sized ESPN edge CDN logo maps (eliminates 62 slow TSDB HTTP calls)
+# ---------------------------------------------------------------------------
+_NBA_ESPN_OVERRIDES = {
+    'NYK': 'ny',
+    'WAS': 'wsh',
+    'SAS': 'sa',
+    'GSW': 'gs',
+    'UTA': 'utah',
+    'NOP': 'no',
+}
+
+NBA_FAST_LOGOS = {
+    abbr: (
+        f"https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/500/scoreboard/"
+        f"{_NBA_ESPN_OVERRIDES.get(abbr, abbr.lower())}.png&w=96&h=96"
+    )
+    for abbr in NBA_TEAMS
+}
+
+_NFL_ESPN_OVERRIDES = {
+    'WAS': 'wsh',
+}
+
+NFL_FAST_LOGOS = {
+    abbr: (
+        f"https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500/scoreboard/"
+        f"{_NFL_ESPN_OVERRIDES.get(abbr, abbr.lower())}.png&w=96&h=96"
+    )
+    for abbr in [*NFL_TEAMS.keys(), 'WAS']
+}
+
+
+# ---------------------------------------------------------------------------
 # Core fetch helpers
 # ---------------------------------------------------------------------------
 
@@ -160,17 +193,21 @@ def _compute_logos(team_map):
 def register_routes(app, cache):
     """Register TheSportsDB logo/photo routes and return a prewarm function."""
 
+    def _get_or_populate_fast_logos(cache_key, fast_logos):
+        """Return cached non-empty logos or populate immediately from fast CDN map."""
+        cached = cache.get(cache_key)
+        if cached:
+            return cached
+        logos = dict(fast_logos)
+        if logos:
+            cache.set(cache_key, logos, ttl=86400, swr_ttl=604800)
+        return logos
+
     @app.route('/api/nba/teams/logos')
     def nba_team_logos():
         """Return a map of NBA team abbreviation -> logo URL (cached 24h)."""
         try:
-            data = cache.get_with_swr(
-                'nba:logos',
-                lambda: _compute_logos(NBA_TEAMS),
-                ttl=86400,
-                swr_ttl=604800
-            )
-            return jsonify(data or {})
+            return jsonify(_get_or_populate_fast_logos('nba:logos_v2', NBA_FAST_LOGOS))
         except Exception as e:
             print("ERROR nba team logos:", e)
             return jsonify({}), 500
@@ -179,13 +216,7 @@ def register_routes(app, cache):
     def nfl_team_logos():
         """Return a map of NFL team abbreviation -> logo URL (cached 24h)."""
         try:
-            data = cache.get_with_swr(
-                'nfl:logos',
-                lambda: _compute_logos(NFL_TEAMS),
-                ttl=86400,
-                swr_ttl=604800
-            )
-            return jsonify(data or {})
+            return jsonify(_get_or_populate_fast_logos('nfl:logos_v2', NFL_FAST_LOGOS))
         except Exception as e:
             print("ERROR nfl team logos:", e)
             return jsonify({}), 500
@@ -211,18 +242,18 @@ def register_routes(app, cache):
             return jsonify({'photoUrl': ''}), 500
 
     # ------------------------------------------------------------------
-    # Prewarm: fetch all team logos once on startup (runs in background)
+    # Prewarm: populate instant team logo maps into v2 cache keys
     # ------------------------------------------------------------------
     def prewarm_tsdb():
-        for cache_key, team_map, label in [
-            ('nba:logos', NBA_TEAMS, 'NBA'),
-            ('nfl:logos', NFL_TEAMS, 'NFL'),
+        for cache_key, fast_logos, label in [
+            ('nba:logos_v2', NBA_FAST_LOGOS, 'NBA'),
+            ('nfl:logos_v2', NFL_FAST_LOGOS, 'NFL'),
         ]:
-            # Skip if already warm
-            if cache.get(cache_key) is not None:
+            # Skip if already warm with non-empty data
+            if cache.get(cache_key):
                 continue
             try:
-                logos = _compute_logos(team_map)
+                logos = dict(fast_logos)
                 if logos:
                     cache.set(cache_key, logos, ttl=86400, swr_ttl=604800)
                     print(f"[PREWARM-TSDB] Loaded {len(logos)} {label} logos")

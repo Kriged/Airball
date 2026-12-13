@@ -404,3 +404,430 @@
     align-self: flex-start;
   }
 }
+
+/* ===== NFL MATCH CENTER LAYOUT (Mirrors NBAHome Broadcast Aesthetic) ===== */
+
+.nfl-home-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* Sub-Nav Block Switcher & Quick Filter Bar */
+.court-subnav {
+  background: #0a0a0a;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 8px 0;
+}
+
+.court-subnav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.court-subnav-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.date-carousel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.date-btn {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--court-text-muted);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.date-btn:hover {
+  color: #e5e5e5;
+  background: #141414;
+}
+
+.date-btn.active {
+  color: #e5e5e5;
+  background: #141414;
+  border: 1px solid #242424;
+  font-weight: 800;
+}
+
+.date-btn-sub {
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--court-text-muted);
+  opacity: 0.8;
+  margin-left: 3px;
+}
+
+.date-btn.active .date-btn-sub {
+  color: #a3a3a3;
+  opacity: 1;
+}
+
+.live-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #525252;
+  animation: pulseGlow 1.2s infinite;
+  flex-shrink: 0;
+}
+
+.filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.filter-pill {
+  padding: 5px 14px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-pill:hover {
+  background: #141414;
+  color: #e5e5e5;
+}
+
+.filter-pill.active {
+  background: #1a1a1a;
+  color: #e5e5e5;
+  border: 1px solid #242424;
+}
+
+/* Scoreboard Matchups Carousel Bar */
+.scoreboard-bar {
+  background: #050505;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 12px 0 16px;
+}
+
+.scoreboard-bar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 0.75rem;
+}
+
+.scoreboard-list {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  padding-top: 2px;
+  scrollbar-width: thin;
+}
+
+.match-card {
+  flex: 0 0 230px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: all var(--transition-base);
+  border: 1px solid #1a1a1a;
+  background: #0a0a0a;
+  text-align: left;
+  font-family: inherit;
+}
+
+.match-card:hover {
+  background: #141414;
+  border-color: #242424;
+  transform: translateY(-2px);
+}
+
+.match-card.active {
+  background: #141414;
+  border-color: #2e2e2e;
+}
+
+.match-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: var(--court-text-muted);
+}
+
+.match-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  margin-bottom: 4px;
+}
+
+.match-card-row:last-child {
+  margin-bottom: 0;
+}
+
+.match-card-team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #e5e5e5;
+  min-width: 0;
+}
+
+.match-card-abbr {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--court-text-muted);
+  width: 30px;
+  flex-shrink: 0;
+}
+
+.match-card-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.match-card-score {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: #e5e5e5;
+}
+
+.match-card-score.winner {
+  color: #ffffff;
+  font-weight: 900;
+}
+
+/* Main Content Workspace */
+.match-center-main {
+  padding: 20px 0 40px;
+}
+
+.match-center-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 1024px) {
+  .match-center-grid {
+    grid-template-columns: 8fr 4fr;
+  }
+}
+
+.match-center-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.match-center-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Tabs Bar */
+.center-tabs-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.center-tabs-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.center-tab-btn {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--court-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--transition-fast);
+  cursor: pointer;
+  white-space: nowrap;
+  background: none;
+  border: 1px solid transparent;
+}
+
+.center-tab-btn:hover {
+  color: #e5e5e5;
+  background: #141414;
+}
+
+.center-tab-btn.active {
+  color: #e5e5e5;
+  background: #0a0a0a;
+  border-color: #242424;
+}
+
+/* Anti-Spoiler Quick Card */
+.anti-spoiler-quick-card {
+  border-radius: var(--radius-xl);
+  padding: 16px;
+  font-size: 0.75rem;
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+}
+
+.anti-spoiler-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.anti-spoiler-title {
+  font-weight: 800;
+  color: #e5e5e5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+@media (max-width: 768px) {
+  .court-subnav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .date-carousel,
+  .filter-pills {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .date-btn,
+  .filter-pill {
+    min-height: 38px;
+  }
+
+  .scoreboard-bar {
+    padding: 8px 0 12px;
+  }
+
+  .match-card {
+    flex: 0 0 200px;
+    padding: 10px 12px;
+  }
+
+  .match-center-main {
+    padding: 16px 0 32px;
+  }
+
+  .center-tabs-nav {
+    gap: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .center-tab-btn {
+    min-height: 42px;
+    padding: 6px 12px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .match-center-main,
+  .match-center-left,
+  .match-center-right {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .court-subnav-inner {
+    gap: 4px;
+  }
+
+  .scoreboard-list {
+    scroll-snap-type: x mandatory;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .match-card {
+    flex-basis: min(82vw, 300px);
+    scroll-snap-align: start;
+  }
+
+  .match-center-main {
+    padding-top: 12px;
+  }
+
+  .match-center-left,
+  .match-center-right {
+    gap: 12px;
+  }
+
+  .center-tabs-nav {
+    position: sticky;
+    top: var(--nav-height);
+    z-index: 20;
+    background: #000;
+    padding: 6px 0;
+  }
+
+  .center-tab-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .date-carousel,
+  .filter-pills {
+    justify-content: flex-start;
+  }
+
+  .match-card {
+    flex: 0 0 180px;
+  }
+}

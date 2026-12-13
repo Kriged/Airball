@@ -54,6 +54,10 @@ register_security_middleware(app)
 # instances. Keep browser freshness short so a tab can still see live scores.
 EDGE_TTL_RULES = {
     "/games/today": (45, 300),
+    "/playbyplay": (15, 120),
+    "/boxscore": (20, 120),
+    "/shots": (20, 120),
+    "/games/": (30, 300),
     "/standings": (1800, 86400),
     "/stats/": (1800, 86400),
     "/rankings": (3600, 86400),
@@ -100,38 +104,11 @@ _prewarm_tsdb = register_tsdb(app, cache)
 def prewarm_cache():
     """Background thread to prewarm essential endpoints on startup."""
     time.sleep(0.5)
-    # Import adapter prewarm functions via registry
-    from backend.adapters.espn_nba import register_routes as reg_nba
-    from backend.adapters.espn_nfl import register_routes as reg_nfl
-    from backend.adapters.espn_ufc import register_routes as reg_ufc
-
-    # The register_routes functions return prewarm functions
-    # But since we already called them, we need to call compute functions directly
-    from backend.adapters.espn_nba import compute_today_games, compute_stats_leaders, compute_games_list, compute_standings
-    from backend.adapters.espn_nfl import compute_nfl_today_games, compute_nfl_games_list, compute_nfl_standings
-    from backend.adapters.espn_ufc import compute_ufc_events, compute_ufc_fighters
-
-    tasks = [
-        # NBA
-        ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
-        ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
-        ('nba:games_list_v3', compute_games_list, 300, 900),
-        ('nba:standings', compute_standings, 300, 3600),
-        # NFL
-        ('nfl:today_games', compute_nfl_today_games, 30, 300),
-        ('nfl:games_list', compute_nfl_games_list, 300, 3600),
-        ('nfl:standings', compute_nfl_standings, 300, 3600),
-        # UFC
-        ('ufc:events', compute_ufc_events, 60, 600),
-        ('ufc:fighters', compute_ufc_fighters, 1800, 86400),
-    ]
-    for key, fn, ttl, swr_ttl in tasks:
+    for sport, prewarm_fn in _sport_prewarms.items():
         try:
-            val = fn()
-            if val:
-                cache.set(key, val, ttl=ttl, swr_ttl=swr_ttl)
+            prewarm_fn()
         except Exception as e:
-            print(f"[PREWARM] Notice: could not pre-warm {key}: {e}")
+            print(f"[PREWARM] Notice: {sport} prewarm failed: {e}")
 
     # Prewarm TheSportsDB logos after ESPN data is ready (logos are slow — 30+ calls)
     try:

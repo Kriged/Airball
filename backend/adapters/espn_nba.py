@@ -38,6 +38,8 @@ TEAM_IDS = {
     'SAC': '23', 'SAS': '24', 'TOR': '28', 'UTA': '26', 'WAS': '27',
 }
 
+GAMES_LIST_CACHE_KEY = 'nba:games_list_v3'
+
 # A deliberately small, date-stamped scoreboard snapshot lets the Match Center
 # remain useful if ESPN cannot be reached. Live ESPN data always wins; this is
 # only used when a requested scoreboard has no cached or upstream response.
@@ -125,6 +127,68 @@ def _safe_int(value, default=0):
         return default
 
 
+def _map_game_status(status_type):
+    """Normalize an ESPN status.type dict into Airball's canonical status string."""
+    status_type = status_type or {}
+    status_name = str(status_type.get('name', '') or '').upper()
+    is_postponed = 'POSTPONED' in status_name
+    is_delayed = 'DELAYED' in status_name
+    if is_postponed:
+        return 'POSTPONED'
+    if is_delayed:
+        return 'DELAYED'
+    if status_type.get('completed') or status_type.get('state') == 'post' or 'FINAL' in status_name:
+        return 'FINAL'
+    if status_type.get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
+        return 'LIVE'
+    return 'UPCOMING'
+
+
+def _get_game_summary(game_id, cache):
+    """Fetch and coalesce ESPN NBA game summary responses across detail endpoints."""
+    url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
+    if cache is None:
+        return session.get(url, timeout=10).json()
+    return cache.get_with_swr(
+        f'nba:summary_{game_id}',
+        lambda: session.get(url, timeout=10).json(),
+        ttl=15,
+        swr_ttl=600,
+    )
+
+
+def _classify_play_type(play):
+    """Classify an ESPN play object into the Play-by-Play UI badge type."""
+    play_type_text = ((play.get('type') or {}).get('text') or '').lower()
+    text = (play.get('text') or '').lower()
+    if 'timeout' in play_type_text or 'timeout' in text:
+        return 'TIMEOUT'
+    if 'foul' in play_type_text or 'foul' in text:
+        return 'FOUL'
+    if (
+        'free throw' in play_type_text
+        or 'free throw' in text
+        or play.get('scoreValue') == 1
+        or play.get('pointsAttempted') == 1
+    ):
+        return 'FT'
+    if (
+        play.get('scoreValue') == 3
+        or play.get('pointsAttempted') == 3
+        or 'three point' in play_type_text
+        or '3-pt' in text
+        or 'three point' in text
+    ):
+        return '3PT'
+    if (
+        play.get('shootingPlay')
+        or play.get('scoreValue') == 2
+        or play.get('pointsAttempted') == 2
+    ):
+        return '2PT'
+    return 'PLAY'
+
+
 def extract_stats_from_competitors(competitors):
     stats = {
         'fgPct': {'home': 0.0, 'away': 0.0},
@@ -182,23 +246,9 @@ def map_espn_event(ev):
 
     home_team_info = home_team.get('team') or {}
     away_team_info = away_team.get('team') or {}
-    status_obj = ev.get('status') or {}
+    status_obj = ev.get('status') or comp.get('status') or {}
     status_type = status_obj.get('type') or {}
-    status_name = status_type.get('name', '')
-    is_postponed = 'POSTPONED' in status_name
-    is_delayed = 'DELAYED' in status_name
-    if not is_postponed and not is_delayed and (
-        status_type.get('completed') or status_type.get('state') == 'post' or 'FINAL' in status_name
-    ):
-        status = 'FINAL'
-    elif status_name == 'STATUS_POSTPONED':
-        status = 'POSTPONED'
-    elif status_name == 'STATUS_DELAYED':
-        status = 'DELAYED'
-    elif status_type.get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
-        status = 'LIVE'
-    else:
-        status = 'UPCOMING'
+    status = _map_game_status(status_type)
     quarter = status_type.get('detail', '')
     time_val = status_obj.get('displayClock', '') if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
     home_abbr = home_team_info.get('abbreviation', '')
@@ -462,32 +512,41 @@ def compute_games_list():
         try:
             # seasontype=2 is regular season
             url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}/schedule?seasontype=2"
-            return session.get(url, timeout=10).json().get('events', [])
+            return session.get(url, timeout=10).json().get('events', []), True
         except Exception as e:
             print(f"Error fetching schedule for team {team_id}: {e}")
-            return []
+            return [], False
 
     team_ids = list(TEAM_IDS.values())
     all_events = []
-    
+    successful_fetches = 0
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-        for events in executor.map(fetch_team_schedule, team_ids):
-            all_events.extend(events)
+        for events, ok in executor.map(fetch_team_schedule, team_ids):
+            if ok:
+                successful_fetches += 1
+            if events:
+                all_events.extend(events)
 
     if not all_events:
         # Fallback if something went wrong
         fallback_url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
-        all_events = session.get(fallback_url, timeout=10).json().get('events', [])
+        try:
+            all_events = session.get(fallback_url, timeout=10).json().get('events', []) or []
+        except Exception as e:
+            raise ProviderUnavailableError("NBA games list is temporarily unavailable") from e
+        if successful_fetches == 0 and not all_events:
+            raise ProviderUnavailableError("NBA games list is temporarily unavailable")
 
     games = []
     seen_ids = set()
-    
+
     for ev in all_events:
-        game_id = ev['id']
-        if game_id in seen_ids:
+        game_id = ev.get('id')
+        if not game_id or game_id in seen_ids:
             continue
         seen_ids.add(game_id)
-        
+
         competitions = ev.get('competitions') or []
         if not competitions:
             continue
@@ -495,51 +554,31 @@ def compute_games_list():
         competitors = comp.get('competitors') or []
         home = next((c for c in competitors if c.get('homeAway') == 'home'), None)
         away = next((c for c in competitors if c.get('homeAway') == 'away'), None)
-        
+
         if not home or not away:
             continue
-            
+
         status_type = (ev.get('status') or comp.get('status') or {}).get('type') or {}
-        status_name = status_type.get('name', '')
-        is_postponed = 'POSTPONED' in status_name
-        is_delayed = 'DELAYED' in status_name
-        if not is_postponed and not is_delayed and (
-            status_type.get('completed') or status_type.get('state') == 'post' or 'FINAL' in status_name
-        ):
-            status = 'FINAL'
-        elif status_name == 'STATUS_POSTPONED':
-            status = 'POSTPONED'
-        elif status_name == 'STATUS_DELAYED':
-            status = 'DELAYED'
-        elif status_type.get('state') == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
-            status = 'LIVE'
-        else:
-            status = 'UPCOMING'
-            
-        def extract_score(s):
-            if not s: return 0
-            if isinstance(s, dict): s = s.get('value', s.get('displayValue', 0))
-            try:
-                return int(float(s))
-            except (TypeError, ValueError):
-                return 0
-            
+        status = _map_game_status(status_type)
+
+        home_team_info = home.get('team') or {}
+        away_team_info = away.get('team') or {}
         ev_date = ev.get('date', '') or comp.get('date', '')
         games.append({
             'id': game_id,
             'date': ev_date.split('T')[0] if ev_date else '',
             'isoDate': ev_date,
             'startTime': ev_date,
-            'home': home.get('team', {}).get('shortDisplayName', home.get('team', {}).get('name', '')),
-            'away': away.get('team', {}).get('shortDisplayName', away.get('team', {}).get('name', '')),
-            'homeAbbr': normalize_abbr_to_app(home.get('team', {}).get('abbreviation', '')),
-            'awayAbbr': normalize_abbr_to_app(away.get('team', {}).get('abbreviation', '')),
-            'homeScore': extract_score(home.get('score')),
-            'awayScore': extract_score(away.get('score')),
+            'home': home_team_info.get('shortDisplayName', home_team_info.get('name', '')),
+            'away': away_team_info.get('shortDisplayName', away_team_info.get('name', '')),
+            'homeAbbr': normalize_abbr_to_app(home_team_info.get('abbreviation', '')),
+            'awayAbbr': normalize_abbr_to_app(away_team_info.get('abbreviation', '')),
+            'homeScore': _extract_score(home.get('score')),
+            'awayScore': _extract_score(away.get('score')),
             'status': status,
             'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena')
         })
-        
+
     # Keep the most recent finished games at the top of the Games tab. The
     # endpoint is refreshed throughout the day so completed games appear
     # without waiting for the next season snapshot.
@@ -595,17 +634,14 @@ def register_routes(app, cache):
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
-            d = session.get(url, timeout=10).json()
+            d = _get_game_summary(game_id, cache)
             header = d.get('header', {})
             comps = (header.get('competitions') or [{}])[0]
             competitors = comps.get('competitors') or []
             home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
             away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
             status_type = (comps.get('status') or {}).get('type') or {}
-            status = 'UPCOMING'
-            if status_type.get('completed'): status = 'FINAL'
-            elif status_type.get('state') == 'in': status = 'LIVE'
+            status = _map_game_status(status_type)
             home_team = home.get('team') or {}
             away_team = away.get('team') or {}
             home_abbr = normalize_abbr_to_app(home_team.get('abbreviation', ''))
@@ -642,15 +678,40 @@ def register_routes(app, cache):
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
-            d = session.get(url, timeout=10).json()
+            d = _get_game_summary(game_id, cache)
+            team_id_to_abbr = {}
+            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
+            for c in comps:
+                team_info = c.get('team') or {}
+                tid = team_info.get('id')
+                abbr = team_info.get('abbreviation', '')
+                if tid is not None and abbr:
+                    team_id_to_abbr[str(tid)] = normalize_abbr_to_app(abbr)
+            for team_box in (d.get('boxscore') or {}).get('players', []):
+                team_info = team_box.get('team') or {}
+                tid = team_info.get('id')
+                abbr = team_info.get('abbreviation', '')
+                if tid is not None and abbr:
+                    team_id_to_abbr.setdefault(str(tid), normalize_abbr_to_app(abbr))
+
             plays = d.get('plays', [])
             mapped_actions = []
             for play in plays[::-1]:
+                play_team = play.get('team') or {}
+                tid = play_team.get('id')
+                team_abbr = team_id_to_abbr.get(str(tid), '') if tid is not None else ''
+                if not team_abbr and play_team.get('abbreviation'):
+                    team_abbr = normalize_abbr_to_app(play_team.get('abbreviation', ''))
+                raw_id = play.get('id')
                 mapped_actions.append({
-                    'time': play.get('clock', {}).get('displayValue', '00:00'),
+                    'id': str(raw_id) if raw_id is not None else '',
+                    'q': (play.get('period') or {}).get('number', 1),
+                    'time': (play.get('clock') or {}).get('displayValue', '00:00'),
+                    'team': team_abbr,
+                    'type': _classify_play_type(play),
                     'text': play.get('text', ''),
-                    'score': f"{play.get('awayScore', 0)}-{play.get('homeScore', 0)}"
+                    'score': f"{play.get('awayScore', 0)}-{play.get('homeScore', 0)}",
+                    'highlight': bool(play.get('scoringPlay', False)),
                 })
                 if len(mapped_actions) >= 30:
                     break
@@ -669,8 +730,7 @@ def register_routes(app, cache):
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
-            d = session.get(url, timeout=10).json()
+            d = _get_game_summary(game_id, cache)
 
             # Build athlete ID -> name/team lookup from boxscore
             athlete_map = {}
@@ -767,8 +827,7 @@ def register_routes(app, cache):
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
-            d = session.get(url, timeout=10).json()
+            d = _get_game_summary(game_id, cache)
             team_side_map = {}
             comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
             for c in comps:
@@ -808,15 +867,19 @@ def register_routes(app, cache):
                         return 0, 0
 
                 mapped = []
-                for ath in athletes:
+                for idx, ath in enumerate(athletes):
                     if ath.get('didNotPlay'): continue
                     stats_arr = ath.get('stats', [])
                     if not stats_arr: continue
+                    athlete_info = ath.get('athlete') or {}
+                    player_id = athlete_info.get('id')
+                    player_name = athlete_info.get('displayName', 'Unknown')
                     fgm, fga = split_stat(stats_arr, 'FG')
                     three_pm, three_pa = split_stat(stats_arr, '3PT', '3P')
                     ftm, fta = split_stat(stats_arr, 'FT')
                     mapped.append({
-                        'name': ath['athlete']['displayName'],
+                        'id': str(player_id) if player_id is not None else f"{team_side}-{player_name}-{idx}",
+                        'name': player_name,
                         'min': stat_value(stats_arr, 'MIN'),
                         'pts': int_stat(stats_arr, 'PTS'),
                         'reb': int_stat(stats_arr, 'REB'),
@@ -941,11 +1004,20 @@ def register_routes(app, cache):
     @app.route('/api/games')
     def nba_games_list():
         try:
-            data = cache.get_with_swr('nba:games_list_v3', compute_games_list, ttl=300, swr_ttl=900)
+            data = cache.get_with_swr(GAMES_LIST_CACHE_KEY, compute_games_list, ttl=300, swr_ttl=900)
             return jsonify(data)
+        except ProviderUnavailableError as e:
+            print("ERROR nba games list: provider unavailable:", e)
+            response = jsonify({
+                'error': 'NBA games list temporarily unavailable',
+                'temporary_unavailable': True,
+                'games': [],
+            })
+            response.headers['Retry-After'] = '30'
+            return response, 503
         except Exception as e:
             print("ERROR nba games list:", e)
-            return jsonify([])
+            return jsonify({'error': 'Failed to fetch games list', 'games': []}), 500
 
     # --- Team Info ---
     @app.route('/api/nba/team/<abbr>/info')
@@ -1080,7 +1152,7 @@ def register_routes(app, cache):
         tasks = [
             ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
             ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
-            ('nba:games_list_v3', compute_games_list, 300, 900),
+            (GAMES_LIST_CACHE_KEY, compute_games_list, 300, 900),
             ('nba:standings', compute_standings, 300, 3600),
         ]
         for key, fn, ttl, swr_ttl in tasks:

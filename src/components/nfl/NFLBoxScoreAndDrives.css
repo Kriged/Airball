@@ -1,0 +1,565 @@
+/* ===== NFL BOX SCORE & SCORING / DRIVES TIMELINE ===== */
+
+.nfl-boxscore-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.nfl-boxscore-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Team Toggle (Matches NBAHome dark broadcast toggle) */
+.boxscore-team-toggle {
+  display: inline-flex;
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md);
+  padding: 4px;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.boxscore-team-btn {
+  padding: 6px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--court-text-muted);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid transparent;
+  background: none;
+  white-space: nowrap;
+}
+
+.boxscore-team-btn:hover {
+  color: #e5e5e5;
+}
+
+.boxscore-team-btn.active {
+  background: #1a1a1a;
+  color: #e5e5e5;
+  border-color: #242424;
+}
+
+/* Category Filter Pills */
+.nfl-boxscore-cat-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nfl-boxscore-cat-btn {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.nfl-boxscore-cat-btn:hover {
+  background: #141414;
+  border-color: #242424;
+  color: #e5e5e5;
+}
+
+.nfl-boxscore-cat-btn.active {
+  background: #1a1a1a;
+  border-color: #2e2e2e;
+  color: #e5e5e5;
+}
+
+/* Stacked Category Cards */
+.nfl-boxscore-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.nfl-boxscore-section-card {
+  border-radius: var(--radius-xl);
+  border: 1px solid #1a1a1a;
+  background: #0a0a0a;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.nfl-boxscore-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #0f0f0f;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.nfl-boxscore-section-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #e5e5e5;
+}
+
+.nfl-boxscore-section-count {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--court-text-muted);
+}
+
+.nfl-boxscore-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+}
+
+.nfl-boxscore-table {
+  width: 100%;
+  min-width: 540px;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.nfl-boxscore-table thead {
+  background: #0f0f0f;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.nfl-boxscore-table th {
+  padding: 9px 10px;
+  color: var(--court-text-muted);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.nfl-boxscore-table td {
+  padding: 10px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid #141414;
+  white-space: nowrap;
+}
+
+.nfl-boxscore-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.nfl-boxscore-table th:first-child,
+.nfl-boxscore-player-cell {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #0a0a0a;
+  text-align: left;
+  font-family: var(--font-primary);
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  border-right: 1px solid #141414;
+  min-width: 165px;
+}
+
+.nfl-boxscore-table thead th:first-child {
+  background: #0f0f0f;
+  z-index: 3;
+}
+
+.nfl-boxscore-table tbody tr:hover td {
+  background: #141414;
+}
+
+.nfl-boxscore-table tbody tr:hover td.nfl-boxscore-player-cell {
+  background: #141414;
+}
+
+.nfl-boxscore-player-name {
+  display: block;
+  font-weight: 700;
+  color: #e5e5e5;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.nfl-boxscore-player-meta {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--court-text-muted);
+  font-family: var(--font-mono);
+  margin-top: 1px;
+}
+
+.nfl-stat-primary {
+  font-weight: 800;
+  color: #e5e5e5 !important;
+}
+
+/* Empty & Loading States */
+.nfl-boxscore-state-card,
+.nfl-drives-empty-card {
+  border-radius: var(--radius-xl);
+  border: 1px solid #1a1a1a;
+  background: #0a0a0a;
+  padding: 44px 24px;
+  text-align: center;
+}
+
+.nfl-state-icon {
+  font-size: 1.65rem;
+  margin-bottom: 10px;
+  color: var(--court-text-muted);
+}
+
+.nfl-state-spinner {
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  border: 2px solid #242424;
+  border-top-color: #e5e5e5;
+  animation: nflSpin 0.8s linear infinite;
+}
+
+@keyframes nflSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nfl-state-title {
+  color: #e5e5e5;
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.nfl-state-subtitle {
+  color: var(--court-text-muted);
+  font-size: 0.75rem;
+}
+
+/* ===== NFL SCORING PLAYS & DRIVES ===== */
+
+.nfl-drives-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.nfl-drives-filter-bar {
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.75rem;
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+}
+
+.nfl-pbp-periods {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nfl-pbp-periods-label {
+  color: var(--court-text-muted);
+  font-weight: 600;
+  font-size: 0.72rem;
+  margin-right: 2px;
+}
+
+.nfl-pbp-q-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  color: var(--court-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.nfl-pbp-q-btn:hover {
+  color: #e5e5e5;
+  border-color: #242424;
+  background: #141414;
+}
+
+.nfl-pbp-q-btn.active {
+  background: #1a1a1a;
+  color: #e5e5e5;
+  border-color: #2e2e2e;
+}
+
+.nfl-drives-view-toggle {
+  display: inline-flex;
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md);
+  padding: 3px;
+  gap: 3px;
+}
+
+.nfl-drives-view-btn {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--court-text-muted);
+  background: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.nfl-drives-view-btn:hover {
+  color: #e5e5e5;
+}
+
+.nfl-drives-view-btn.active {
+  background: #1a1a1a;
+  color: #e5e5e5;
+  border-color: #242424;
+}
+
+.nfl-drives-timeline-box {
+  border-radius: var(--radius-xl);
+  padding: 16px;
+  border: 1px solid #1a1a1a;
+  background: #0a0a0a;
+  max-height: 580px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nfl-scoring-card,
+.nfl-drive-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: #0f0f0f;
+  border: 1px solid #1a1a1a;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+  min-width: 0;
+}
+
+.nfl-scoring-card:hover,
+.nfl-drive-card:hover {
+  border-color: #242424;
+  background: #141414;
+}
+
+.nfl-drive-card.scoring {
+  border-color: rgba(0, 230, 118, 0.25);
+  background: linear-gradient(90deg, rgba(0, 230, 118, 0.05) 0%, #0f0f0f 45%);
+}
+
+.nfl-drive-card.scoring:hover {
+  border-color: rgba(0, 230, 118, 0.4);
+}
+
+.nfl-quarter-badge {
+  flex-shrink: 0;
+  min-width: 40px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: #141414;
+  border: 1px solid #242424;
+  color: #e5e5e5;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.nfl-scoring-info,
+.nfl-drive-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.nfl-scoring-meta {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  margin-bottom: 3px;
+  letter-spacing: 0.02em;
+}
+
+.nfl-scoring-text,
+.nfl-drive-desc {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.nfl-score-pill {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: #141414;
+  border: 1px solid #242424;
+  color: #e5e5e5;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nfl-drive-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.nfl-drive-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nfl-drive-team {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  letter-spacing: 0.03em;
+}
+
+.nfl-drive-result-badge {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #242424;
+  background: #141414;
+  color: var(--text-secondary);
+}
+
+.nfl-drive-result-badge.scoring {
+  color: #00e676;
+  border-color: rgba(0, 230, 118, 0.35);
+  background: rgba(0, 230, 118, 0.1);
+}
+
+.nfl-drive-result-badge.turnover {
+  color: #ffb800;
+  border-color: rgba(255, 184, 0, 0.35);
+  background: rgba(255, 184, 0, 0.09);
+}
+
+.nfl-drive-summary-stats {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #a3a3a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.nfl-drive-yardline {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--court-text-muted);
+}
+
+/* Responsive Adjustments */
+@media (max-width: 768px) {
+  .nfl-boxscore-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .boxscore-team-toggle {
+    align-self: flex-start;
+  }
+
+  .nfl-drives-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nfl-drives-view-toggle {
+    align-self: flex-start;
+  }
+
+  .nfl-pbp-q-btn {
+    min-width: 36px;
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 640px) {
+  .nfl-boxscore-section-card {
+    border-radius: var(--radius-lg);
+  }
+
+  .nfl-boxscore-table th:first-child,
+  .nfl-boxscore-player-cell {
+    min-width: 140px;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .nfl-drives-timeline-box {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .boxscore-team-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .nfl-scoring-card,
+  .nfl-drive-card {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .nfl-quarter-badge {
+    min-width: 34px;
+    padding: 4px 6px;
+    font-size: 0.65rem;
+  }
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { cachedFetch, getCached, setCached } from '../../utils/cache';
 import { courtAudio } from '../../utils/audio';
 import { useSportPolling } from '../../utils/polling';
@@ -13,6 +13,49 @@ import MiniStandings from '../../components/MiniStandings';
 import PlayerModal from '../../components/PlayerModal';
 import { useTimezone } from '../../context/useTimezone';
 import './Home.css';
+
+const hasBoxScoreData = (boxScore) =>
+  Boolean(boxScore && ((boxScore.home?.length || 0) > 0 || (boxScore.away?.length || 0) > 0));
+
+const hasNonEmptyArray = (arr) => Array.isArray(arr) && arr.length > 0;
+
+function mergeGamesList(prevGames, incomingGames) {
+  if (!Array.isArray(incomingGames)) return prevGames;
+  const prevById = new Map(
+    (Array.isArray(prevGames) ? prevGames : []).map((g) => [g.id, g])
+  );
+
+  return incomingGames.map((incoming) => {
+    const existing = prevById.get(incoming.id);
+    if (!existing) return incoming;
+
+    return {
+      ...existing,
+      ...incoming,
+      boxScore: hasBoxScoreData(incoming.boxScore)
+        ? incoming.boxScore
+        : (hasBoxScoreData(existing.boxScore) ? existing.boxScore : incoming.boxScore),
+      shots: hasNonEmptyArray(incoming.shots)
+        ? incoming.shots
+        : (hasNonEmptyArray(existing.shots) ? existing.shots : incoming.shots),
+      homeQuarters: hasNonEmptyArray(incoming.homeQuarters)
+        ? incoming.homeQuarters
+        : existing.homeQuarters,
+      awayQuarters: hasNonEmptyArray(incoming.awayQuarters)
+        ? incoming.awayQuarters
+        : existing.awayQuarters,
+      homeOvertime: incoming.homeOvertime || existing.homeOvertime || 0,
+      awayOvertime: incoming.awayOvertime || existing.awayOvertime || 0,
+    };
+  });
+}
+
+function formatPbpQuarter(q) {
+  const num = Number(q);
+  if (!Number.isFinite(num) || num <= 0) return '—';
+  if (num > 4) return num === 5 ? 'OT' : `OT${num - 4}`;
+  return `Q${num}`;
+}
 
 function Home() {
   const { timezone, formatTime, dateCarouselLabels, getDateForFilter } = useTimezone();
@@ -31,14 +74,36 @@ function Home() {
   const [scoreFlashing, setScoreFlashing] = useState(false);
   const [antiSpoilerDelay, setAntiSpoilerDelay] = useStreamDelay();
 
-  // Play-by-play state - populated from live API only
-  const [pbpList, setPbpList] = useState([]);
+  // Play-by-play state scoped by gameId so stale plays never render across switches
+  const [pbpState, setPbpState] = useState({ gameId: null, items: [] });
+  const [livePollTick, setLivePollTick] = useState(0);
 
   // Team logos from TheSportsDB (fetched once per session)
   const teamLogos = useTeamLogos('nba');
 
   const activeGame = games.find((g) => g.id === activeGameId) || games[0] || null;
   const hasLiveGame = games.some((g) => g.status === 'LIVE');
+  const pbpList = activeGameId && pbpState.gameId === activeGameId ? pbpState.items : [];
+
+  const activeGameIdRef = useRef(activeGameId);
+  const activeGameStatusRef = useRef(activeGame?.status ?? null);
+  const hasPolledOnceRef = useRef(false);
+  const lastDetailFetchAtRef = useRef(0);
+
+  useEffect(() => {
+    activeGameIdRef.current = activeGameId;
+    activeGameStatusRef.current = activeGame?.status ?? null;
+  }, [activeGameId, activeGame?.status]);
+
+  const selectGame = (nextId) => {
+    if (nextId !== activeGameId) {
+      activeGameIdRef.current = nextId;
+      setPbpState({ gameId: nextId, items: [] });
+      setPbpFilter('ALL');
+      setScoreFlashing(false);
+    }
+    setActiveGameId(nextId);
+  };
 
   const getDateString = useCallback((filter) => {
     let offset = 0;
@@ -62,13 +127,39 @@ function Home() {
       delaySeconds: antiSpoilerDelay,
       onData: (data) => {
         if (!Array.isArray(data)) return;
-        setGames(data);
+        setGames((prev) => mergeGamesList(prev, data));
         setCached(cacheKey, data);
         if (data.length > 0) {
-          setActiveGameId((prev) => (prev && data.some((g) => g.id === prev) ? prev : data[0].id));
+          const currentActiveId = activeGameIdRef.current;
+          const nextActiveId = currentActiveId && data.some((g) => g.id === currentActiveId)
+            ? currentActiveId
+            : data[0].id;
+          const nextActiveGame = data.find((g) => g.id === nextActiveId);
+          const wasLive = activeGameStatusRef.current === 'LIVE';
+          const shouldRefreshDetail =
+            hasPolledOnceRef.current &&
+            nextActiveId === currentActiveId &&
+            (nextActiveGame?.status === 'LIVE' || wasLive) &&
+            (Date.now() - lastDetailFetchAtRef.current >= 1000);
+
+          hasPolledOnceRef.current = true;
+          activeGameIdRef.current = nextActiveId;
+          activeGameStatusRef.current = nextActiveGame?.status ?? null;
+          if (nextActiveId !== currentActiveId) {
+            setPbpState({ gameId: nextActiveId, items: [] });
+            setPbpFilter('ALL');
+          }
+          setActiveGameId(nextActiveId);
+
+          if (shouldRefreshDetail) {
+            setLivePollTick((t) => t + 1);
+          }
         } else {
+          hasPolledOnceRef.current = true;
+          activeGameIdRef.current = null;
+          activeGameStatusRef.current = null;
           setActiveGameId(null);
-          setPbpList([]);
+          setPbpState({ gameId: null, items: [] });
         }
       },
     }
@@ -82,39 +173,53 @@ function Home() {
       .then((d) => {
         if (!cancelled && d) setLiveStandings(d);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Fetch Play-by-play and Boxscore if real game selected
+  // Fetch Play-by-play, Boxscore, and Shots for selected game (and refresh on live polls)
   useEffect(() => {
     if (!activeGameId) {
       return;
     }
     let cancelled = false;
+    const requestedGameId = activeGameId;
+    lastDetailFetchAtRef.current = Date.now();
+    const fetchOpts =
+      livePollTick > 0 || activeGameStatusRef.current === 'LIVE'
+        ? { force: true }
+        : undefined;
 
     Promise.all([
-      cachedFetch(`/api/games/${activeGameId}`, { force: true })
+      cachedFetch(`/api/games/${requestedGameId}`, { force: true })
         .catch(() => null),
-      cachedFetch(`/api/games/${activeGameId}/playbyplay`)
-        .catch(() => []),
-      cachedFetch(`/api/games/${activeGameId}/boxscore`)
-        .catch(() => ({ home: [], away: [] })),
-      cachedFetch(`/api/games/${activeGameId}/shots`)
-        .catch(() => [])
+      cachedFetch(`/api/games/${requestedGameId}/playbyplay`, fetchOpts)
+        .catch(() => null),
+      cachedFetch(`/api/games/${requestedGameId}/boxscore`, fetchOpts)
+        .catch(() => null),
+      cachedFetch(`/api/games/${requestedGameId}/shots`, fetchOpts)
+        .catch(() => null)
     ]).then(([gameRes, pbpRes, boxRes, shotsRes]) => {
       if (cancelled) return;
       if (Array.isArray(pbpRes)) {
-        setPbpList(pbpRes);
+        setPbpState({ gameId: requestedGameId, items: pbpRes });
       }
       const updates = {};
       if (gameRes && typeof gameRes === 'object') {
-        updates.homeQuarters = gameRes.homeQuarters;
-        updates.awayQuarters = gameRes.awayQuarters;
-        updates.homeOvertime = gameRes.homeOvertime;
-        updates.awayOvertime = gameRes.awayOvertime;
+        if (Array.isArray(gameRes.homeQuarters) && gameRes.homeQuarters.length > 0) {
+          updates.homeQuarters = gameRes.homeQuarters;
+        }
+        if (Array.isArray(gameRes.awayQuarters) && gameRes.awayQuarters.length > 0) {
+          updates.awayQuarters = gameRes.awayQuarters;
+        }
+        if (typeof gameRes.homeOvertime === 'number' && gameRes.homeOvertime > 0) {
+          updates.homeOvertime = gameRes.homeOvertime;
+        }
+        if (typeof gameRes.awayOvertime === 'number' && gameRes.awayOvertime > 0) {
+          updates.awayOvertime = gameRes.awayOvertime;
+        }
       }
       if (boxRes && (boxRes.home?.length > 0 || boxRes.away?.length > 0)) {
         updates.boxScore = boxRes;
@@ -124,7 +229,7 @@ function Home() {
       }
       if (Object.keys(updates).length > 0) {
         setGames((prev) =>
-          prev.map((g) => (g.id === activeGameId ? { ...g, ...updates } : g))
+          prev.map((g) => (g.id === requestedGameId ? { ...g, ...updates } : g))
         );
       }
     });
@@ -132,41 +237,91 @@ function Home() {
     return () => {
       cancelled = true;
     };
-  }, [activeGameId]);
+  }, [activeGameId, livePollTick]);
 
   // Flash & chime audio when real live scores change
   const prevScoresRef = useRef({ gameId: null, home: null, away: null });
+  const flashTimersRef = useRef({ start: null, clear: null, reset: null });
+  const activeGameIdentity = activeGame?.id ?? null;
+  const activeHomeScore = activeGame?.homeScore;
+  const activeAwayScore = activeGame?.awayScore;
+  const activeStatus = activeGame?.status;
+
   useEffect(() => {
-    if (!activeGame || activeGame.status !== 'LIVE') {
-      prevScoresRef.current = { gameId: activeGame?.id ?? null, home: null, away: null };
+    const timers = flashTimersRef.current;
+    return () => {
+      if (timers.start) clearTimeout(timers.start);
+      if (timers.clear) clearTimeout(timers.clear);
+      if (timers.reset) clearTimeout(timers.reset);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timers = flashTimersRef.current;
+    if (!activeGameIdentity || activeStatus !== 'LIVE') {
+      prevScoresRef.current = { gameId: activeGameIdentity, home: null, away: null };
+      if (timers.start) {
+        clearTimeout(timers.start);
+        timers.start = null;
+      }
+      if (timers.clear) {
+        clearTimeout(timers.clear);
+        timers.clear = null;
+      }
+      if (timers.reset) clearTimeout(timers.reset);
+      timers.reset = setTimeout(() => {
+        setScoreFlashing(false);
+        timers.reset = null;
+      }, 0);
       return;
     }
-    const prev = prevScoresRef.current;
-    const sameGame = prev.gameId === activeGame.id;
-    let cleanup;
 
-    if (sameGame && prev.home !== null && prev.away !== null) {
-      if (activeGame.homeScore > prev.home || activeGame.awayScore > prev.away) {
-        const timer = setTimeout(() => setScoreFlashing(true), 0);
-        const ptsDiff = (activeGame.homeScore - prev.home) || (activeGame.awayScore - prev.away);
+    const prev = prevScoresRef.current;
+    const sameGame = prev.gameId === activeGameIdentity;
+
+    if (!sameGame) {
+      if (timers.start) {
+        clearTimeout(timers.start);
+        timers.start = null;
+      }
+      if (timers.clear) {
+        clearTimeout(timers.clear);
+        timers.clear = null;
+      }
+      if (timers.reset) clearTimeout(timers.reset);
+      timers.reset = setTimeout(() => {
+        setScoreFlashing(false);
+        timers.reset = null;
+      }, 0);
+    } else if (prev.home !== null && prev.away !== null) {
+      if (activeHomeScore > prev.home || activeAwayScore > prev.away) {
+        if (timers.start) clearTimeout(timers.start);
+        if (timers.clear) clearTimeout(timers.clear);
+        if (timers.reset) {
+          clearTimeout(timers.reset);
+          timers.reset = null;
+        }
+
+        timers.start = setTimeout(() => {
+          setScoreFlashing(true);
+          timers.start = null;
+        }, 0);
+        const ptsDiff = (activeHomeScore - prev.home) || (activeAwayScore - prev.away);
         if (ptsDiff === 3) courtAudio.play('three');
         else courtAudio.play('swish');
-        const clearTimer = setTimeout(() => setScoreFlashing(false), 800);
-        cleanup = () => {
-          clearTimeout(timer);
-          clearTimeout(clearTimer);
-        };
+        timers.clear = setTimeout(() => {
+          setScoreFlashing(false);
+          timers.clear = null;
+        }, 800);
       }
     }
 
     prevScoresRef.current = {
-      gameId: activeGame.id,
-      home: activeGame.homeScore,
-      away: activeGame.awayScore,
+      gameId: activeGameIdentity,
+      home: activeHomeScore,
+      away: activeAwayScore,
     };
-
-    return cleanup;
-  }, [activeGame]);
+  }, [activeGameIdentity, activeHomeScore, activeAwayScore, activeStatus]);
 
   // Filter games for carousel
   const filteredGames = games.filter((g) => {
@@ -202,6 +357,58 @@ function Home() {
     setSelectedPlayer(p);
     setPlayerModalTeam(teamName || (boxScoreTeam === 'HOME' ? activeGame?.home : activeGame?.away));
   };
+
+  const activeTeamName = boxScoreTeam === 'HOME' ? activeGame?.home : activeGame?.away;
+  const boxScoreSections = [
+    { title: 'Starters', players: starters },
+    { title: 'Bench Reserves', players: bench },
+  ].filter((section) => section.players.length > 0);
+
+  const renderBoxScoreRow = (p, idx) => {
+    const rating = typeof p.rating === 'number' ? p.rating : null;
+    let ratingClass = 'rating-mid';
+    if (rating !== null) {
+      if (rating >= 8.0) ratingClass = 'rating-high';
+      else if (rating < 6.8) ratingClass = 'rating-low';
+    }
+
+    const pm = typeof p.pm === 'number' ? p.pm : null;
+
+    return (
+      <tr
+        key={p.id || `${p.name}-${idx}`}
+        onClick={() => handlePlayerClick(p, activeTeamName)}
+      >
+        <td className="boxscore-player-cell">
+          <span className="boxscore-player-name">{p.name}</span>
+          <span className="boxscore-player-pos">#{p.num || '—'} {p.pos ? `• ${p.pos}` : ''}</span>
+        </td>
+        <td>
+          {rating !== null ? (
+            <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
+          ) : (
+            <span style={{ color: 'var(--court-text-muted)' }}>—</span>
+          )}
+        </td>
+        <td>{p.min || '0:00'}</td>
+        <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{p.pts ?? 0}</td>
+        <td>{p.reb ?? 0}</td>
+        <td>{p.ast ?? 0}</td>
+        <td>{p.stl ?? 0}</td>
+        <td>{p.blk ?? 0}</td>
+        <td>{p.fgm ?? 0}-{p.fga ?? 0}</td>
+        <td>{p.threePm ?? p.fg3m ?? 0}-{p.threePa ?? p.fg3a ?? 0}</td>
+        <td>{p.ftm ?? 0}-{p.fta ?? 0}</td>
+        <td style={{ color: '#FFB800' }}>{p.pf ?? 0}</td>
+        <td style={{ fontWeight: 800, paddingRight: 12, color: pm !== null ? (pm >= 0 ? '#00E676' : '#FF3B30') : 'var(--court-text-muted)' }}>
+          {pm !== null ? (pm >= 0 ? `+${pm}` : pm) : '—'}
+        </td>
+      </tr>
+    );
+  };
+
+  const hasPbpOvertime = pbpList.some((item) => Number(item.q) > 4);
+  const pbpQuarterFilters = ['ALL', ...(hasPbpOvertime ? ['OT'] : []), '4', '3', '2', '1'];
 
   return (
     <main className="home-page">
@@ -292,7 +499,7 @@ function Home() {
                   <div
                     key={g.id}
                     className={`match-card ${isActive ? 'active' : ''}`}
-                    onClick={() => setActiveGameId(g.id)}
+                    onClick={() => selectGame(g.id)}
                     id={`match-card-${g.id}`}
                   >
                     <div className="match-card-top">
@@ -506,101 +713,14 @@ function Home() {
                         </tr>
                       </thead>
                       <tbody>
-                        {starters.length > 0 && (
-                          <tr className="section-divider-row">
-                            <td colSpan="13">Starters</td>
-                          </tr>
-                        )}
-                        {starters.map((p) => {
-                          const rating = typeof p.rating === 'number' ? p.rating : null;
-                          let ratingClass = 'rating-mid';
-                          if (rating !== null) {
-                            if (rating >= 8.0) ratingClass = 'rating-high';
-                            else if (rating < 6.8) ratingClass = 'rating-low';
-                          }
-
-                          const pm = typeof p.pm === 'number' ? p.pm : null;
-
-                          return (
-                            <tr
-                              key={p.name}
-                              onClick={() => handlePlayerClick(p, boxScoreTeam === 'HOME' ? activeGame?.home : activeGame?.away)}
-                            >
-                              <td className="boxscore-player-cell">
-                                <span className="boxscore-player-name">{p.name}</span>
-                                <span className="boxscore-player-pos">#{p.num || '—'} {p.pos ? `• ${p.pos}` : ''}</span>
-                              </td>
-                              <td>
-                                {rating !== null ? (
-                                  <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-                                ) : (
-                                  <span style={{ color: 'var(--court-text-muted)' }}>—</span>
-                                )}
-                              </td>
-                              <td>{p.min || '0:00'}</td>
-                              <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{p.pts ?? 0}</td>
-                              <td>{p.reb ?? 0}</td>
-                              <td>{p.ast ?? 0}</td>
-                              <td>{p.stl ?? 0}</td>
-                              <td>{p.blk ?? 0}</td>
-                              <td>{p.fgm ?? 0}-{p.fga ?? 0}</td>
-                              <td>{p.threePm ?? p.fg3m ?? 0}-{p.threePa ?? p.fg3a ?? 0}</td>
-                              <td>{p.ftm ?? 0}-{p.fta ?? 0}</td>
-                              <td style={{ color: '#FFB800' }}>{p.pf ?? 0}</td>
-                              <td style={{ fontWeight: 800, paddingRight: 12, color: pm !== null ? (pm >= 0 ? '#00E676' : '#FF3B30') : 'var(--court-text-muted)' }}>
-                                {pm !== null ? (pm >= 0 ? `+${pm}` : pm) : '—'}
-                              </td>
+                        {boxScoreSections.map((section) => (
+                          <Fragment key={section.title}>
+                            <tr className="section-divider-row">
+                              <td colSpan="13">{section.title}</td>
                             </tr>
-                          );
-                        })}
-
-                        {bench.length > 0 && (
-                          <tr className="section-divider-row">
-                            <td colSpan="13">Bench Reserves</td>
-                          </tr>
-                        )}
-                        {bench.map((p) => {
-                          const rating = typeof p.rating === 'number' ? p.rating : null;
-                          let ratingClass = 'rating-mid';
-                          if (rating !== null) {
-                            if (rating >= 8.0) ratingClass = 'rating-high';
-                            else if (rating < 6.8) ratingClass = 'rating-low';
-                          }
-
-                          const pm = typeof p.pm === 'number' ? p.pm : null;
-
-                          return (
-                            <tr
-                              key={p.name}
-                              onClick={() => handlePlayerClick(p, boxScoreTeam === 'HOME' ? activeGame?.home : activeGame?.away)}
-                            >
-                              <td className="boxscore-player-cell">
-                                <span className="boxscore-player-name">{p.name}</span>
-                                <span className="boxscore-player-pos">#{p.num || '—'} {p.pos ? `• ${p.pos}` : ''}</span>
-                              </td>
-                              <td>
-                                {rating !== null ? (
-                                  <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-                                ) : (
-                                  <span style={{ color: 'var(--court-text-muted)' }}>—</span>
-                                )}
-                              </td>
-                              <td>{p.min || '0:00'}</td>
-                              <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{p.pts ?? 0}</td>
-                              <td>{p.reb ?? 0}</td>
-                              <td>{p.ast ?? 0}</td>
-                              <td>{p.stl ?? 0}</td>
-                              <td>{p.blk ?? 0}</td>
-                              <td>{p.fgm ?? 0}-{p.fga ?? 0}</td>
-                              <td>{p.threePm ?? p.fg3m ?? 0}-{p.threePa ?? p.fg3a ?? 0}</td>
-                              <td>{p.ftm ?? 0}-{p.fta ?? 0}</td>
-                              <td style={{ color: '#FFB800' }}>{p.pf ?? 0}</td>
-                              <td style={{ fontWeight: 800, paddingRight: 12, color: pm !== null ? (pm >= 0 ? '#00E676' : '#FF3B30') : 'var(--court-text-muted)' }}>
-                                {pm !== null ? (pm >= 0 ? `+${pm}` : pm) : '—'}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                            {section.players.map(renderBoxScoreRow)}
+                          </Fragment>
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -626,13 +746,13 @@ function Home() {
                 <div className="glass-panel pbp-filters-bar">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ color: 'var(--court-text-muted)', fontWeight: 600 }}>Period:</span>
-                    {['ALL', '4', '3', '2', '1'].map((q) => (
+                    {pbpQuarterFilters.map((q) => (
                       <button
                         key={q}
                         className={`pbp-q-btn ${pbpFilter === q ? 'active' : ''}`}
                         onClick={() => setPbpFilter(q)}
                       >
-                        {q === 'ALL' ? 'All' : `Q${q}`}
+                        {q === 'ALL' ? 'All' : q === 'OT' ? 'OT' : `Q${q}`}
                       </button>
                     ))}
                   </div>
@@ -646,33 +766,58 @@ function Home() {
                 {pbpList.length > 0 ? (
                   <div className="glass-panel pbp-timeline-box">
                     {pbpList
-                      .filter((item) => pbpFilter === 'ALL' || String(item.q) === pbpFilter)
-                      .map((item) => {
+                      .filter((item) => {
+                        if (pbpFilter === 'ALL') return true;
+                        if (pbpFilter === 'OT') return Number(item.q) > 4;
+                        return String(item.q) === pbpFilter;
+                      })
+                      .map((item, idx) => {
+                        const playType = String(item.type || 'PLAY').toUpperCase();
                         let tagClass = 'play';
-                        if (item.type === '3PT') tagClass = 'three';
-                        else if (item.type === '2PT') tagClass = 'two';
-                        else if (item.type === 'FOUL') tagClass = 'foul';
-                        else if (item.type === 'TIMEOUT') tagClass = 'timeout';
+                        if (playType === '3PT') tagClass = 'three';
+                        else if (playType === '2PT' || playType === 'FT') tagClass = 'two';
+                        else if (playType === 'FOUL') tagClass = 'foul';
+                        else if (playType === 'TIMEOUT') tagClass = 'timeout';
+
+                        const rawTeam = typeof item.team === 'string' ? item.team.trim() : '';
+                        const upperTeam = rawTeam.toUpperCase();
+                        const isHomeTeam =
+                          upperTeam === 'HOME' ||
+                          (Boolean(activeGame?.homeAbbr) && upperTeam === activeGame.homeAbbr.toUpperCase());
+                        const isAwayTeam =
+                          upperTeam === 'AWAY' ||
+                          (Boolean(activeGame?.awayAbbr) && upperTeam === activeGame.awayAbbr.toUpperCase());
+                        const teamLabel =
+                          upperTeam === 'HOME'
+                            ? (activeGame?.homeAbbr || 'HOME')
+                            : upperTeam === 'AWAY'
+                              ? (activeGame?.awayAbbr || 'AWAY')
+                              : rawTeam;
+                        const teamColor = isHomeTeam
+                          ? 'var(--court-gold)'
+                          : isAwayTeam
+                            ? 'var(--court-green)'
+                            : 'var(--court-text-muted)';
 
                         return (
                           <div
-                            key={item.id || item.time + item.text}
+                            key={item.id || `${item.q ?? ''}-${item.time ?? ''}-${item.text ?? ''}-${idx}`}
                             className={`pbp-event-card ${item.highlight ? 'highlight' : ''}`}
                           >
                             <div className="pbp-time-col">
-                              <span className="pbp-time-qtr">Q{item.q || 4}</span>
+                              <span className="pbp-time-qtr">{formatPbpQuarter(item.q)}</span>
                               <span className="pbp-time-clock">{item.time}</span>
                             </div>
 
-                            <span className={`pbp-type-tag ${tagClass}`}>{item.type || 'PLAY'}</span>
+                            <span className={`pbp-type-tag ${tagClass}`}>{playType}</span>
 
                             <div className="pbp-desc-col">
                               <div className="pbp-desc-header">
                                 <span
                                   className="pbp-team-label"
-                                  style={{ color: item.team === activeGame?.homeAbbr ? 'var(--court-gold)' : 'var(--court-green)' }}
+                                  style={{ color: teamColor }}
                                 >
-                                  {item.team}
+                                  {teamLabel}
                                 </span>
                                 <span className="pbp-score-label">{item.score}</span>
                               </div>

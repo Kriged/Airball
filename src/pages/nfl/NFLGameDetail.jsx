@@ -1,41 +1,123 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useTeamLogos } from '../../utils/useTeamLogos';
+import * as teamLogoUtils from '../../utils/useTeamLogos';
 import NFLDriveTracker from '../../components/NFLDriveTracker';
+import { NFLYardsAndStats, NFLBoxScore, NFLScoringDrives } from '../../components/nfl';
 import { useTimezone } from '../../context/useTimezone';
 import { cachedResponseFetch } from '../../utils/cache';
 import './NFL.css';
 
+const { useTeamLogos } = teamLogoUtils;
+const optimizeLogoUrl =
+  typeof teamLogoUtils.optimizeLogoUrl === 'function'
+    ? teamLogoUtils.optimizeLogoUrl
+    : (url) => url;
+
+function hasUsableBoxScore(bs) {
+  if (!bs || typeof bs !== 'object') return false;
+  const checkSide = (side) => {
+    if (!side) return false;
+    if (Array.isArray(side)) return side.length > 0;
+    if (typeof side === 'object') {
+      return Object.values(side).some((v) => Array.isArray(v) && v.length > 0);
+    }
+    return false;
+  };
+  return Boolean(
+    checkSide(bs.away) ||
+      checkSide(bs.home) ||
+      (Array.isArray(bs.players) && bs.players.length > 0) ||
+      (Array.isArray(bs.teams) && bs.teams.length > 0)
+  );
+}
+
 function NFLGameDetail() {
   const { formatTime, formatDate, formatDateTime } = useTimezone();
   const { gameId } = useParams();
-  const [game, setGame] = useState(null);
-  const [teamStats, setTeamStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [gameResult, setGameResult] = useState({ gameId: null, game: null });
+  const [seasonInfoResult, setSeasonInfoResult] = useState({ gameId: null, data: null });
+  const [activeTab, setActiveTab] = useState('tabOverview');
 
   const teamLogos = useTeamLogos('nfl');
+
+  const loading = gameResult.gameId !== gameId;
+  const game = gameResult.gameId === gameId ? gameResult.game : null;
+  const teamSeasonInfo = seasonInfoResult.gameId === gameId ? seasonInfoResult.data : null;
 
   useEffect(() => {
     let cancelled = false;
     cachedResponseFetch(`/api/nfl/games/${gameId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (!cancelled && d && !d.error) { setGame(d); setLoading(false); } else if (!cancelled) setLoading(false); })
-      .catch(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .then((r) => (r.ok ? r.json() : null))
+      .then(async (d) => {
+        if (cancelled) return;
+        if (!d || d.error) {
+          setGameResult({ gameId, game: null });
+          return;
+        }
+        const status = String(d.status || '').toUpperCase();
+        if (status !== 'UPCOMING' && !hasUsableBoxScore(d.boxScore)) {
+          try {
+            const freshRes = await cachedResponseFetch(`/api/nfl/games/${gameId}`, { force: true });
+            const freshData = freshRes.ok ? await freshRes.json() : null;
+            if (!cancelled) {
+              setGameResult({
+                gameId,
+                game: freshData && !freshData.error ? freshData : d,
+              });
+            }
+            return;
+          } catch {
+            // Fall back to initial payload if forced refetch fails
+          }
+        }
+        if (!cancelled) {
+          setGameResult({ gameId, game: d });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGameResult({ gameId, game: null });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [gameId]);
 
+  const awayAbbr = game?.awayAbbr || '';
+  const homeAbbr = game?.homeAbbr || '';
+
   useEffect(() => {
-    if (!game || game.status !== 'UPCOMING') return undefined;
+    if (!game || (!awayAbbr && !homeAbbr)) return undefined;
 
     let cancelled = false;
     Promise.all([
-      cachedResponseFetch(`/api/nfl/team/${game.awayAbbr}/info`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      cachedResponseFetch(`/api/nfl/team/${game.homeAbbr}/info`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      awayAbbr
+        ? cachedResponseFetch(`/api/nfl/team/${encodeURIComponent(awayAbbr)}/info`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+      homeAbbr
+        ? cachedResponseFetch(`/api/nfl/team/${encodeURIComponent(homeAbbr)}/info`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
     ]).then(([away, home]) => {
-      if (!cancelled) setTeamStats({ away, home });
+      if (!cancelled) {
+        setSeasonInfoResult({ gameId, data: { away, home } });
+      }
     });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
+  }, [game, gameId, awayAbbr, homeAbbr]);
+
+  // NFLYardsAndStats renders NFLDriveTracker internally when currentDrive is set;
+  // omit currentDrive here so the standalone tracker above the tabs is not duplicated.
+  const yardsGame = useMemo(() => {
+    if (!game) return null;
+    return game.currentDrive ? { ...game, currentDrive: null } : game;
   }, [game]);
 
   if (loading) {
@@ -77,7 +159,7 @@ function NFLGameDetail() {
             <div className="nfl-detail-team-block">
               {teamLogos[game.awayAbbr] && (
                 <div style={{ marginBottom: '8px' }}>
-                  <img src={teamLogos[game.awayAbbr]} alt="" style={{ width: '44px', height: '44px', objectFit: 'contain' }} onError={(e) => e.currentTarget.style.display = 'none'} />
+                  <img src={optimizeLogoUrl(teamLogos[game.awayAbbr])} alt="" decoding="async" style={{ width: '44px', height: '44px', objectFit: 'contain' }} onError={(e) => e.currentTarget.style.display = 'none'} />
                 </div>
               )}
               <div className="nfl-detail-team-abbr">{game.awayAbbr}</div>
@@ -95,7 +177,7 @@ function NFLGameDetail() {
             <div className="nfl-detail-team-block">
               {teamLogos[game.homeAbbr] && (
                 <div style={{ marginBottom: '8px' }}>
-                  <img src={teamLogos[game.homeAbbr]} alt="" style={{ width: '44px', height: '44px', objectFit: 'contain' }} onError={(e) => e.currentTarget.style.display = 'none'} />
+                  <img src={optimizeLogoUrl(teamLogos[game.homeAbbr])} alt="" decoding="async" style={{ width: '44px', height: '44px', objectFit: 'contain' }} onError={(e) => e.currentTarget.style.display = 'none'} />
                 </div>
               )}
               <div className="nfl-detail-team-abbr">{game.homeAbbr}</div>
@@ -113,56 +195,15 @@ function NFLGameDetail() {
 
       {/* Game Detail Content */}
       <section className="page-content">
-        <div className="container">
+        <div className="container" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <NFLDriveTracker drive={game.currentDrive} game={game} />
-
-          {/* Upcoming games do not have a useful line score yet. Show both teams' season context instead. */}
-          {game.status === 'UPCOMING' && (
-            <section className="nfl-season-preview">
-              <div className="nfl-season-preview-heading">
-                <div>
-                  <p>Upcoming matchup</p>
-                  <h2>Season Snapshot</h2>
-                </div>
-                <span>Team form before kickoff</span>
-              </div>
-              {teamStats ? (
-                <div className="nfl-season-comparison">
-                  {[
-                    { side: 'away', label: 'Away', team: teamStats.away, fallback: game.awayAbbr },
-                    { side: 'home', label: 'Home', team: teamStats.home, fallback: game.homeAbbr },
-                  ].map(({ side, label, team, fallback }) => (
-                    <article className={`nfl-season-team ${side}`} key={side}>
-                      <span className="nfl-season-team-label">{label}</span>
-                      <h3>{team?.abbr || fallback}</h3>
-                      <p className="nfl-season-team-name">{team?.name || (side === 'away' ? game.away : game.home)}</p>
-                      <div className="nfl-season-record">
-                        <strong>{team ? `${team.wins}-${team.losses}${team.ties > 0 ? `-${team.ties}` : ''}` : '—'}</strong>
-                        <span>Record</span>
-                      </div>
-                      <dl>
-                        <div><dt>Win %</dt><dd>{team?.pct || '—'}</dd></div>
-                        <div><dt>Streak</dt><dd>{team?.streak || '—'}</dd></div>
-                        <div><dt>Points for</dt><dd>{team?.pf ?? '—'}</dd></div>
-                        <div><dt>Points against</dt><dd>{team?.pa ?? '—'}</dd></div>
-                        <div><dt>Conference</dt><dd>{team?.conference || '—'}</dd></div>
-                        <div><dt>Seed</dt><dd>{team?.rank > 0 ? `#${team.rank}` : '—'}</dd></div>
-                      </dl>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <div className="nfl-season-preview-loading">Loading both teams’ season stats…</div>
-              )}
-            </section>
-          )}
 
           {/* Quarter Line Score */}
           {game.status !== 'UPCOMING' && game.lineScore && game.lineScore.length > 0 && (
-            <div style={{ marginBottom: '36px' }}>
+            <div>
               <h2 className="section-title" style={{ fontSize: '1.2rem' }}>Line Score</h2>
               <div className="data-table-wrapper">
-                <table className="nfl-line-score data-table">
+                <table className="nfl-line-score data-table" style={{ marginBottom: 0 }}>
                   <thead>
                     <tr>
                       <th style={{ textAlign: 'left' }}>Team</th>
@@ -176,7 +217,7 @@ function NFLGameDetail() {
                     {game.lineScore.map(team => (
                       <tr key={team.abbr}>
                         <td className="team-name-cell">
-                          {teamLogos[team.abbr] && <img src={teamLogos[team.abbr]} alt="" className="table-team-logo" onError={(e) => e.currentTarget.style.display = 'none'} />}
+                          {teamLogos[team.abbr] && <img src={optimizeLogoUrl(teamLogos[team.abbr])} alt="" decoding="async" className="table-team-logo" onError={(e) => e.currentTarget.style.display = 'none'} />}
                           {team.abbr}
                         </td>
                         {(team.periods || []).map((score, i) => (
@@ -191,31 +232,68 @@ function NFLGameDetail() {
             </div>
           )}
 
-          {/* Scoring Plays */}
-          {game.scoringSummary && game.scoringSummary.length > 0 && (
-            <div>
-              <h2 className="section-title" style={{ fontSize: '1.2rem' }}>Scoring Plays</h2>
-              <p className="section-subtitle">Drive-by-drive scoring timeline</p>
-              <div className="nfl-scoring-timeline">
-                {game.scoringSummary.map((play, i) => (
-                  <div className="scoring-play" key={i}>
-                    <span className="scoring-play-quarter">Q{play.quarter}</span>
-                    <div className="scoring-play-info">
-                      <div className="scoring-play-team">{play.team} • {play.time}</div>
-                      <div className="scoring-play-text">{play.text}</div>
-                    </div>
-                    <span className="scoring-play-score">{play.awayScore}-{play.homeScore}</span>
-                  </div>
-                ))}
-              </div>
+          {/* Match Center Tabs */}
+          <div className="center-tabs-nav" role="tablist" aria-label="NFL game details">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tabOverview'}
+              aria-controls="nfl-detail-panel-overview"
+              id="nfl-detail-tab-overview"
+              className={`center-tab-btn ${activeTab === 'tabOverview' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tabOverview')}
+            >
+              <span>Team Yards &amp; Efficiency</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tabBoxScore'}
+              aria-controls="nfl-detail-panel-boxscore"
+              id="nfl-detail-tab-boxscore"
+              className={`center-tab-btn ${activeTab === 'tabBoxScore' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tabBoxScore')}
+            >
+              <span>Player Box Score</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tabDrives'}
+              aria-controls="nfl-detail-panel-drives"
+              id="nfl-detail-tab-drives"
+              className={`center-tab-btn ${activeTab === 'tabDrives' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tabDrives')}
+            >
+              <span>Scoring &amp; Drives</span>
+            </button>
+          </div>
+
+          {activeTab === 'tabOverview' && (
+            <div role="tabpanel" id="nfl-detail-panel-overview" aria-labelledby="nfl-detail-tab-overview">
+              <NFLYardsAndStats
+                game={yardsGame}
+                teamStats={game.teamStats}
+                teamSeasonInfo={teamSeasonInfo}
+                teamLogos={teamLogos}
+                detailLoading={Boolean((awayAbbr || homeAbbr) && seasonInfoResult.gameId !== gameId)}
+              />
             </div>
           )}
 
-          {/* Fallback if no detailed data */}
-          {game.status !== 'UPCOMING' && (!game.lineScore || game.lineScore.length === 0) && (!game.scoringSummary || game.scoringSummary.length === 0) && (
-            <div className="empty-state">
-              <div className="empty-state-icon">📋</div>
-              <p className="empty-state-text">Detailed scoring data will be available once the game starts</p>
+          {activeTab === 'tabBoxScore' && (
+            <div role="tabpanel" id="nfl-detail-panel-boxscore" aria-labelledby="nfl-detail-tab-boxscore">
+              <NFLBoxScore
+                game={game}
+                boxScore={game.boxScore}
+                detailLoading={false}
+              />
+            </div>
+          )}
+
+          {activeTab === 'tabDrives' && (
+            <div role="tabpanel" id="nfl-detail-panel-drives" aria-labelledby="nfl-detail-tab-drives">
+              <NFLScoringDrives game={game} />
             </div>
           )}
         </div>

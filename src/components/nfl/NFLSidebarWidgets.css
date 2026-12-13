@@ -1,0 +1,394 @@
+/* ===== NFL SIDEBAR WIDGETS CSS ===== */
+
+.nfl-widget-card {
+  border-radius: var(--radius-xl);
+  padding: 18px;
+  border: 1px solid #1a1a1a;
+  background: #0a0a0a;
+  min-width: 0;
+}
+
+/* --- Header --- */
+.nfl-widget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+
+.nfl-widget-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e5e5e5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+
+.nfl-widget-sublabel {
+  font-size: 0.65rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--court-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.nfl-widget-sublabel.is-live {
+  color: #00e676;
+}
+
+/* --- NFL Top Performers --- */
+.nfl-performers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nfl-performer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  transition: all var(--transition-fast);
+  min-width: 0;
+}
+
+.nfl-performer-row:hover {
+  border-color: #242424;
+  background: #0f0f0f;
+  transform: translateY(-1px);
+}
+
+.nfl-performer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.nfl-performer-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #141414;
+  border: 2px solid #242424;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #e5e5e5;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.nfl-performer-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.nfl-performer-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nfl-performer-name {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nfl-cat-badge {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid #242424;
+  background: #141414;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.nfl-cat-badge.cat-pass {
+  color: #00d2ff;
+  border-color: rgba(0, 210, 255, 0.28);
+  background: rgba(0, 210, 255, 0.08);
+}
+
+.nfl-cat-badge.cat-rush {
+  color: #00e676;
+  border-color: rgba(0, 230, 118, 0.28);
+  background: rgba(0, 230, 118, 0.08);
+}
+
+.nfl-cat-badge.cat-rec {
+  color: #ffb800;
+  border-color: rgba(255, 184, 0, 0.28);
+  background: rgba(255, 184, 0, 0.08);
+}
+
+.nfl-performer-meta {
+  font-size: 0.7rem;
+  color: var(--court-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.nfl-performer-stats {
+  text-align: right;
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.nfl-performer-primary {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  white-space: nowrap;
+}
+
+.nfl-performer-td {
+  color: #ffb800;
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.nfl-performer-sub {
+  font-size: 0.65rem;
+  color: var(--court-text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- NFL Mini Standings --- */
+.nfl-mini-conf-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.nfl-mini-conf-btn {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  color: var(--court-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.nfl-mini-conf-btn:hover {
+  color: #e5e5e5;
+}
+
+.nfl-mini-conf-btn.active {
+  background: #1a1a1a;
+  border-color: #242424;
+  color: #e5e5e5;
+}
+
+.nfl-mini-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.nfl-mini-standings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-align: center;
+  min-width: 280px;
+}
+
+.nfl-mini-standings-table th {
+  color: var(--court-text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 5px 6px;
+  border-bottom: 1px solid #141414;
+  white-space: nowrap;
+}
+
+.nfl-mini-standings-table td {
+  padding: 6px 5px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid rgba(26, 26, 26, 0.55);
+  white-space: nowrap;
+}
+
+.nfl-mini-standings-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.nfl-mini-standings-table tbody tr:hover {
+  background: #141414;
+}
+
+.nfl-mini-team-cell {
+  text-align: left;
+  font-family: var(--font-primary);
+  font-weight: 600;
+  color: #e5e5e5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  transition: color var(--transition-fast);
+}
+
+.nfl-mini-team-cell:hover {
+  color: #ffffff;
+}
+
+.nfl-mini-team-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nfl-mini-rank {
+  color: var(--court-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  width: 14px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.nfl-mini-rank.is-playoff {
+  color: #e5e5e5;
+  font-weight: 700;
+}
+
+.nfl-mini-team-logo {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.nfl-mini-wins {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.nfl-mini-streak {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #141414;
+  color: var(--text-secondary);
+  border: 1px solid #1a1a1a;
+}
+
+.nfl-mini-streak.is-win {
+  color: #00e676;
+  background: rgba(0, 230, 118, 0.08);
+  border-color: rgba(0, 230, 118, 0.22);
+}
+
+.nfl-mini-streak.is-loss {
+  color: #ff5252;
+  background: rgba(255, 59, 48, 0.08);
+  border-color: rgba(255, 59, 48, 0.22);
+}
+
+.nfl-mini-footer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.nfl-mini-footer-link {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  transition: color var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nfl-mini-footer-link:hover {
+  color: #ffffff;
+}
+
+/* --- Shared Empty State --- */
+.nfl-widget-empty {
+  padding: 22px 8px;
+  text-align: center;
+  color: var(--court-text-muted);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+/* --- Responsive --- */
+@media (max-width: 768px) {
+  .nfl-widget-card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .nfl-performer-sub {
+    max-width: 110px;
+  }
+}
+
+@media (max-width: 480px) {
+  .nfl-widget-card {
+    padding: 14px;
+  }
+  .nfl-performer-row {
+    padding: 8px 10px;
+    min-height: 48px;
+  }
+  .nfl-mini-conf-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+  }
+}

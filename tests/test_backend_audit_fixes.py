@@ -113,7 +113,7 @@ def test_espn_nba_boxscore_and_shots_handle_empty_sections(client, monkeypatch):
 
 
 def test_espn_nfl_handles_none_drives_and_empty_competitions(client, monkeypatch):
-    cache.store.pop("nfl:game_detail_nfl1", None)
+    cache.store.pop("nfl:game_detail_v2_nfl1", None)
 
     summary_payload = {
         "header": {"competitions": []},
@@ -212,3 +212,277 @@ def test_espn_nba_compute_games_list_reads_competition_status(monkeypatch):
     assert games[0]["status"] == "FINAL"
     assert games[0]["homeScore"] == 111
     assert games[0]["awayScore"] == 97
+
+
+def test_espn_nba_compute_games_list_handles_statuses_missing_id_and_none_team(monkeypatch):
+    class FakeResp:
+        def json(self):
+            return {
+                "events": [
+                    {
+                        # Missing id -> should be skipped safely
+                        "date": "2026-11-27T00:00Z",
+                        "competitions": [{"competitors": []}],
+                    },
+                    {
+                        "id": "postponed-1",
+                        "date": "2026-11-27T01:00Z",
+                        "status": {"type": {"name": "GAME_POSTPONED", "state": "pre"}},
+                        "competitions": [
+                            {
+                                "competitors": [
+                                    {"homeAway": "home", "team": None, "score": None},
+                                    {"homeAway": "away", "team": {"shortDisplayName": "Celtics", "abbreviation": "BOS"}, "score": "0"},
+                                ]
+                            }
+                        ],
+                    },
+                    {
+                        "id": "delayed-1",
+                        "date": "2026-11-27T02:00Z",
+                        "competitions": [
+                            {
+                                "status": {"type": {"name": "WEATHER_DELAYED", "state": "in"}},
+                                "competitors": [
+                                    {"homeAway": "home", "team": {"shortDisplayName": "Knicks", "abbreviation": "NY"}, "score": 50},
+                                    {"homeAway": "away", "team": {"shortDisplayName": "Heat", "abbreviation": "MIA"}, "score": 48},
+                                ],
+                            }
+                        ],
+                    },
+                ]
+            }
+
+    monkeypatch.setattr(espn_nba.session, "get", lambda *args, **kwargs: FakeResp())
+    games = espn_nba.compute_games_list()
+    by_id = {g["id"]: g for g in games}
+
+    assert len(games) == 2
+    assert by_id["postponed-1"]["status"] == "POSTPONED"
+    assert by_id["postponed-1"]["home"] == ""
+    assert by_id["postponed-1"]["homeScore"] == 0
+    assert by_id["delayed-1"]["status"] == "DELAYED"
+    assert by_id["delayed-1"]["homeAbbr"] == "NYK"
+
+
+def test_espn_nba_games_list_returns_503_on_upstream_outage(client, monkeypatch):
+    cache.store.pop(espn_nba.GAMES_LIST_CACHE_KEY, None)
+
+    def failing_get(*args, **kwargs):
+        raise ConnectionError("ESPN unreachable")
+
+    monkeypatch.setattr(espn_nba.session, "get", failing_get)
+
+    res = client.get("/api/nba/games")
+    assert res.status_code == 503
+    assert res.headers.get("Retry-After") == "30"
+    assert res.headers.get("Cache-Control") == "no-store"
+    body = res.get_json()
+    assert body["temporary_unavailable"] is True
+    assert cache.get(espn_nba.GAMES_LIST_CACHE_KEY) is None
+
+
+def test_espn_nba_playbyplay_and_boxscore_fields(client, monkeypatch):
+    game_id = "pbp_box_test_1"
+    for prefix in ("nba:summary_", "nba:pbp_", "nba:box_"):
+        cache.store.pop(f"{prefix}{game_id}", None)
+
+    summary_payload = {
+        "header": {
+            "competitions": [
+                {
+                    "competitors": [
+                        {"homeAway": "home", "team": {"id": "18", "abbreviation": "NY"}},
+                        {"homeAway": "away", "team": {"id": "2", "abbreviation": "BOS"}},
+                    ]
+                }
+            ]
+        },
+        "plays": [
+            {
+                "id": "p1",
+                "period": {"number": 2},
+                "clock": {"displayValue": "05:12"},
+                "team": {"id": "18"},
+                "type": {"text": "Jump Shot"},
+                "text": "Jalen Brunson makes 26-foot three point jumper",
+                "awayScore": 30,
+                "homeScore": 35,
+                "shootingPlay": True,
+                "scoringPlay": True,
+                "pointsAttempted": 3,
+            },
+            {
+                "id": "p2",
+                "period": {"number": 2},
+                "clock": {"displayValue": "05:00"},
+                "team": {"id": "2"},
+                "type": {"text": "Personal Foul"},
+                "text": "Jayson Tatum personal foul",
+                "awayScore": 30,
+                "homeScore": 35,
+                "shootingPlay": False,
+                "scoringPlay": False,
+            },
+            {
+                "id": "p3",
+                "period": {"number": 4},
+                "clock": {"displayValue": "01:10"},
+                "team": {"id": "2"},
+                "type": {"text": "Full Timeout"},
+                "text": "Boston full timeout",
+                "awayScore": 90,
+                "homeScore": 92,
+            },
+            {
+                "id": "p4",
+                "period": {"number": 4},
+                "clock": {"displayValue": "00:30"},
+                "team": {"id": "18"},
+                "type": {"text": "Driving Layup"},
+                "text": "OG Anunoby makes driving layup",
+                "awayScore": 90,
+                "homeScore": 94,
+                "shootingPlay": True,
+                "scoringPlay": True,
+                "pointsAttempted": 2,
+            },
+        ],
+        "boxscore": {
+            "players": [
+                {
+                    "team": {"id": "18", "abbreviation": "NY"},
+                    "statistics": [
+                        {
+                            "names": ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "PF", "+/-", "FG", "3PT", "FT"],
+                            "athletes": [
+                                {
+                                    "athlete": {"id": "3934672", "displayName": "Jalen Brunson"},
+                                    "stats": ["36", "32", "4", "8", "1", "0", "2", "2", "+7", "11-20", "4-8", "6-6"],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        },
+    }
+
+    class FakeResp:
+        def json(self):
+            return summary_payload
+
+    monkeypatch.setattr(espn_nba.session, "get", lambda *a, **kw: FakeResp())
+
+    pbp_res = client.get(f"/api/nba/games/{game_id}/playbyplay")
+    assert pbp_res.status_code == 200
+    pbp = pbp_res.get_json()
+    assert len(pbp) == 4
+    # Reversed order (newest first)
+    assert pbp[0] == {
+        "id": "p4",
+        "q": 4,
+        "time": "00:30",
+        "team": "NYK",
+        "type": "2PT",
+        "text": "OG Anunoby makes driving layup",
+        "score": "90-94",
+        "highlight": True,
+    }
+    assert pbp[1]["type"] == "TIMEOUT"
+    assert pbp[1]["team"] == "BOS"
+    assert pbp[2]["type"] == "FOUL"
+    assert pbp[3]["type"] == "3PT"
+    assert pbp[3]["q"] == 2
+    assert pbp[3]["team"] == "NYK"
+
+    box_res = client.get(f"/api/nba/games/{game_id}/boxscore")
+    assert box_res.status_code == 200
+    box = box_res.get_json()
+    assert box["home"][0]["id"] == "3934672"
+    assert box["home"][0]["name"] == "Jalen Brunson"
+
+
+def test_espn_nba_summary_coalesces_upstream_calls_and_edge_ttls(client, monkeypatch):
+    game_id = "coalesce_401"
+    for prefix in ("nba:summary_", "nba:game_detail_v2_", "nba:pbp_", "nba:box_", "nba:shots_"):
+        cache.store.pop(f"{prefix}{game_id}", None)
+
+    calls = {"count": 0}
+    summary_payload = {
+        "header": {
+            "competitions": [
+                {
+                    "date": "2026-11-26T00:30Z",
+                    "status": {"type": {"state": "in", "detail": "Q3 4:20"}, "displayClock": "4:20"},
+                    "competitors": [
+                        {"homeAway": "home", "score": "80", "team": {"id": "2", "abbreviation": "BOS", "displayName": "Boston Celtics"}},
+                        {"homeAway": "away", "score": "75", "team": {"id": "13", "abbreviation": "LAL", "displayName": "Los Angeles Lakers"}},
+                    ],
+                }
+            ]
+        },
+        "plays": [
+            {
+                "id": "10",
+                "period": {"number": 3},
+                "clock": {"displayValue": "4:20"},
+                "team": {"id": "2"},
+                "type": {"text": "Jump Shot"},
+                "text": "Jaylen Brown makes 25-foot three point jumper",
+                "awayScore": 75,
+                "homeScore": 80,
+                "shootingPlay": True,
+                "scoringPlay": True,
+                "pointsAttempted": 3,
+                "coordinate": {"x": 25, "y": 10},
+                "participants": [{"athlete": {"id": "99"}}],
+            }
+        ],
+        "boxscore": {
+            "players": [
+                {
+                    "team": {"id": "2", "abbreviation": "BOS"},
+                    "statistics": [
+                        {
+                            "names": ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "PF", "+/-", "FG", "3PT", "FT"],
+                            "athletes": [
+                                {
+                                    "athlete": {"id": "99", "displayName": "Jaylen Brown"},
+                                    "stats": ["28", "22", "5", "3", "1", "0", "1", "2", "+5", "8-14", "3-6", "3-4"],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        },
+    }
+
+    class FakeResp:
+        def json(self):
+            return summary_payload
+
+    def counting_get(*args, **kwargs):
+        calls["count"] += 1
+        return FakeResp()
+
+    monkeypatch.setattr(espn_nba.session, "get", counting_get)
+
+    detail_res = client.get(f"/api/nba/games/{game_id}")
+    pbp_res = client.get(f"/api/nba/games/{game_id}/playbyplay")
+    box_res = client.get(f"/api/nba/games/{game_id}/boxscore")
+    shots_res = client.get(f"/api/nba/games/{game_id}/shots")
+
+    assert detail_res.status_code == 200
+    assert pbp_res.status_code == 200
+    assert box_res.status_code == 200
+    assert shots_res.status_code == 200
+    assert calls["count"] == 1
+
+    # Verify shorter Vercel Edge CDN TTLs (< 120s) for live game-detail routes
+    assert "s-maxage=30," in detail_res.headers["Cache-Control"]
+    assert "s-maxage=15," in pbp_res.headers["Cache-Control"]
+    assert "s-maxage=20," in box_res.headers["Cache-Control"]
+    assert "s-maxage=20," in shots_res.headers["Cache-Control"]
+
