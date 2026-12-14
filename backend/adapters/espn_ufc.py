@@ -14,8 +14,9 @@ Implements the UFC REST API specification based on https://github.com/malichetty
 import os
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from flask import request, jsonify
+from backend.core.cache import cache as _default_cache
 from backend.core.provider_client import session
 
 UFC_BASE = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc"
@@ -104,13 +105,99 @@ def compute_ufc_fighters():
     return FIGHTERS
 
 
-def compute_ufc_events():
-    """Fetch upcoming and recent UFC events from ESPN."""
-    url = f"{UFC_BASE}/scoreboard"
-    d = session.get(url, timeout=10).json()
+def _split_card_segments(bouts):
+    """Split a Main-Event-first bout list into mainCard and prelims segments."""
+    if not bouts:
+        return [], [], False
+
+    bouts[0]['isMainEvent'] = True
+    unique_times = {b.get('startTime') for b in bouts if b.get('startTime')}
+
+    if len(unique_times) >= 2 and len(bouts) >= 7:
+        latest_time = max(unique_times)
+        latest_bouts = [b for b in bouts if b.get('startTime') == latest_time]
+        if len(latest_bouts) > 6:
+            main_card = bouts[:5]
+            prelims = bouts[5:]
+        else:
+            main_card = latest_bouts
+            prelims = [b for b in bouts if b.get('startTime') != latest_time]
+        prelims_announced = True
+    elif len(bouts) >= 7:
+        main_card = bouts[:5]
+        prelims = bouts[5:]
+        prelims_announced = True
+    else:
+        main_card = list(bouts)
+        prelims = []
+        prelims_announced = False
+
+    for b in main_card:
+        b['cardSegment'] = 'main'
+    for b in prelims:
+        b['cardSegment'] = 'prelims'
+
+    return main_card, prelims, prelims_announced
+
+
+def _normalize_ufc_method(raw):
+    """Normalize ESPN bout finish method strings."""
+    if not raw:
+        return ''
+    low = str(raw).lower()
+    if 'kotko' in low or 'ko/tko' in low or 'knockout' in low or 'tko' in low:
+        return 'KO/TKO'
+    if 'submission' in low:
+        return 'Submission'
+    if 'decision' in low:
+        return 'Decision'
+    return str(raw)
+
+
+def _extract_fighter_entry(f):
+    """Extract normalized fighter object from an ESPN competitor dict."""
+    ath = f.get('athlete', {}) or {}
+    records = f.get('records')
+    rec_summary = ''
+    if isinstance(records, list) and records:
+        rec_summary = (records[0] or {}).get('summary', '')
+    return {
+        'id': str(f.get('id') or ath.get('id') or ''),
+        'name': ath.get('displayName', f.get('team', {}).get('name', 'TBD')),
+        'winner': f.get('winner', False),
+        'record': rec_summary or f.get('record', ''),
+        'photoUrl': ath.get('headshot', {}).get('href', ''),
+        'flag': ath.get('flag', {}).get('href', ''),
+    }
+
+
+def _ensure_card_segments(ev):
+    """Return a shallow copy of an event dict with card segment fields populated."""
+    ev_copy = dict(ev)
+    if 'mainCard' not in ev_copy or 'prelimsAnnounced' not in ev_copy:
+        bouts = [dict(b) for b in ev_copy.get('bouts', [])]
+        main_card, prelims, prelims_announced = _split_card_segments(bouts)
+        ev_copy['bouts'] = bouts
+        if 'fightCard' not in ev_copy:
+            ev_copy['fightCard'] = bouts
+        ev_copy['mainCard'] = main_card
+        ev_copy['prelims'] = prelims
+        ev_copy['prelimsAnnounced'] = prelims_announced
+    return ev_copy
+
+
+def _fetch_ufc_scoreboard_window(start_dt, end_dt):
+    """Fetch and normalize UFC scoreboard events for a <=365-day date window."""
+    dates_param = f"{start_dt.strftime('%Y%m%d')}-{end_dt.strftime('%Y%m%d')}"
+    url = f"{UFC_BASE}/scoreboard?dates={dates_param}"
+    resp = session.get(url, timeout=10)
+    if hasattr(resp, 'raise_for_status'):
+        resp.raise_for_status()
+    d = resp.json()
     events = []
     for ev in d.get('events', []):
-        comp = ev.get('competitions', [{}])[0]
+        comps = ev.get('competitions', []) or []
+        primary_comp = comps[0] if comps else {}
         status_name = ev.get('status', {}).get('type', {}).get('name', '')
         status = 'UPCOMING'
         if status_name == 'STATUS_FINAL' or ev.get('status', {}).get('type', {}).get('completed'):
@@ -122,14 +209,17 @@ def compute_ufc_events():
         elif ev.get('status', {}).get('type', {}).get('state') == 'in' or status_name == 'STATUS_IN_PROGRESS':
             status = 'LIVE'
 
-        # Extract fighters/bouts from competitors
+        # Extract all bouts in reverse order so Main Event is bouts[0]
         bouts = []
-        competitors = comp.get('competitors', [])
-        if len(competitors) >= 2:
+        for comp in reversed(comps):
+            competitors = comp.get('competitors', [])
+            if len(competitors) < 2:
+                continue
             fighter1 = competitors[0]
             fighter2 = competitors[1]
 
-            bout_status = comp.get('status', {}).get('type', {})
+            comp_status = comp.get('status', {}) or {}
+            bout_status = comp_status.get('type', {}) or {}
             bout_status_name = bout_status.get('name', '')
             if bout_status_name == 'STATUS_CANCELED':
                 result = 'Canceled'
@@ -140,23 +230,37 @@ def compute_ufc_events():
             else:
                 result = bout_status.get('detail', '')
 
+            res_obj = comp_status.get('result') or {}
+            method = _normalize_ufc_method(res_obj.get('displayName') or res_obj.get('name', ''))
+            if not method:
+                for det in comp.get('details', []) or []:
+                    det_type = (det.get('type') or {}).get('text', '') or str(det.get('type', ''))
+                    norm = _normalize_ufc_method(det_type)
+                    if norm in ('KO/TKO', 'Submission', 'Decision'):
+                        method = norm
+                        break
+
             bouts.append({
-                'fighter1': {
-                    'name': fighter1.get('athlete', {}).get('displayName', fighter1.get('team', {}).get('name', 'TBD')),
-                    'id': fighter1.get('id', ''),
-                    'winner': fighter1.get('winner', False),
-                    'record': fighter1.get('record', ''),
-                    'photoUrl': fighter1.get('athlete', {}).get('headshot', {}).get('href', ''),
-                },
-                'fighter2': {
-                    'name': fighter2.get('athlete', {}).get('displayName', fighter2.get('team', {}).get('name', 'TBD')),
-                    'id': fighter2.get('id', ''),
-                    'winner': fighter2.get('winner', False),
-                    'record': fighter2.get('record', ''),
-                    'photoUrl': fighter2.get('athlete', {}).get('headshot', {}).get('href', ''),
-                },
+                'id': str(comp.get('id', '')),
+                'startTime': comp.get('date', ''),
+                'weightClass': comp.get('type', {}).get('text', ''),
+                'rounds': comp.get('format', {}).get('regulation', {}).get('periods', 3),
+                'round': comp_status.get('period', 0),
+                'time': comp_status.get('displayClock', ''),
+                'method': method,
+                'fighter1': _extract_fighter_entry(fighter1),
+                'fighter2': _extract_fighter_entry(fighter2),
                 'result': result,
             })
+
+        main_card, prelims, prelims_announced = _split_card_segments(bouts)
+        venue = ''
+        for c in reversed(comps):
+            venue = c.get('venue', {}).get('fullName', '')
+            if venue:
+                break
+        if not venue:
+            venue = primary_comp.get('venue', {}).get('fullName', 'UFC Arena')
 
         ev_date = ev.get('date', '')
         events.append({
@@ -166,27 +270,89 @@ def compute_ufc_events():
             'date': ev_date.split('T')[0] if ev_date else '',
             'isoDate': ev_date,
             'startTime': ev_date,
-            'venue': comp.get('venue', {}).get('fullName', 'UFC Arena'),
+            'venue': venue,
             'status': status,
             'bouts': bouts,
             'fightCard': bouts,
+            'mainCard': main_card,
+            'prelims': prelims,
+            'prelimsAnnounced': prelims_announced,
         })
     return events
 
 
-def compute_ufc_event_detail(event_id):
+def compute_ufc_events(days_back=183, days_ahead=182):
+    """Fetch upcoming and recent UFC events from ESPN within a <=365-day window."""
+    now = datetime.now(timezone.utc)
+    return _fetch_ufc_scoreboard_window(
+        now - timedelta(days=days_back),
+        now + timedelta(days=days_ahead),
+    )
+
+
+def compute_ufc_calendar_events():
+    """Fetch UFC calendar events using two fast <=365-day windows and deduplicate by id."""
+    now = datetime.now(timezone.utc)
+    windows = [
+        (now - timedelta(days=183), now),
+        (now + timedelta(days=1), now + timedelta(days=365)),
+    ]
+    merged = {}
+    errors = []
+    for start_dt, end_dt in windows:
+        try:
+            for ev in _fetch_ufc_scoreboard_window(start_dt, end_dt):
+                eid = str(ev.get('id', ''))
+                if eid:
+                    merged[eid] = ev
+        except Exception as exc:
+            errors.append(exc)
+    if len(errors) == len(windows):
+        raise errors[0]
+    return list(merged.values())
+
+
+def compute_ufc_event_detail(event_id, cache_store=None):
     """Fetch detailed event info including fight card."""
     eid = str(event_id)
-    # Check loaded events first
-    if eid in EVENTS_BY_ID:
-        return EVENTS_BY_ID[eid]
+    active_cache = cache_store or _default_cache
+    today_str = datetime.now(timezone.utc).strftime('%Y-%m-%d')
 
-    # Otherwise query ESPN summary endpoint
+    # Check cached live scoreboard/calendar events first
+    for cache_key in ('ufc:calendar_events', 'ufc:events'):
+        cached_list = active_cache.get(cache_key) if active_cache else None
+        if isinstance(cached_list, list):
+            for cev in cached_list:
+                if str(cev.get('id', '')) == eid:
+                    return _ensure_card_segments(cev)
+
+    # Check loaded archive events, refreshing if marked UPCOMING in the past
+    archive_ev = EVENTS_BY_ID.get(eid)
+    if archive_ev:
+        ev_date = (archive_ev.get('date') or '')[:10]
+        is_stale_upcoming = archive_ev.get('status') == 'UPCOMING' and bool(ev_date) and ev_date < today_str
+        if not is_stale_upcoming:
+            return _ensure_card_segments(archive_ev)
+        try:
+            ev_dt = datetime.strptime(ev_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+            for wev in _fetch_ufc_scoreboard_window(ev_dt - timedelta(days=1), ev_dt + timedelta(days=1)):
+                if str(wev.get('id', '')) == eid:
+                    return _ensure_card_segments(wev)
+        except Exception as e:
+            print(f"[UFC] Stale archive scoreboard lookup error for {eid}: {e}")
+
+    # Query ESPN summary endpoint
     url = f"{UFC_BASE}/summary?event={eid}"
     try:
-        d = session.get(url, timeout=10).json()
-        header = d.get('header', {})
-        comps = header.get('competitions', [{}])[0]
+        resp = session.get(url, timeout=10)
+        if hasattr(resp, 'raise_for_status'):
+            resp.raise_for_status()
+        d = resp.json()
+        header = d.get('header', {}) or {}
+        header_comps = header.get('competitions') or []
+        if not header_comps:
+            return _ensure_card_segments(archive_ev) if archive_ev else None
+        comps = header_comps[0]
         status_type = comps.get('status', {}).get('type', {})
         status_name = status_type.get('name', '')
         status = 'UPCOMING'
@@ -198,31 +364,27 @@ def compute_ufc_event_detail(event_id):
             status = 'LIVE'
 
         fight_card = []
-        for bout_comp in header.get('competitions', []):
+        for bout_comp in reversed(header_comps):
             fighters = bout_comp.get('competitors', [])
             if len(fighters) < 2:
                 continue
             f1, f2 = fighters[0], fighters[1]
             fight_card.append({
-                'fighter1': {
-                    'name': f1.get('athlete', {}).get('displayName', f1.get('team', {}).get('name', 'TBD')),
-                    'record': f1.get('record', ''),
-                    'winner': f1.get('winner', False),
-                    'photoUrl': f1.get('athlete', {}).get('headshot', {}).get('href', ''),
-                },
-                'fighter2': {
-                    'name': f2.get('athlete', {}).get('displayName', f2.get('team', {}).get('name', 'TBD')),
-                    'record': f2.get('record', ''),
-                    'winner': f2.get('winner', False),
-                    'photoUrl': f2.get('athlete', {}).get('headshot', {}).get('href', ''),
-                },
+                'id': str(bout_comp.get('id', '')),
+                'startTime': bout_comp.get('date', ''),
+                'fighter1': _extract_fighter_entry(f1),
+                'fighter2': _extract_fighter_entry(f2),
                 'weightClass': bout_comp.get('type', {}).get('text', ''),
                 'result': bout_comp.get('status', {}).get('type', {}).get('detail', ''),
-                'method': bout_comp.get('status', {}).get('result', {}).get('name', ''),
+                'method': _normalize_ufc_method(
+                    bout_comp.get('status', {}).get('result', {}).get('displayName')
+                    or bout_comp.get('status', {}).get('result', {}).get('name', '')
+                ),
                 'round': bout_comp.get('status', {}).get('period', 0),
                 'time': bout_comp.get('status', {}).get('displayClock', ''),
             })
 
+        main_card, prelims, prelims_announced = _split_card_segments(fight_card)
         comp_date = comps.get('date', '')
         return {
             'id': eid,
@@ -234,10 +396,13 @@ def compute_ufc_event_detail(event_id):
             'status': status,
             'bouts': fight_card,
             'fightCard': fight_card,
+            'mainCard': main_card,
+            'prelims': prelims,
+            'prelimsAnnounced': prelims_announced,
         }
     except Exception as e:
         print(f"[UFC] Event detail fetch error: {e}")
-        return None
+        return _ensure_card_segments(archive_ev) if archive_ev else None
 
 
 def compute_ufc_rankings():
@@ -659,10 +824,13 @@ def register_routes(app, cache):
         """Get detailed information for a specific event with fight card."""
         cache_key = f'ufc:event_{event_id}'
         cached = cache.get(cache_key)
+        today_str = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         if cached is not None:
-            return jsonify(cached)
+            is_stale = cached.get('status') == 'UPCOMING' and (cached.get('date') or '')[:10] < today_str
+            if not is_stale:
+                return jsonify(cached)
 
-        event = compute_ufc_event_detail(event_id)
+        event = compute_ufc_event_detail(event_id, cache_store=cache)
         if event:
             cache.set(cache_key, event, ttl=120, swr_ttl=3600)
             return jsonify(event)
@@ -670,6 +838,217 @@ def register_routes(app, cache):
 
     app.add_url_rule('/api/ufc/events/<event_id>', 'ufc_get_event', handle_get_event, methods=['GET'])
     app.add_url_rule('/api/events/<event_id>', 'get_event', handle_get_event, methods=['GET'])
+
+    def handle_ufc_calendar():
+        """Return UFC events calendar spanning 6 months back and 18 months ahead."""
+        try:
+            live_events = cache.get_with_swr('ufc:calendar_events', compute_ufc_calendar_events, ttl=120, swr_ttl=900)
+        except Exception as e:
+            print("ERROR ufc calendar:", e)
+            live_events = []
+
+        merged = {str(e['id']): dict(e) for e in EVENTS if e.get('id')}
+        for le in (live_events or []):
+            merged[str(le['id'])] = le
+
+        now = datetime.now(timezone.utc)
+        min_date = (now - timedelta(days=183)).strftime('%Y-%m-%d')
+        max_date = (now + timedelta(days=540)).strftime('%Y-%m-%d')
+        cutoff_date = (now - timedelta(hours=18)).strftime('%Y-%m-%d')
+
+        filtered = []
+        for ev in merged.values():
+            ev_date = (ev.get('date') or '')[:10]
+            if not (min_date <= ev_date <= max_date):
+                continue
+            filtered.append(_ensure_card_segments(ev))
+
+        filtered.sort(key=lambda e: (e.get('date', ''), e.get('isoDate', '')))
+
+        live_ids = [e.get('id') for e in filtered if e.get('status') == 'LIVE']
+        upcoming_ids = [
+            e.get('id') for e in filtered
+            if e.get('status') == 'UPCOMING' and (e.get('date') or '')[:10] >= cutoff_date
+        ]
+        completed_ids = [
+            e.get('id') for e in filtered
+            if e.get('status') == 'COMPLETED'
+            or (e.get('status') not in ('CANCELED', 'POSTPONED', 'LIVE') and (e.get('date') or '')[:10] < cutoff_date)
+        ]
+        default_id = (
+            live_ids[0] if live_ids
+            else upcoming_ids[0] if upcoming_ids
+            else completed_ids[-1] if completed_ids
+            else None
+        )
+
+        return jsonify({
+            'defaultEventId': default_id,
+            'pastMonths': 6,
+            'events': filtered,
+        })
+
+    app.add_url_rule('/api/ufc/calendar', 'ufc_calendar', handle_ufc_calendar, methods=['GET'])
+
+    def _build_fighter_profile(espn_id, name):
+        """Build rich fighter profile merging ESPN athlete API with local dataset."""
+        espn_id = (espn_id or '').strip()
+        name = (name or '').strip()
+        ath_data = None
+        if espn_id.isdigit():
+            ath_url = f"https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/athletes/{espn_id}"
+            try:
+                ath_data = cache.get_with_swr(
+                    f"ufc:espn_ath:{espn_id}",
+                    lambda: session.get(ath_url, timeout=8).json(),
+                    ttl=600,
+                    swr_ttl=3600,
+                )
+            except Exception:
+                ath_data = None
+
+        ath_data = ath_data if isinstance(ath_data, dict) else {}
+        ath = ath_data.get('athlete', ath_data) if isinstance(ath_data.get('athlete'), dict) else ath_data
+
+        espn_name = ath.get('displayName', '')
+        resolved_name = espn_name or name
+        local = (
+            FIGHTERS_BY_NAME.get(resolved_name.lower())
+            or (FIGHTERS_BY_NAME.get(name.lower()) if name else None)
+            or (FIGHTERS_BY_ID.get(espn_id) if espn_id else None)
+            or {}
+        )
+
+        stats_summary = ath.get('statsSummary') or ath_data.get('statsSummary') or {}
+        record = ''
+        tko_record = ''
+        sub_record = ''
+        for st in stats_summary.get('statistics', []) or []:
+            key = (st.get('abbreviation') or st.get('displayName') or st.get('name') or '').strip()
+            val = st.get('displayValue', '')
+            low_key = key.lower()
+            if key == 'W-L-D' or low_key == 'record':
+                record = val
+            elif key == '(T)KO' or 'tko' in low_key:
+                tko_record = val
+            elif key == 'SUB' or low_key == 'sub':
+                sub_record = val
+
+        last_five = []
+        raw_events = ath_data.get('events') or ath.get('events') or []
+        events_map = ath_data.get('eventsMap') or ath.get('eventsMap') or {}
+        if isinstance(raw_events, dict):
+            iter_events = list(raw_events.values())
+        else:
+            iter_events = [events_map.get(str(e), e) if not isinstance(e, dict) else e for e in raw_events]
+
+        for ev in iter_events:
+            if not isinstance(ev, dict):
+                continue
+            gr = str(ev.get('gameResult', '')).upper()
+            if gr not in ('W', 'L', 'D', 'NC'):
+                continue
+            opp = ev.get('opponent') or {}
+            opp_name = opp.get('displayName', opp.get('name', '')) if isinstance(opp, dict) else str(opp)
+            opp_id = str(opp.get('id', '') if isinstance(opp, dict) else ev.get('opponentId', ''))
+            ev_status = ev.get('status') or {}
+            ev_res = ev_status.get('result') or {}
+            method_str = (
+                ev_res.get('displayName')
+                or ev_res.get('shortDisplayName')
+                or ev.get('resultText')
+                or ev.get('method')
+                or ev.get('decision')
+                or ''
+            )
+            last_five.append({
+                'event': ev.get('eventName') or ev.get('name') or ev.get('event', ''),
+                'date': (ev.get('gameDate') or ev.get('date') or '')[:10],
+                'opponent': opp_name,
+                'opponentId': opp_id,
+                'result': gr,
+                'method': method_str,
+                'round': ev_status.get('period') or ev.get('round', 0),
+                'time': ev_status.get('displayClock') or ev.get('time', ''),
+                'titleFight': bool(ev.get('titleFight') or ev.get('isTitleFight')),
+            })
+            if len(last_five) >= 5:
+                break
+
+        if not last_five and resolved_name:
+            raw_fights = FIGHTS_BY_FIGHTER_NAME.get(resolved_name.lower(), [])
+            sorted_fights = sorted(raw_fights, key=lambda x: x.get('date', ''), reverse=True)
+            for rf in sorted_fights:
+                rf1 = rf.get('fighter1', {})
+                rf2 = rf.get('fighter2', {})
+                is_f1 = rf1.get('name', '').strip().lower() == resolved_name.lower()
+                me = rf1 if is_f1 else rf2
+                opp = rf2 if is_f1 else rf1
+                if me.get('winner'):
+                    res = 'W'
+                elif opp.get('winner'):
+                    res = 'L'
+                elif rf.get('method') or rf.get('round', 0) > 0:
+                    res = 'D'
+                else:
+                    continue
+                last_five.append({
+                    'event': rf.get('event_name', 'UFC Event'),
+                    'date': rf.get('date', ''),
+                    'opponent': opp.get('name', ''),
+                    'opponentId': str(opp.get('id', '') or ''),
+                    'result': res,
+                    'method': rf.get('method', ''),
+                    'round': rf.get('round', 0),
+                    'time': rf.get('time', ''),
+                    'titleFight': bool(rf.get('title_fight') or rf.get('titleFight')),
+                })
+                if len(last_five) >= 5:
+                    break
+
+        stance_val = ath.get('stance')
+        if isinstance(stance_val, dict):
+            stance_text = stance_val.get('text', '')
+        else:
+            stance_text = stance_val or ''
+
+        return {
+            'id': espn_id or str(local.get('id', '')),
+            'name': resolved_name,
+            'nickname': ath.get('nickname') or local.get('nickname', ''),
+            'age': ath.get('age') if ath.get('age') is not None else local.get('age'),
+            'height': ath.get('displayHeight') or local.get('height', ''),
+            'weight': ath.get('displayWeight') or local.get('weight', ''),
+            'reach': ath.get('displayReach') or local.get('reach', ''),
+            'stance': stance_text or local.get('stance', ''),
+            'photoUrl': (ath.get('headshot') or {}).get('href', '') or local.get('photoUrl', ''),
+            'flag': (ath.get('flag') or {}).get('href', '') or local.get('flag', ''),
+            'citizenship': ath.get('citizenship') or local.get('citizenship', ''),
+            'record': record or local.get('record', ''),
+            'tkoRecord': tko_record,
+            'subRecord': sub_record,
+            'slpm': local.get('slpm'),
+            'str_acc': local.get('str_acc'),
+            'sapm': local.get('sapm'),
+            'str_def': local.get('str_def'),
+            'td_avg': local.get('td_avg'),
+            'td_acc': local.get('td_acc'),
+            'td_def': local.get('td_def'),
+            'sub_avg': local.get('sub_avg'),
+            'lastFiveFights': last_five,
+        }
+
+    def handle_ufc_matchup():
+        """Return rich side-by-side fighter matchup profiles for two fighters."""
+        f1_id = request.args.get('f1_id', '')
+        f1_name = request.args.get('f1_name', '')
+        f2_id = request.args.get('f2_id', '')
+        f2_name = request.args.get('f2_name', '')
+        p1 = _build_fighter_profile(f1_id, f1_name)
+        p2 = _build_fighter_profile(f2_id, f2_name)
+        return jsonify({'fighter1': p1, 'fighter2': p2})
+
+    app.add_url_rule('/api/ufc/matchup', 'ufc_matchup', handle_ufc_matchup, methods=['GET'])
 
     # -----------------------------------------------------------------------
     # 3. FIGHTS ENDPOINTS

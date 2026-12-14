@@ -121,3 +121,77 @@ def test_ufc_invalid_int_query_params_do_not_500(client):
     for url in endpoints:
         res = client.get(url)
         assert res.status_code == 200, f"Expected 200 for {url}, got {res.status_code}"
+
+
+def test_split_card_segments_small_card_hides_prelims():
+    from backend.adapters.espn_ufc import _split_card_segments
+
+    bouts = [
+        {'id': str(i), 'startTime': '2026-12-13T03:00Z'}
+        for i in range(5)
+    ]
+    main_card, prelims, prelims_announced = _split_card_segments(bouts)
+    assert len(main_card) == 5
+    assert prelims == []
+    assert prelims_announced is False
+    assert main_card[0].get('isMainEvent') is True
+    assert all(b.get('cardSegment') == 'main' for b in main_card)
+
+
+def test_split_card_segments_multi_start_time_splits_main_and_prelims():
+    from backend.adapters.espn_ufc import _split_card_segments
+
+    main_bouts = [
+        {'id': f'm{i}', 'startTime': '2026-12-13T03:00Z'}
+        for i in range(5)
+    ]
+    prelim_bouts = [
+        {'id': f'p{i}', 'startTime': '2026-12-13T00:00Z'}
+        for i in range(6)
+    ]
+    bouts = main_bouts + prelim_bouts
+    main_card, prelims, prelims_announced = _split_card_segments(bouts)
+
+    assert prelims_announced is True
+    assert len(main_card) == 5
+    assert len(prelims) == 6
+    assert main_card[0].get('isMainEvent') is True
+    assert all(b.get('cardSegment') == 'main' for b in main_card)
+    assert all(b.get('cardSegment') == 'prelims' for b in prelims)
+
+
+def test_split_card_segments_seven_plus_single_start_time():
+    from backend.adapters.espn_ufc import _split_card_segments
+
+    bouts = [
+        {'id': str(i), 'startTime': '2026-12-13T03:00Z'}
+        for i in range(8)
+    ]
+    main_card, prelims, prelims_announced = _split_card_segments(bouts)
+    assert prelims_announced is True
+    assert len(main_card) == 5
+    assert len(prelims) == 3
+
+
+def test_ufc_calendar_endpoint(client):
+    res = client.get('/api/ufc/calendar')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert 'defaultEventId' in data
+    assert data.get('pastMonths') == 6
+    assert isinstance(data.get('events'), list)
+    dates = [(e.get('date', ''), e.get('isoDate', '')) for e in data['events']]
+    assert dates == sorted(dates)
+
+
+def test_ufc_matchup_endpoint(client):
+    res = client.get('/api/ufc/matchup?f1_name=Conor+McGregor&f2_name=Dustin+Poirier')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert 'fighter1' in data and 'fighter2' in data
+    for key in ('fighter1', 'fighter2'):
+        fighter = data[key]
+        for field in ('height', 'reach', 'age', 'record', 'lastFiveFights'):
+            assert field in fighter, f"Missing {field} on {key}"
+        assert isinstance(fighter['lastFiveFights'], list)
+        assert 0 < len(fighter['lastFiveFights']) <= 5

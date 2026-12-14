@@ -986,3 +986,1402 @@
   }
 }
 
+
+/* =====================================================================
+   SPRINT 3 — UFC FIGHT CENTER (Monochrome NBA/NFL Design Language)
+   Scoped with .ufc-center-* to preserve legacy UFC pages
+   ===================================================================== */
+
+.ufc-center-page {
+  --ufc-canvas: #000000;
+  --ufc-recessed: #050505;
+  --ufc-surface: #0a0a0a;
+  --ufc-elevated: #141414;
+  --ufc-border: #1a1a1a;
+  --ufc-border-hover: #242424;
+  --ufc-border-active: #2e2e2e;
+  --ufc-red: #e5e5e5;
+  --ufc-blue: #a3a3a3;
+  --ufc-text: #e5e5e5;
+  --ufc-text-strong: #ffffff;
+  --ufc-dim: #a3a3a3;
+  --ufc-muted: #737373;
+  --ufc-subtle: #525252;
+  --ufc-live-dot: #FF3B30;
+  --ufc-win: #22c55e;
+  --ufc-font-display: var(--font-primary, 'Inter', system-ui, -apple-system, sans-serif);
+  --ufc-font-mono: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+
+  background: var(--ufc-canvas);
+  color: var(--ufc-text);
+  min-height: calc(100vh - var(--nav-height, 68px));
+  padding-top: 16px;
+  padding-bottom: 56px;
+}
+
+.ufc-center-container {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ufc-center-mono {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Compact Fight-Night Date Calendar Strip --- */
+.ufc-center-strip-shell {
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ufc-center-strip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-strip-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ufc-center-octagon-mark {
+  color: var(--ufc-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ufc-center-strip-title {
+  font-family: var(--ufc-font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ufc-dim);
+}
+
+.ufc-center-strip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ufc-center-range-group {
+  display: inline-flex;
+  background: var(--ufc-recessed);
+  border: 1px solid var(--ufc-border);
+  border-radius: 9999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.ufc-center-pill-btn {
+  font-family: var(--ufc-font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ufc-dim);
+  padding: 3px 9px;
+  border-radius: 9999px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ufc-center-pill-btn:hover {
+  color: var(--ufc-text);
+}
+
+.ufc-center-pill-btn.is-active {
+  background: var(--ufc-elevated);
+  color: var(--ufc-text-strong);
+}
+
+.ufc-center-next-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ufc-font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ufc-text);
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 9999px;
+  padding: 4px 10px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ufc-center-next-pill:hover {
+  background: #1a1a1a;
+  border-color: #333333;
+}
+
+.ufc-center-next-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e5e5e5;
+}
+
+.ufc-center-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ufc-center-nav-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  color: var(--ufc-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.ufc-center-nav-btn:hover {
+  color: var(--ufc-text);
+  border-color: var(--ufc-border-hover);
+  background: #1a1a1a;
+}
+
+.ufc-center-strip-track {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: smooth;
+  padding: 2px 1px;
+}
+
+.ufc-center-strip-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ufc-center-date-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: var(--ufc-font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm, 6px);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ufc-center-date-chip.is-completed {
+  color: var(--ufc-muted);
+  background: #0a0a0a;
+}
+
+.ufc-center-date-chip:hover {
+  background: #141414;
+  border-color: #242424;
+  color: #e5e5e5;
+}
+
+.ufc-center-date-chip.is-selected {
+  background: #141414;
+  border-color: #2e2e2e;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.ufc-center-date-chip.is-live:not(.is-selected) {
+  border-color: #333333;
+  color: #e5e5e5;
+}
+
+.ufc-center-chip-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ufc-live-dot);
+}
+
+.ufc-center-date-chip.is-selected .ufc-center-chip-live-dot {
+  background: var(--ufc-live-dot);
+}
+
+.ufc-center-strip-skeletons {
+  display: flex;
+  gap: 5px;
+}
+
+.ufc-center-chip-skeleton {
+  width: 56px;
+  height: 26px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ufc-elevated);
+  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+}
+
+.ufc-center-strip-empty {
+  font-size: 0.78rem;
+  color: var(--ufc-dim);
+  padding: 4px 8px;
+}
+
+/* --- Event Banner & Card Shell --- */
+.ufc-center-card-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ufc-center-event-banner {
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-event-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ufc-center-event-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-event-title {
+  font-family: var(--ufc-font-display);
+  font-size: clamp(1.25rem, 2.6vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ufc-text);
+}
+
+.ufc-center-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid #1a1a1a;
+  background: #141414;
+  color: #a3a3a3;
+}
+
+.ufc-center-status-badge.compact {
+  font-size: 0.62rem;
+  padding: 2px 7px;
+}
+
+.ufc-center-status-badge.status-live {
+  background: #1a1a1a;
+  border-color: #333333;
+  color: #ffffff;
+}
+
+.ufc-center-status-badge.status-upcoming {
+  background: #0f0f0f;
+  border-color: #1a1a1a;
+  color: #737373;
+}
+
+.ufc-center-status-badge.status-completed {
+  background: #141414;
+  border-color: #1a1a1a;
+  color: #a3a3a3;
+}
+
+.ufc-center-live-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ufc-live-dot);
+  animation: ufcCenterPulse 1.2s ease-in-out infinite;
+}
+
+.ufc-center-event-submeta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  color: var(--ufc-dim);
+  font-size: 0.82rem;
+}
+
+.ufc-center-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ufc-center-count-pill {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ufc-dim);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-sm, 6px);
+  padding: 6px 11px;
+}
+
+/* --- Fight Card Sections --- */
+.ufc-center-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ufc-center-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-section-title {
+  font-family: var(--ufc-font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ufc-text);
+}
+
+.ufc-center-section-count {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  color: var(--ufc-muted);
+}
+
+.ufc-center-bouts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ufc-center-bout-btn {
+  width: 100%;
+  text-align: left;
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.ufc-center-bout-btn:hover {
+  background: #141414;
+  border-color: #242424;
+  transform: translateY(-2px);
+}
+
+.ufc-center-bout-btn:focus-visible {
+  outline: 2px solid #e5e5e5;
+  outline-offset: 2px;
+}
+
+.ufc-center-bout-btn.is-main-event {
+  background: #0f0f0f;
+  border-color: #2e2e2e;
+}
+
+.ufc-center-bout-btn.is-main-event:hover {
+  background: #141414;
+  border-color: #3a3a3a;
+}
+
+.ufc-center-bout-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-bout-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-tag-main {
+  font-family: var(--ufc-font-display);
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+  background: #1a1a1a;
+  border: 1px solid #333333;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.ufc-center-tag-title {
+  font-family: var(--ufc-font-display);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e5e5e5;
+  background: #141414;
+  border: 1px solid #242424;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.ufc-center-weight-class {
+  font-family: var(--ufc-font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ufc-dim);
+}
+
+.ufc-center-rounds {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  color: var(--ufc-muted);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ufc-recessed);
+  border: 1px solid var(--ufc-border);
+}
+
+.ufc-center-compare-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--ufc-font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ufc-muted);
+  transition: color 0.15s ease;
+}
+
+.ufc-center-bout-btn:hover .ufc-center-compare-hint {
+  color: var(--ufc-text);
+}
+
+.ufc-center-bout-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.ufc-center-fighter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ufc-center-fighter.is-right {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.ufc-center-fighter.is-loser {
+  opacity: 0.58;
+}
+
+.ufc-center-avatar,
+.ufc-center-avatar-fallback {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--ufc-elevated);
+  border: 2px solid var(--ufc-border);
+}
+
+.ufc-center-avatar.corner-red,
+.ufc-center-avatar-fallback.corner-red {
+  border-color: #525252;
+}
+
+.ufc-center-avatar.corner-blue,
+.ufc-center-avatar-fallback.corner-blue {
+  border-color: #242424;
+}
+
+.ufc-center-avatar.is-winner,
+.ufc-center-avatar-fallback.is-winner {
+  border-color: #e5e5e5;
+}
+
+.ufc-center-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ufc-muted);
+}
+
+.ufc-center-fighter-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ufc-center-fighter-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ufc-center-fighter.is-right .ufc-center-fighter-name-row {
+  justify-content: flex-end;
+}
+
+.ufc-center-fighter-name {
+  font-family: var(--ufc-font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ufc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ufc-center-fighter.is-winner .ufc-center-fighter-name {
+  color: var(--ufc-text-strong);
+  font-weight: 800;
+}
+
+.ufc-center-win-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--ufc-font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ufc-win);
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  border-radius: var(--radius-sm, 6px);
+  padding: 1px 5px;
+}
+
+.ufc-center-fighter-record {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  color: var(--ufc-muted);
+}
+
+.ufc-center-bout-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 82px;
+  text-align: center;
+}
+
+.ufc-center-vs-pill {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ufc-dim);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-sm, 6px);
+  padding: 3px 8px;
+}
+
+.ufc-center-outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.ufc-center-outcome-method {
+  font-family: var(--ufc-font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ufc-text);
+}
+
+.ufc-center-outcome-time {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  color: var(--ufc-muted);
+}
+
+.ufc-center-outcome-draw {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #eab308;
+}
+
+.ufc-center-outcome-sched {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.66rem;
+  color: var(--ufc-muted);
+  max-width: 120px;
+}
+
+.ufc-center-empty-card {
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--ufc-dim);
+  font-size: 0.88rem;
+}
+
+.ufc-center-empty-card.compact {
+  padding: 22px 16px;
+}
+
+/* Skeletons */
+.ufc-center-event-banner.is-skeleton {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ufc-center-skel-line {
+  height: 16px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ufc-elevated);
+  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+}
+
+.ufc-center-skel-line.lg {
+  width: 260px;
+  height: 24px;
+}
+
+.ufc-center-skel-line.sm {
+  width: 180px;
+}
+
+.ufc-center-bout-skeleton {
+  height: 92px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+}
+
+/* --- Matchup Inspector Modal --- */
+.ufc-center-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.ufc-center-modal {
+  width: 100%;
+  max-width: 860px;
+  max-height: calc(100vh - 36px);
+  background: #0a0a0a;
+  border: 1px solid #242424;
+  border-radius: var(--radius-xl, 18px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #e5e5e5;
+}
+
+.ufc-center-modal-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #050505;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-modal-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: #a3a3a3;
+}
+
+.ufc-center-modal-wc {
+  font-family: var(--ufc-font-display);
+  font-weight: 800;
+  color: #e5e5e5;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ufc-center-modal-sep {
+  color: #525252;
+}
+
+.ufc-center-modal-ev {
+  color: #a3a3a3;
+}
+
+.ufc-center-modal-close {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.ufc-center-modal-close:hover {
+  color: #ffffff;
+  border-color: #242424;
+  background: #1a1a1a;
+}
+
+.ufc-center-modal-fighters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: #0f0f0f;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-modal-corner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ufc-center-modal-corner.is-blue {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.ufc-center-modal-avatar,
+.ufc-center-modal-avatar-fallback {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #141414;
+  border: 2px solid #242424;
+}
+
+.ufc-center-modal-avatar.corner-red,
+.ufc-center-modal-avatar-fallback.corner-red {
+  border-color: #525252;
+}
+
+.ufc-center-modal-avatar.corner-blue,
+.ufc-center-modal-avatar-fallback.corner-blue {
+  border-color: #242424;
+}
+
+.ufc-center-modal-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #737373;
+}
+
+.ufc-center-modal-finfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ufc-center-corner-label {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.ufc-center-corner-label.is-red {
+  color: #e5e5e5;
+}
+
+.ufc-center-corner-label.is-blue {
+  color: #737373;
+}
+
+.ufc-center-modal-fname {
+  font-family: var(--ufc-font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.ufc-center-modal-nick {
+  font-size: 0.74rem;
+  color: #737373;
+  font-style: italic;
+}
+
+.ufc-center-modal-rec {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #a3a3a3;
+}
+
+.ufc-center-modal-vs-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ufc-center-modal-vs {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #a3a3a3;
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 9999px;
+  padding: 6px 10px;
+}
+
+.ufc-center-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.ufc-center-modal-notice {
+  font-size: 0.78rem;
+  color: #a3a3a3;
+  background: #141414;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-sm, 6px);
+  padding: 10px 12px;
+}
+
+/* Tale of the Tape */
+.ufc-center-tape-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ufc-center-tape-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-tape-header h3,
+.ufc-center-last5-heading {
+  font-family: var(--ufc-font-display);
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e5e5e5;
+}
+
+.ufc-center-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.ufc-center-legend-item::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.ufc-center-legend-item.is-red {
+  color: #e5e5e5;
+}
+
+.ufc-center-legend-item.is-red::before {
+  background: #e5e5e5;
+}
+
+.ufc-center-legend-item.is-blue {
+  color: #a3a3a3;
+}
+
+.ufc-center-legend-item.is-blue::before {
+  background: #737373;
+}
+
+.ufc-center-tape-subhead {
+  font-family: var(--ufc-font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #737373;
+  margin-top: 6px;
+}
+
+.ufc-center-tape-table {
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+  padding: 6px 14px;
+}
+
+.ufc-center-tape-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 110px) 1fr minmax(70px, 110px);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-tape-row:last-child {
+  border-bottom: none;
+}
+
+.ufc-center-tape-val {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #737373;
+}
+
+.ufc-center-tape-val.is-left {
+  text-align: left;
+}
+
+.ufc-center-tape-val.is-right {
+  text-align: right;
+}
+
+.ufc-center-tape-val.has-edge {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.ufc-center-tape-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.ufc-center-tape-label {
+  font-family: var(--ufc-font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #a3a3a3;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ufc-center-dual-bars {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ufc-center-bar-track {
+  height: 6px;
+  background: #050505;
+  border-radius: 9999px;
+  overflow: hidden;
+  display: flex;
+}
+
+.ufc-center-bar-track.is-left {
+  justify-content: flex-end;
+}
+
+.ufc-center-bar-track.is-right {
+  justify-content: flex-start;
+}
+
+.ufc-center-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.3s ease;
+}
+
+.ufc-center-bar-fill.is-red {
+  background: #a3a3a3;
+}
+
+.ufc-center-bar-fill.is-red.is-leading {
+  background: #e5e5e5;
+}
+
+.ufc-center-bar-fill.is-blue {
+  background: #525252;
+}
+
+.ufc-center-bar-fill.is-blue.is-leading {
+  background: #737373;
+}
+
+/* Last 5 Fights */
+.ufc-center-last5-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ufc-center-last5-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ufc-center-last5-col {
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ufc-center-last5-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.ufc-center-corner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.ufc-center-corner-dot.is-red {
+  background: #e5e5e5;
+}
+
+.ufc-center-corner-dot.is-blue {
+  background: #737373;
+}
+
+.ufc-center-last5-title {
+  font-family: var(--ufc-font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #e5e5e5;
+}
+
+.ufc-center-last5-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ufc-center-last5-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm, 6px);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+}
+
+.ufc-center-res-pill {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  min-width: 26px;
+  height: 24px;
+  border-radius: var(--radius-sm, 6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ufc-center-res-pill.is-win {
+  background: rgba(34, 197, 94, 0.16);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+
+.ufc-center-res-pill.is-loss {
+  background: #141414;
+  color: #a3a3a3;
+  border: 1px solid #242424;
+}
+
+.ufc-center-res-pill.is-draw {
+  background: rgba(234, 179, 8, 0.16);
+  color: #eab308;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.ufc-center-res-pill.is-nc {
+  background: #0f0f0f;
+  color: #737373;
+  border: 1px solid #1a1a1a;
+}
+
+.ufc-center-last5-main {
+  min-width: 0;
+}
+
+.ufc-center-last5-opp {
+  font-family: var(--ufc-font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #e5e5e5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ufc-center-last5-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  color: #a3a3a3;
+}
+
+.ufc-center-last5-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  text-align: right;
+  max-width: 115px;
+}
+
+.ufc-center-last5-ev {
+  font-size: 0.68rem;
+  color: #737373;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ufc-center-last5-date {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  color: #737373;
+}
+
+.ufc-center-last5-empty {
+  font-size: 0.78rem;
+  color: #737373;
+  padding: 14px 6px;
+  text-align: center;
+}
+
+.ufc-center-modal-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ufc-center-tape-skeleton-row {
+  height: 36px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+}
+
+.ufc-center-last5-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.ufc-center-last5-skeleton-box {
+  height: 170px;
+  border-radius: var(--radius-md, 10px);
+  background: #141414;
+  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ufcCenterPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ufc-center-strip-track {
+    scroll-behavior: auto;
+  }
+  .ufc-center-live-pulse,
+  .ufc-center-chip-skeleton,
+  .ufc-center-skel-line,
+  .ufc-center-bout-skeleton,
+  .ufc-center-tape-skeleton-row,
+  .ufc-center-last5-skeleton-box {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .ufc-center-bout-matchup {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .ufc-center-fighter.is-right {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    text-align: left;
+  }
+
+  .ufc-center-fighter.is-right .ufc-center-fighter-name-row {
+    justify-content: flex-start;
+    flex-direction: row-reverse;
+  }
+
+  .ufc-center-bout-center {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-top: 1px dashed #1a1a1a;
+    border-bottom: 1px dashed #1a1a1a;
+  }
+
+  .ufc-center-outcome {
+    align-items: flex-end;
+  }
+
+  .ufc-center-modal-fighters {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .ufc-center-modal-corner.is-blue {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .ufc-center-last5-grid,
+  .ufc-center-last5-skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .ufc-center-modal-backdrop {
+    padding: 8px;
+  }
+
+  .ufc-center-modal {
+    max-height: calc(100vh - 16px);
+  }
+
+  .ufc-center-tape-row {
+    grid-template-columns: minmax(52px, 84px) 1fr minmax(52px, 84px);
+    gap: 8px;
+  }
+
+  .ufc-center-avatar,
+  .ufc-center-avatar-fallback {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -15,14 +15,17 @@ describe('ESPN scoreboard proxy — UFC cards', () => {
 
   it('surfaces a cancelled bout from the ESPN status', () => {
     const { result } = runBackend('scoreboard', 'ufc', 'ufc_cancelled_bout.json');
+    const cancelledBout = result[0].bouts.find((b) => /cancel/i.test(b.result || ''));
 
-    expect(result[0].bouts[0].result).toMatch(/cancel/i);
+    expect(cancelledBout).toBeDefined();
+    expect(cancelledBout.result).toMatch(/cancel/i);
   });
 
   it('surfaces a draw without declaring either fighter the winner', () => {
     const { result } = runBackend('scoreboard', 'ufc', 'ufc_draw.json');
-    const bout = result[0].bouts[0];
+    const bout = result[0].bouts.find((b) => /draw/i.test(b.result || ''));
 
+    expect(bout).toBeDefined();
     expect(bout.result).toMatch(/draw/i);
     expect(bout.fighter1.winner).toBe(false);
     expect(bout.fighter2.winner).toBe(false);
