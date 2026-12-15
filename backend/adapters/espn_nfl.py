@@ -3,9 +3,10 @@ ESPN NFL Adapter
 Provides NFL-specific data fetching logic and route registration.
 Uses ESPN's football/nfl API endpoints.
 """
+import concurrent.futures
 import datetime
 from flask import jsonify, request
-from backend.core.provider_client import session
+from backend.core.provider_client import ProviderUnavailableError, session
 
 
 NFL_TEAM_COLORS = {
@@ -58,6 +59,14 @@ NFL_BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 NFL_V2_BASE = "https://site.api.espn.com/apis/v2/sports/football/nfl"
 NFL_WEB_BASE = "https://site.web.api.espn.com/apis/common/v3/sports/football/nfl"
 
+NFL_ABBR_ALIASES = {'WAS': 'WSH'}
+
+
+def _canonical_nfl_abbr(abbr):
+    """Map alias NFL abbreviations (e.g. WAS) to canonical team keys (WSH)."""
+    clean = (abbr or '').strip().upper()
+    return NFL_ABBR_ALIASES.get(clean, clean)
+
 
 def _extract_score(raw_score):
     """Safely parse ESPN score values (int, str, dict, or None) into an int."""
@@ -76,6 +85,88 @@ def _safe_int(value, default=0):
         return int(float(value))
     except (TypeError, ValueError):
         return default
+
+
+def _safe_float(value, default=None):
+    """Safely parse numeric ESPN stat values (int, float, str, dict) into float."""
+    if value is None or value == '' or value == '--':
+        return default
+    if isinstance(value, dict):
+        value = value.get('value', value.get('displayValue'))
+        if value is None or value == '' or value == '--':
+            return default
+    if isinstance(value, str):
+        value = value.strip().rstrip('%')
+        if not value or value == '--':
+            return default
+    try:
+        num = float(value)
+        return num if num == num else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _extract_nfl_team_season_averages(stat_entries, wins=0, losses=0, ties=0):
+    """Extract team PPG, opponent PPG, and point differential from ESPN NFL stat entries."""
+    by_name = {}
+    for s in stat_entries or []:
+        name = s.get('name')
+        if name:
+            val = _safe_float(s.get('value'))
+            if val is None:
+                val = _safe_float(s.get('displayValue'))
+            if val is not None:
+                by_name[name] = val
+
+    games_played = by_name.get('gamesPlayed')
+    if not games_played or games_played <= 0:
+        games_played = wins + losses + ties
+
+    used_totals = False
+    ppg = by_name.get('avgPointsFor')
+    if ppg is None and games_played > 0 and by_name.get('pointsFor') is not None:
+        ppg = by_name['pointsFor'] / games_played
+        used_totals = True
+
+    opp_ppg = by_name.get('avgPointsAgainst')
+    if opp_ppg is None and games_played > 0 and by_name.get('pointsAgainst') is not None:
+        opp_ppg = by_name['pointsAgainst'] / games_played
+        used_totals = True
+
+    diff = by_name.get('avgPointDifferential')
+    if diff is None:
+        raw_diff = by_name.get('differential')
+        if raw_diff is None:
+            raw_diff = by_name.get('pointDifferential')
+        if raw_diff is not None:
+            if (used_totals or (by_name.get('pointDifferential') is not None and by_name.get('differential') is None and by_name.get('avgPointsFor') is None)) and games_played > 0:
+                diff = raw_diff / games_played
+            else:
+                diff = raw_diff
+    if diff is None and ppg is not None and opp_ppg is not None:
+        diff = ppg - opp_ppg
+
+    return {
+        'ppg': round(ppg, 1) if ppg is not None else None,
+        'oppPpg': round(opp_ppg, 1) if opp_ppg is not None else None,
+        'diff': round(diff, 1) if diff is not None else None,
+    }
+
+
+def _map_game_status(status_type):
+    """Normalize an ESPN status.type dict into Airball's canonical status string."""
+    status_type = status_type or {}
+    status_name = str(status_type.get('name', '') or '').upper()
+    state = str(status_type.get('state', '') or '').lower()
+    if 'POSTPONED' in status_name:
+        return 'POSTPONED'
+    if 'DELAYED' in status_name:
+        return 'DELAYED'
+    if state == 'in' or status_name in ('STATUS_IN_PROGRESS', 'STATUS_HALFTIME'):
+        return 'LIVE'
+    if status_type.get('completed') or state == 'post' or 'FINAL' in status_name:
+        return 'FINAL'
+    return 'UPCOMING'
 
 
 def _safe_num(value, default=0):
@@ -206,11 +297,7 @@ def _parse_scoreboard_event(ev):
 
     status_obj = ev.get('status') or comp.get('status') or {}
     status_type = status_obj.get('type') or {}
-    status = 'UPCOMING'
-    if status_type.get('state') == 'in':
-        status = 'LIVE'
-    elif status_type.get('completed'):
-        status = 'FINAL'
+    status = _map_game_status(status_type)
 
     quarter = status_type.get('detail', '')
     time_val = status_obj.get('displayClock', '') if status == 'LIVE' else ('00:00' if status == 'FINAL' else 'Upcoming')
@@ -273,39 +360,246 @@ def _parse_scoreboard_event(ev):
     }
 
 
-def compute_nfl_today_games():
-    """Fetch today's/this week's NFL games from ESPN scoreboard."""
-    url = f"{NFL_BASE}/scoreboard"
-    d = session.get(url, timeout=10).json()
+def _resolve_nfl_date_cache_policy(date_str=None, tz_name=None):
+    """Partition NFL date caches by past/today/upcoming in the target timezone."""
+    import zoneinfo
+
+    tz = None
+    if tz_name:
+        try:
+            tz = zoneinfo.ZoneInfo(tz_name)
+        except Exception:
+            tz = None
+    effective_tz = tz or zoneinfo.ZoneInfo('America/New_York')
+    today_in_tz = datetime.datetime.now(effective_tz).date()
+
+    target_date = today_in_tz
+    if date_str:
+        clean = date_str.replace('-', '')
+        if len(clean) == 8 and clean.isdigit():
+            target_date = datetime.date(int(clean[:4]), int(clean[4:6]), int(clean[6:8]))
+
+    iso_date = target_date.strftime('%Y-%m-%d')
+    if not date_str and not tz_name:
+        cache_key = 'nfl:today_games_v2'
+    elif date_str and not tz_name:
+        cache_key = f'nfl:games_by_date_{iso_date}'
+    else:
+        cache_key = f'nfl:games_{iso_date}_{tz_name or "default"}'
+
+    if target_date < today_in_tz:
+        bucket = 'past'
+        default_ttl, default_swr = 21600, 86400
+
+        def ttl_resolver(games):
+            if isinstance(games, list) and len(games) > 0:
+                if all(str(g.get('status', '')).upper() in ('FINAL', 'POSTPONED') for g in games):
+                    return 21600, 86400
+                return 30, 300
+            if (today_in_tz - target_date).days >= 1:
+                return 3600, 86400
+            return 60, 600
+    elif target_date == today_in_tz:
+        bucket = 'today'
+        default_ttl, default_swr = 20, 300
+
+        def ttl_resolver(_games):
+            return 20, 300
+    else:
+        bucket = 'upcoming'
+        default_ttl, default_swr = 600, 3600
+
+        def ttl_resolver(_games):
+            return 600, 3600
+
+    return {
+        'cache_key': cache_key,
+        'bucket': bucket,
+        'target_date': iso_date,
+        'ttl': default_ttl,
+        'swr_ttl': default_swr,
+        'ttl_resolver': ttl_resolver,
+    }
+
+
+def compute_nfl_today_games(cache=None, date_str=None, tz_name=None):
+    """Fetch NFL scoreboard games for a target date/timezone or current scoreboard."""
+    tz = None
+    if tz_name:
+        try:
+            import zoneinfo
+            tz = zoneinfo.ZoneInfo(tz_name)
+        except Exception as e:
+            print(f"Warning: Unknown timezone {tz_name}: {e}")
+            tz = None
+
+    if not tz:
+        url = f"{NFL_BASE}/scoreboard"
+        if date_str:
+            clean_date = date_str.replace('-', '')
+            url += f"?dates={clean_date}"
+            try:
+                d = session.get(url, timeout=10).json()
+            except Exception as e:
+                raise ProviderUnavailableError("NFL scoreboard is temporarily unavailable") from e
+        else:
+            d = session.get(url, timeout=10).json()
+        return [g for g in (_parse_scoreboard_event(ev) for ev in d.get('events', [])) if g is not None]
+
+    import zoneinfo
+    us_tz = zoneinfo.ZoneInfo('America/New_York')
+
+    if date_str:
+        clean = date_str.replace('-', '')
+        y, m, d = int(clean[:4]), int(clean[4:6]), int(clean[6:8])
+    else:
+        now_tz = datetime.datetime.now(tz)
+        y, m, d = now_tz.year, now_tz.month, now_tz.day
+
+    target_iso = f"{y:04d}-{m:02d}-{d:02d}"
+
+    start_dt = datetime.datetime(y, m, d, 0, 0, 0, tzinfo=tz)
+    end_dt = datetime.datetime(y, m, d, 23, 59, 59, 999999, tzinfo=tz)
+
+    start_us = start_dt.astimezone(us_tz).strftime('%Y%m%d')
+    end_us = end_dt.astimezone(us_tz).strftime('%Y%m%d')
+
+    espn_dates = [start_us]
+    if end_us != start_us:
+        espn_dates.append(end_us)
+
+    all_events = []
+    seen_ids = set()
+    successful_fetches = 0
+    for ed in espn_dates:
+        url = f"{NFL_BASE}/scoreboard?dates={ed}"
+        try:
+            res = session.get(url, timeout=10).json()
+            successful_fetches += 1
+            for ev in res.get('events', []):
+                ev_id = ev.get('id')
+                if ev_id is None or ev_id not in seen_ids:
+                    if ev_id is not None:
+                        seen_ids.add(ev_id)
+                    all_events.append(ev)
+        except Exception as e:
+            print(f"Warning: Failed to fetch NFL scoreboard for {ed}: {e}")
+
+    today_in_tz = datetime.datetime.now(tz).strftime('%Y-%m-%d')
+    is_target_today = (target_iso == today_in_tz)
+
     mapped_games = []
-    for ev in d.get('events', []):
-        parsed = _parse_scoreboard_event(ev)
-        if parsed:
-            mapped_games.append(parsed)
-    return mapped_games
+    for ev in all_events:
+        try:
+            mapped = _parse_scoreboard_event(ev)
+        except Exception as e:
+            print(f"Warning: Failed to map NFL event {ev.get('id')}: {e}")
+            continue
+        if mapped is None:
+            continue
+
+        ev_date = ev.get('date', '')
+        include_game = False
+
+        if ev_date:
+            try:
+                dt = datetime.datetime.fromisoformat(ev_date.replace('Z', '+00:00'))
+                dt_tz = dt.astimezone(tz)
+                game_day = dt_tz.strftime('%Y-%m-%d')
+                if game_day == target_iso:
+                    include_game = True
+            except Exception:
+                pass
+
+        if not include_game and is_target_today and mapped['status'] == 'LIVE':
+            include_game = True
+
+        if include_game:
+            mapped_games.append(mapped)
+
+    if mapped_games:
+        return mapped_games
+
+    if successful_fetches == len(espn_dates):
+        return []
+
+    raise ProviderUnavailableError(
+        f"NFL scoreboard unavailable for ESPN dates: {', '.join(espn_dates)}"
+    )
+
+
+def _parse_iso_utc(raw_dt):
+    """Parse an ISO-8601 timestamp string into a timezone-aware UTC datetime, or None."""
+    if not raw_dt or not isinstance(raw_dt, str):
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(raw_dt.strip().replace('Z', '+00:00'))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.astimezone(datetime.timezone.utc)
+    except Exception:
+        return None
+
+
+def _extract_calendar_week_targets(fb_d, window_start, window_end):
+    """Extract (seasontype, week) targets from ESPN scoreboard calendar overlapping [window_start, window_end]."""
+    if not isinstance(fb_d, dict):
+        return [], False
+
+    leagues = fb_d.get('leagues')
+    first_league = (leagues[0] if isinstance(leagues, list) and leagues else None) or {}
+    calendar = first_league.get('calendar') or [] if isinstance(first_league, dict) else []
+    if not calendar:
+        return [], False
+
+    raw_season_type = (fb_d.get('season') or {}).get('type')
+    if isinstance(raw_season_type, dict):
+        raw_season_type = raw_season_type.get('type') or raw_season_type.get('id')
+    cur_season_type = str(raw_season_type) if raw_season_type not in (None, '') else ''
+
+    raw_week_num = (fb_d.get('week') or {}).get('number')
+    cur_week_num = str(raw_week_num) if raw_week_num not in (None, '') else ''
+
+    targets = []
+    seen = set()
+    for season_entry in calendar:
+        if not isinstance(season_entry, dict):
+            continue
+        st = season_entry.get('value')
+        if st in (None, ''):
+            continue
+        st_str = str(st)
+        for week_entry in (season_entry.get('entries') or []):
+            if not isinstance(week_entry, dict):
+                continue
+            wk = week_entry.get('value')
+            if wk in (None, ''):
+                continue
+            wk_str = str(wk)
+            if cur_season_type and cur_week_num and st_str == cur_season_type and wk_str == cur_week_num:
+                continue
+            w_start = _parse_iso_utc(week_entry.get('startDate'))
+            w_end = _parse_iso_utc(week_entry.get('endDate'))
+            if w_start is None or w_end is None:
+                continue
+            if w_start <= window_end and w_end >= window_start:
+                key = (st_str, wk_str)
+                if key not in seen:
+                    seen.add(key)
+                    targets.append(key)
+
+    return targets, True
 
 
 def _fetch_scoreboard_window(days_back, days_forward):
-    """Fetch range scoreboard + current scoreboard, deduplicating by id (preferring current)."""
-    now = datetime.datetime.now()
-    start_date = now - datetime.timedelta(days=days_back)
-    end_date = now + datetime.timedelta(days=days_forward)
-    dates_str = f"{start_date.strftime('%Y%m%d')}-{end_date.strftime('%Y%m%d')}"
+    """Fetch overlapping calendar weeks + current scoreboard, deduplicating by id (preferring current)."""
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    window_start = now_utc - datetime.timedelta(days=days_back)
+    window_end = now_utc + datetime.timedelta(days=days_forward)
 
-    range_events = []
+    fb_d = None
     current_events = []
-    range_ok = False
     current_ok = False
-
-    try:
-        url = f"{NFL_BASE}/scoreboard?dates={dates_str}"
-        d = session.get(url, timeout=10).json()
-        if isinstance(d, dict):
-            range_events = d.get('events') or []
-            range_ok = True
-    except Exception as e:
-        print(f"[NFL] Scoreboard range fetch notice ({dates_str}): {e}")
-
     try:
         fb_d = session.get(f"{NFL_BASE}/scoreboard", timeout=10).json()
         if isinstance(fb_d, dict):
@@ -313,6 +607,40 @@ def _fetch_scoreboard_window(days_back, days_forward):
             current_ok = True
     except Exception as e:
         print(f"[NFL] Current scoreboard fetch notice: {e}")
+
+    targets, has_calendar = _extract_calendar_week_targets(fb_d, window_start, window_end)
+
+    range_events = []
+    range_ok = False
+
+    if has_calendar:
+        if targets:
+            def _fetch_week(target):
+                st, wk = target
+                url = f"{NFL_BASE}/scoreboard?seasontype={st}&week={wk}"
+                try:
+                    wd = session.get(url, timeout=10).json()
+                    if isinstance(wd, dict):
+                        return wd.get('events') or [], True
+                except Exception as e:
+                    print(f"[NFL] Scoreboard week fetch notice (seasontype={st}&week={wk}): {e}")
+                return [], False
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+                for evs, ok in executor.map(_fetch_week, targets):
+                    if ok:
+                        range_ok = True
+                        range_events.extend(evs)
+    else:
+        dates_str = f"{window_start.strftime('%Y%m%d')}-{window_end.strftime('%Y%m%d')}"
+        try:
+            url = f"{NFL_BASE}/scoreboard?dates={dates_str}"
+            d = session.get(url, timeout=10).json()
+            if isinstance(d, dict):
+                range_events = d.get('events') or []
+                range_ok = True
+        except Exception as e:
+            print(f"[NFL] Scoreboard range fetch notice ({dates_str}): {e}")
 
     if not range_ok and not current_ok:
         return []
@@ -330,6 +658,20 @@ def _fetch_scoreboard_window(days_back, days_forward):
             by_id[parsed['id']] = parsed
 
     return list(by_id.values())
+
+
+def _nfl_games_list_ttl_resolver(data):
+    """Cache non-empty NFL games lists; avoid poisoning cache with empty results."""
+    if isinstance(data, list) and len(data) > 0:
+        return 300, 3600
+    return 0, 0
+
+
+def _nfl_matchcenter_ttl_resolver(data):
+    """Cache non-empty NFL matchcenter payloads; avoid poisoning cache with empty results."""
+    if isinstance(data, dict) and (data.get('recent') or data.get('upcoming') or data.get('live')):
+        return 30, 300
+    return 0, 0
 
 
 def compute_nfl_games_list():
@@ -361,55 +703,77 @@ def compute_nfl_matchcenter_games():
     }
 
 
-def compute_nfl_standings():
-    """Fetch NFL standings organized by AFC/NFC."""
-    d = session.get(f"{NFL_V2_BASE}/standings", timeout=10).json()
-    standings = {'AFC': [], 'NFC': []}
-    for conf in d.get('children', []):
+def _get_nfl_standings_raw(cache):
+    """Fetch raw ESPN NFL standings with SWR caching."""
+    url = f"{NFL_V2_BASE}/standings"
+    if cache is None:
+        return session.get(url, timeout=10).json()
+    return cache.get_with_swr(
+        'nfl:standings_raw_v1',
+        lambda: session.get(url, timeout=10).json(),
+        ttl=300,
+        swr_ttl=3600,
+    )
+
+
+def _find_stat_raw(stat_entries, name, default=None):
+    for s in stat_entries or []:
+        if s.get('name') == name:
+            if s.get('displayValue') not in (None, ''):
+                return s['displayValue']
+            if s.get('value') is not None:
+                return s['value']
+    return default
+
+
+def _iter_nfl_standings_groups(raw_payload):
+    """Yield (conf_name, div_name, entries) across division-nested or flat NFL standings."""
+    for conf in (raw_payload or {}).get('children', []):
         c_name = 'AFC' if 'American' in conf.get('name', '') or 'AFC' in conf.get('abbreviation', '') else 'NFC'
-        # NFL standings may have divisions nested under conferences
         divisions = conf.get('children', [])
         if divisions:
             for div in divisions:
-                div_name = div.get('name', '')
-                for tm in div.get('standings', {}).get('entries', []):
-                    stats = {s['name']: s.get('displayValue', '0') for s in tm.get('stats', [])}
-                    rank = 0
-                    for s in tm.get('stats', []):
-                        if s.get('type') == 'playoffseed':
-                            rank = int(s.get('value', 0))
-                            break
-                    abbr = tm['team']['abbreviation']
-                    standings[c_name].append({
-                        'rank': rank,
-                        'team': tm['team']['displayName'],
-                        'abbr': abbr,
-                        'division': div_name,
-                        'wins': int(stats.get('wins', 0)),
-                        'losses': int(stats.get('losses', 0)),
-                        'ties': int(stats.get('ties', 0)),
-                        'pct': stats.get('winPercent', '.000'),
-                        'pf': stats.get('pointsFor', '0'),
-                        'pa': stats.get('pointsAgainst', '0'),
-                        'streak': stats.get('streak', '-'),
-                    })
+                yield c_name, div.get('name', ''), div.get('standings', {}).get('entries', [])
         else:
-            for tm in conf.get('standings', {}).get('entries', []):
-                stats = {s['name']: s.get('displayValue', '0') for s in tm.get('stats', [])}
-                rank = 0
-                for s in tm.get('stats', []):
-                    if s.get('type') == 'playoffseed':
-                        rank = int(s.get('value', 0))
-                        break
-                abbr = tm['team']['abbreviation']
-                standings[c_name].append({
-                    'rank': rank, 'team': tm['team']['displayName'], 'abbr': abbr,
-                    'division': '', 'wins': int(stats.get('wins', 0)),
-                    'losses': int(stats.get('losses', 0)), 'ties': int(stats.get('ties', 0)),
-                    'pct': stats.get('winPercent', '.000'),
-                    'pf': stats.get('pointsFor', '0'), 'pa': stats.get('pointsAgainst', '0'),
-                    'streak': stats.get('streak', '-'),
-                })
+            yield c_name, '', conf.get('standings', {}).get('entries', [])
+
+
+def _parse_nfl_standings_entry(tm, div_name=''):
+    stat_entries = tm.get('stats', [])
+    stats = {s.get('name'): s.get('displayValue', '0') for s in stat_entries if s.get('name')}
+    rank = 0
+    for s in stat_entries:
+        if s.get('type') == 'playoffseed':
+            rank = _safe_int(s.get('value', 0))
+            break
+    wins = _safe_int(_find_stat_raw(stat_entries, 'wins', 0))
+    losses = _safe_int(_find_stat_raw(stat_entries, 'losses', 0))
+    ties = _safe_int(_find_stat_raw(stat_entries, 'ties', 0))
+    avgs = _extract_nfl_team_season_averages(stat_entries, wins=wins, losses=losses, ties=ties)
+    team_obj = tm.get('team') or {}
+    return {
+        'rank': rank,
+        'team': team_obj.get('displayName', ''),
+        'abbr': team_obj.get('abbreviation', ''),
+        'division': div_name,
+        'wins': wins,
+        'losses': losses,
+        'ties': ties,
+        'pct': stats.get('winPercent', '.000'),
+        'pf': str(_find_stat_raw(stat_entries, 'pointsFor', '0')),
+        'pa': str(_find_stat_raw(stat_entries, 'pointsAgainst', '0')),
+        'streak': stats.get('streak', '-'),
+        **avgs,
+    }
+
+
+def compute_nfl_standings(cache=None):
+    """Fetch NFL standings organized by AFC/NFC."""
+    d = _get_nfl_standings_raw(cache)
+    standings = {'AFC': [], 'NFC': []}
+    for c_name, div_name, entries in _iter_nfl_standings_groups(d):
+        for tm in entries:
+            standings[c_name].append(_parse_nfl_standings_entry(tm, div_name))
     standings['AFC'].sort(key=lambda x: x['rank'] if x['rank'] > 0 else 999)
     standings['NFC'].sort(key=lambda x: x['rank'] if x['rank'] > 0 else 999)
     return standings
@@ -738,9 +1102,27 @@ def register_routes(app, cache):
 
     @app.route('/api/nfl/games/today')
     def nfl_today_games():
+        date_param = request.args.get('date')
+        tz_param = request.args.get('tz')
         try:
-            data = cache.get_with_swr('nfl:today_games_v2', compute_nfl_today_games, ttl=30, swr_ttl=300)
+            policy = _resolve_nfl_date_cache_policy(date_str=date_param, tz_name=tz_param)
+            data = cache.get_with_swr(
+                policy['cache_key'],
+                lambda: compute_nfl_today_games(cache, date_str=date_param, tz_name=tz_param),
+                ttl=policy['ttl'],
+                swr_ttl=policy['swr_ttl'],
+                ttl_resolver=policy['ttl_resolver'],
+            )
             return jsonify(data)
+        except ProviderUnavailableError as e:
+            print("ERROR nfl today games: provider unavailable:", e)
+            response = jsonify({
+                'error': 'NFL scoreboard temporarily unavailable',
+                'temporary_unavailable': True,
+                'games': [],
+            })
+            response.headers['Retry-After'] = '30'
+            return response, 503
         except Exception as e:
             print("ERROR nfl today games:", e)
             return jsonify({'error': 'Failed to fetch NFL games', 'games': []}), 500
@@ -748,7 +1130,13 @@ def register_routes(app, cache):
     @app.route('/api/nfl/games/matchcenter')
     def nfl_matchcenter():
         try:
-            data = cache.get_with_swr('nfl:matchcenter_v2', compute_nfl_matchcenter_games, ttl=30, swr_ttl=300)
+            data = cache.get_with_swr(
+                'nfl:matchcenter_v2',
+                compute_nfl_matchcenter_games,
+                ttl=30,
+                swr_ttl=300,
+                ttl_resolver=_nfl_matchcenter_ttl_resolver,
+            )
             return jsonify(data)
         except Exception as e:
             print("ERROR nfl matchcenter:", e)
@@ -757,7 +1145,13 @@ def register_routes(app, cache):
     @app.route('/api/nfl/games')
     def nfl_games_list():
         try:
-            data = cache.get_with_swr('nfl:games_list_v2', compute_nfl_games_list, ttl=300, swr_ttl=3600)
+            data = cache.get_with_swr(
+                'nfl:games_list_v2',
+                compute_nfl_games_list,
+                ttl=300,
+                swr_ttl=3600,
+                ttl_resolver=_nfl_games_list_ttl_resolver,
+            )
             return jsonify(data)
         except Exception as e:
             print("ERROR nfl games list:", e)
@@ -778,9 +1172,7 @@ def register_routes(app, cache):
             home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
             away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
             status_type = (comps.get('status') or {}).get('type') or {}
-            status = 'UPCOMING'
-            if status_type.get('completed'): status = 'FINAL'
-            elif status_type.get('state') == 'in': status = 'LIVE'
+            status = _map_game_status(status_type)
             home_team = home.get('team') or {}
             away_team = away.get('team') or {}
             home_abbr = home_team.get('abbreviation', '')
@@ -892,7 +1284,7 @@ def register_routes(app, cache):
     @app.route('/api/nfl/standings')
     def nfl_standings():
         try:
-            data = cache.get_with_swr('nfl:standings', compute_nfl_standings, ttl=300, swr_ttl=3600)
+            data = cache.get_with_swr('nfl:standings', lambda: compute_nfl_standings(cache), ttl=300, swr_ttl=3600)
             return jsonify(data)
         except Exception as e:
             print("ERROR nfl standings:", e)
@@ -978,56 +1370,126 @@ def register_routes(app, cache):
 
     @app.route('/api/nfl/team/<abbr>/info')
     def nfl_team_info(abbr):
-        abbr = abbr.upper()
-        team_id = NFL_TEAM_IDS.get(abbr)
+        canon_abbr = _canonical_nfl_abbr(abbr)
+        team_id = NFL_TEAM_IDS.get(canon_abbr)
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
-        cache_key = f'nfl:team_info_{abbr}'
+        cache_key = f'nfl:team_info_v2_{canon_abbr}'
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
         try:
-            d = session.get(f"{NFL_V2_BASE}/standings", timeout=10).json()
             team_record = {}
-            for conf in d.get('children', []):
-                conf_name = 'AFC' if 'American' in conf.get('name', '') or 'AFC' in conf.get('abbreviation', '') else 'NFC'
-                divisions = conf.get('children', [])
-                entries_list = []
-                if divisions:
-                    for div in divisions:
-                        entries_list.extend(div.get('standings', {}).get('entries', []))
-                else:
-                    entries_list = conf.get('standings', {}).get('entries', [])
-                for tm in entries_list:
-                    if tm['team']['abbreviation'] == abbr:
-                        stats = {s['name']: s.get('displayValue', '0') for s in tm.get('stats', [])}
-                        rank = 0
-                        for s in tm.get('stats', []):
-                            if s.get('type') == 'playoffseed':
-                                rank = int(s.get('value', 0))
-                                break
-                        team_record = {
-                            'conference': conf_name, 'rank': rank,
-                            'wins': int(stats.get('wins', 0)), 'losses': int(stats.get('losses', 0)),
-                            'ties': int(stats.get('ties', 0)),
-                            'pct': stats.get('winPercent', '.000'), 'streak': stats.get('streak', '-'),
-                            'pf': stats.get('pointsFor', '0'), 'pa': stats.get('pointsAgainst', '0'),
-                        }
+            try:
+                d = _get_nfl_standings_raw(cache)
+            except Exception as standings_err:
+                print(f'WARN nfl standings_raw for {canon_abbr}:', standings_err)
+                d = None
+
+            for conf_name, div_name, entries in _iter_nfl_standings_groups(d):
+                for tm in entries:
+                    tm_abbr = (tm.get('team') or {}).get('abbreviation', '')
+                    if _canonical_nfl_abbr(tm_abbr) == canon_abbr:
+                        parsed = _parse_nfl_standings_entry(tm, div_name)
+                        parsed.pop('team', None)
+                        parsed.pop('abbr', None)
+                        team_record = {'conference': conf_name, **parsed}
                         break
-            result = {'abbr': abbr, 'name': NFL_TEAM_FULL_NAMES.get(abbr, abbr), 'color': NFL_TEAM_COLORS.get(abbr, '#013369'), **team_record}
+                if team_record:
+                    break
+
+            if not team_record:
+                cached_standings = cache.get('nfl:standings')
+                if isinstance(cached_standings, dict):
+                    for conf_name in ('AFC', 'NFC'):
+                        for entry in cached_standings.get(conf_name, []) or []:
+                            if _canonical_nfl_abbr(entry.get('abbr', '')) == canon_abbr:
+                                team_record = {
+                                    'conference': conf_name,
+                                    'division': entry.get('division', ''),
+                                    'rank': entry.get('rank', 0),
+                                    'wins': entry.get('wins', 0),
+                                    'losses': entry.get('losses', 0),
+                                    'ties': entry.get('ties', 0),
+                                    'pct': entry.get('pct', '.000'),
+                                    'streak': entry.get('streak', '-'),
+                                    'pf': entry.get('pf', '0'),
+                                    'pa': entry.get('pa', '0'),
+                                    'ppg': entry.get('ppg'),
+                                    'oppPpg': entry.get('oppPpg'),
+                                    'diff': entry.get('diff'),
+                                }
+                                break
+                        if team_record:
+                            break
+
+            if 'wins' not in team_record or team_record.get('ppg') is None or team_record.get('oppPpg') is None:
+                try:
+                    team_url = f'{NFL_BASE}/teams/{team_id}'
+                    team_payload = session.get(team_url, timeout=8).json()
+                    record_items = ((team_payload.get('team') or {}).get('record') or {}).get('items') or []
+                    if record_items:
+                        rec_stats = record_items[0].get('stats', []) or []
+                        if 'wins' not in team_record:
+                            rec_map = {s.get('name'): s for s in rec_stats if s.get('name')}
+                            if 'wins' in rec_map or 'losses' in rec_map:
+                                w = _safe_int(rec_map.get('wins', {}).get('value', rec_map.get('wins', {}).get('displayValue')), 0)
+                                l = _safe_int(rec_map.get('losses', {}).get('value', rec_map.get('losses', {}).get('displayValue')), 0)
+                                t = _safe_int(rec_map.get('ties', {}).get('value', rec_map.get('ties', {}).get('displayValue')), 0)
+                                pct_entry = rec_map.get('winPercent', {})
+                                pct_val = pct_entry.get('displayValue')
+                                if not pct_val:
+                                    pct_num = _safe_float(pct_entry.get('value'))
+                                    total_g = w + l + t
+                                    if pct_num is None and total_g > 0:
+                                        pct_num = (w + 0.5 * t) / total_g
+                                    pct_val = f'{pct_num:.3f}'.lstrip('0') if pct_num is not None else '.000'
+                                team_record['conference'] = team_record.get('conference') or _get_conference(canon_abbr)
+                                team_record['division'] = team_record.get('division', '')
+                                team_record['rank'] = team_record.get('rank', 0)
+                                team_record['wins'] = w
+                                team_record['losses'] = l
+                                team_record['ties'] = t
+                                team_record['pct'] = pct_val
+                                team_record['streak'] = team_record.get('streak', '-')
+                                pf_entry = rec_map.get('pointsFor', {})
+                                pa_entry = rec_map.get('pointsAgainst', {})
+                                team_record['pf'] = str(pf_entry.get('displayValue', pf_entry.get('value', '0')))
+                                team_record['pa'] = str(pa_entry.get('displayValue', pa_entry.get('value', '0')))
+                        fallback_avgs = _extract_nfl_team_season_averages(
+                            rec_stats,
+                            wins=team_record.get('wins', 0),
+                            losses=team_record.get('losses', 0),
+                            ties=team_record.get('ties', 0),
+                        )
+                        for key in ('ppg', 'oppPpg', 'diff'):
+                            if team_record.get(key) is None and fallback_avgs.get(key) is not None:
+                                team_record[key] = fallback_avgs[key]
+                except Exception:
+                    pass
+
+            if 'wins' not in team_record:
+                return jsonify({'error': 'Team info temporarily unavailable'}), 503
+
+            result = {
+                'abbr': canon_abbr,
+                'name': NFL_TEAM_FULL_NAMES.get(canon_abbr, canon_abbr),
+                'color': NFL_TEAM_COLORS.get(canon_abbr, '#013369'),
+                **team_record,
+            }
             cache.set(cache_key, result, ttl=300, swr_ttl=3600)
             return jsonify(result)
         except Exception as e:
-            print(f'ERROR nfl team info {abbr}:', e)
-            return jsonify({'abbr': abbr, 'name': NFL_TEAM_FULL_NAMES.get(abbr, abbr), 'color': NFL_TEAM_COLORS.get(abbr, '#013369')})
+            print(f'ERROR nfl team info {canon_abbr}:', e)
+            return jsonify({'error': 'Team info temporarily unavailable'}), 503
 
     @app.route('/api/nfl/team/<abbr>/schedule')
     def nfl_team_schedule(abbr):
-        abbr = abbr.upper()
-        team_id = NFL_TEAM_IDS.get(abbr)
+        canon_abbr = _canonical_nfl_abbr(abbr)
+        team_id = NFL_TEAM_IDS.get(canon_abbr)
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
-        cache_key = f'nfl:team_sched_{abbr}'
+        cache_key = f'nfl:team_sched_{canon_abbr}'
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
@@ -1036,87 +1498,130 @@ def register_routes(app, cache):
             d = session.get(url, timeout=15).json()
             games = []
             for ev in d.get('events', []):
-                comp = ev.get('competitions', [{}])[0]
-                competitors = comp.get('competitors', [])
-                if len(competitors) < 2: continue
+                comp = (ev.get('competitions') or [{}])[0]
+                competitors = comp.get('competitors') or []
+                if len(competitors) < 2:
+                    continue
                 home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0])
                 away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1])
-                is_done = comp.get('status', {}).get('type', {}).get('completed', False)
+                status_type = (comp.get('status') or {}).get('type') or (ev.get('status') or {}).get('type') or {}
+                status = _map_game_status(status_type)
+                is_done = bool(status_type.get('completed', False)) or status == 'FINAL'
                 hs, asc = 0, 0
-                if is_done:
-                    sv_h = home.get('score')
-                    sv_a = away.get('score')
-                    hs = int(sv_h.get('value', 0)) if isinstance(sv_h, dict) else int(sv_h or 0)
-                    asc = int(sv_a.get('value', 0)) if isinstance(sv_a, dict) else int(sv_a or 0)
-                h_ab = home.get('team', {}).get('abbreviation', '')
-                a_ab = away.get('team', {}).get('abbreviation', '')
+                if is_done or status == 'LIVE':
+                    hs = _extract_score(home.get('score'))
+                    asc = _extract_score(away.get('score'))
+                h_ab = (home.get('team') or {}).get('abbreviation', '')
+                a_ab = (away.get('team') or {}).get('abbreviation', '')
                 result_val = None
                 if is_done:
-                    is_home = h_ab == abbr
-                    if hs == asc: result_val = 'T'
-                    elif (hs > asc if is_home else asc > hs): result_val = 'W'
-                    else: result_val = 'L'
+                    is_home = _canonical_nfl_abbr(h_ab) == canon_abbr
+                    if hs == asc:
+                        result_val = 'T'
+                    elif (hs > asc if is_home else asc > hs):
+                        result_val = 'W'
+                    else:
+                        result_val = 'L'
                 ev_date = ev.get('date', '') or comp.get('date', '')
                 games.append({
                     'id': ev.get('id'), 'date': ev_date.split('T')[0] if ev_date else '',
                     'isoDate': ev_date, 'startTime': ev_date,
-                    'home': home.get('team', {}).get('shortDisplayName', ''),
-                    'away': away.get('team', {}).get('shortDisplayName', ''),
+                    'home': (home.get('team') or {}).get('shortDisplayName', ''),
+                    'away': (away.get('team') or {}).get('shortDisplayName', ''),
                     'homeAbbr': h_ab, 'awayAbbr': a_ab, 'homeScore': hs, 'awayScore': asc,
-                    'status': 'FINAL' if is_done else 'UPCOMING',
-                    'arena': comp.get('venue', {}).get('fullName', 'NFL Stadium'), 'result': result_val,
+                    'status': status,
+                    'arena': (comp.get('venue') or {}).get('fullName', 'NFL Stadium'), 'result': result_val,
                 })
-            games.sort(key=lambda x: x['date'], reverse=True)
+            games.sort(key=lambda x: x['isoDate'] or x['date'], reverse=True)
             cache.set(cache_key, games, ttl=120, swr_ttl=1800)
             return jsonify(games)
         except Exception as e:
-            print(f'ERROR nfl team schedule {abbr}:', e)
-            return jsonify([])
+            print(f'ERROR nfl team schedule {canon_abbr}:', e)
+            return jsonify({'error': 'Team schedule temporarily unavailable'}), 503
 
     @app.route('/api/nfl/team/<abbr>/roster')
     def nfl_team_roster(abbr):
-        abbr = abbr.upper()
-        team_id = NFL_TEAM_IDS.get(abbr)
+        canon_abbr = _canonical_nfl_abbr(abbr)
+        team_id = NFL_TEAM_IDS.get(canon_abbr)
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
-        cache_key = f'nfl:team_roster_{abbr}'
+        cache_key = f'nfl:team_roster_v2_{canon_abbr}'
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f'{NFL_BASE}/teams/{team_id}/roster'
-            d = session.get(url, timeout=15).json()
+            def _extract_athletes(raw_list):
+                flat = []
+                for item in (raw_list or []):
+                    if isinstance(item, dict) and isinstance(item.get('items'), list):
+                        flat.extend(a for a in item['items'] if isinstance(a, dict))
+                    elif isinstance(item, dict):
+                        flat.append(item)
+                return flat
+
+            last_err = None
+            athletes = []
+            try:
+                url = f'{NFL_BASE}/teams/{team_id}/roster'
+                d = session.get(url, timeout=15).json()
+                athletes = _extract_athletes((d or {}).get('athletes'))
+            except Exception as err:
+                last_err = err
+
+            if not athletes:
+                try:
+                    fallback_url = f'{NFL_BASE}/teams/{team_id}?enable=roster,stats'
+                    payload = session.get(fallback_url, timeout=15).json()
+                    athletes = _extract_athletes(((payload or {}).get('team') or {}).get('athletes'))
+                except Exception as err2:
+                    last_err = err2
+
+            if not athletes and last_err is not None:
+                return jsonify({'error': 'Team roster temporarily unavailable'}), 503
+
             players = []
-            for ath in d.get('athletes', []):
-                pos = ath.get('position', {})
+            for ath in athletes:
+                pos = ath.get('position') or {}
                 pos_abbr = pos.get('abbreviation', 'N/A') if isinstance(pos, dict) else 'N/A'
-                exp = ath.get('experience', {})
+                exp = ath.get('experience') or {}
                 exp_years = exp.get('years', 0) if isinstance(exp, dict) else 0
+                college_obj = ath.get('college') or {}
+                college_name = (
+                    college_obj.get('name') or college_obj.get('shortName') or ''
+                    if isinstance(college_obj, dict) else (str(college_obj) if college_obj else '')
+                )
+                status_obj = ath.get('status') or {}
+                status_name = status_obj.get('name', 'Active') if isinstance(status_obj, dict) else 'Active'
                 players.append({
                     'id': ath.get('id'), 'name': ath.get('displayName', ''),
                     'number': ath.get('jersey', ''), 'pos': pos_abbr,
                     'height': ath.get('displayHeight', ''), 'weight': ath.get('displayWeight', ''),
                     'age': ath.get('age', ''), 'experience': exp_years,
+                    'college': college_name,
+                    'status': status_name or 'Active',
                 })
-            cache.set(cache_key, players, ttl=600, swr_ttl=86400)
+            if players:
+                cache.set(cache_key, players, ttl=600, swr_ttl=86400)
             return jsonify(players)
         except Exception as e:
-            print(f'ERROR nfl team roster {abbr}:', e)
-            return jsonify([])
+            print(f'ERROR nfl team roster {canon_abbr}:', e)
+            return jsonify({'error': 'Team roster temporarily unavailable'}), 503
 
     # Prewarm
     def prewarm_nfl():
         tasks = [
-            ('nfl:today_games_v2', compute_nfl_today_games, 30, 300),
-            ('nfl:matchcenter_v2', compute_nfl_matchcenter_games, 30, 300),
-            ('nfl:games_list_v2', compute_nfl_games_list, 300, 3600),
-            ('nfl:standings', compute_nfl_standings, 300, 3600),
+            ('nfl:today_games_v2', lambda: compute_nfl_today_games(cache), 30, 300, None),
+            ('nfl:matchcenter_v2', compute_nfl_matchcenter_games, 30, 300, _nfl_matchcenter_ttl_resolver),
+            ('nfl:games_list_v2', compute_nfl_games_list, 300, 3600, _nfl_games_list_ttl_resolver),
+            ('nfl:standings', lambda: compute_nfl_standings(cache), 300, 3600, None),
         ]
-        for key, fn, ttl, swr_ttl in tasks:
+        for key, fn, ttl, swr_ttl, resolver in tasks:
             try:
                 val = fn()
                 if val:
-                    cache.set(key, val, ttl=ttl, swr_ttl=swr_ttl)
+                    resolved_ttl, resolved_swr = resolver(val) if resolver else (ttl, swr_ttl)
+                    if resolved_ttl > 0 or resolved_swr > 0:
+                        cache.set(key, val, ttl=resolved_ttl, swr_ttl=resolved_swr)
             except Exception as e:
                 print(f"[PREWARM-NFL] Notice: could not pre-warm {key}: {e}")
 

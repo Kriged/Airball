@@ -18,13 +18,10 @@ export const SPORTS = {
     gradientTo: '#141414',
     eventLabel: 'Games',
     athleteLabel: 'Players',
-    // Navigation items — order matters
+    // Navigation items — focused Strangler Fig hierarchy
     navItems: [
       { label: 'Games', path: 'games', icon: '🏀' },
       { label: 'Standings', path: 'standings', icon: '📋' },
-      { label: 'Players', path: 'players', icon: '🏃' },
-      { label: 'Stats', path: 'stats', icon: '📊' },
-      { label: 'Seasons', path: 'seasons', icon: '🏆' },
     ],
     // Feature flags
     hasTeams: true,
@@ -41,17 +38,11 @@ export const SPORTS = {
       home: 'Real-Time NBA Live Scores & Analytics',
       games: 'Daily finished games, schedules, and detailed box scores',
       standings: 'Conference and division standings with live records',
-      players: 'Search and explore NBA players from all eras',
-      stats: 'League leaders, analytics, and advanced metrics',
-      seasons: 'Browse NBA seasons from the golden era to today',
     },
     // Banner accent colors per page
     pageAccents: {
       games: '#1a1a1a',
       standings: '#1a1a1a',
-      players: '#1a1a1a',
-      stats: '#1a1a1a',
-      seasons: '#1a1a1a',
     },
   },
 
@@ -70,9 +61,6 @@ export const SPORTS = {
     navItems: [
       { label: 'Games', path: 'games', icon: '🏈' },
       { label: 'Standings', path: 'standings', icon: '📋' },
-      { label: 'Players', path: 'players', icon: '🏃' },
-      { label: 'Stats', path: 'stats', icon: '📊' },
-      { label: 'Seasons', path: 'seasons', icon: '🏆' },
     ],
     hasTeams: true,
     hasStandings: true,
@@ -83,18 +71,12 @@ export const SPORTS = {
     statCategories: ['Passing', 'Rushing', 'Receiving', 'Sacks', 'Interceptions'],
     subtitles: {
       home: 'Real-Time NFL Scores, Drives & Analytics',
-      games: 'Scores, schedules, and game results',
-      standings: 'Conference and division standings',
-      players: 'Search NFL players by position and team',
-      stats: 'League leaders in passing, rushing, receiving & defense',
-      seasons: 'NFL seasons and Super Bowl history',
+      games: 'Daily finished games, schedules, and detailed box scores',
+      standings: 'Conference and division standings with live records',
     },
     pageAccents: {
       games: '#1a1a1a',
       standings: '#1a1a1a',
-      players: '#1a1a1a',
-      stats: '#1a1a1a',
-      seasons: '#1a1a1a',
     },
   },
 

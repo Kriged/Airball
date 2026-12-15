@@ -196,7 +196,7 @@ function filterGamesList(gamesList, filter) {
 
 function NFLHome() {
   const { formatTime } = useTimezone();
-  const cacheKey = getSportCacheKey(SPORT, 'matchcenter_games_v2');
+  const cacheKey = getSportCacheKey(SPORT, 'matchcenter_games_v3');
 
   const [schedule, setSchedule] = useState(() => {
     const cached = getCached(cacheKey, 30000);
@@ -327,13 +327,30 @@ function NFLHome() {
   };
 
   const fetchMatchCenter = useCallback(async () => {
+    const hasMatchCenterGames = (d) =>
+      Boolean(
+        d &&
+          (Array.isArray(d)
+            ? d.length > 0
+            : (d.live?.length || 0) > 0 ||
+              (d.recent?.length || 0) > 0 ||
+              (d.upcoming?.length || 0) > 0 ||
+              (d.games?.length || 0) > 0)
+      );
+
     try {
-      const data = await cachedFetch('/api/nfl/games/matchcenter', { force: true });
+      const data = await cachedFetch('/api/nfl/games/matchcenter', {
+        force: true,
+        validate: hasMatchCenterGames,
+      });
       if (data) return data;
     } catch {
       // Fallback to /api/nfl/games/today when /matchcenter fails
     }
-    return cachedFetch('/api/nfl/games/today', { force: true });
+    return cachedFetch('/api/nfl/games/today', {
+      force: true,
+      validate: (d) => Array.isArray(d) && d.length > 0,
+    });
   }, []);
 
   useSportPolling(fetchMatchCenter, {
@@ -348,7 +365,9 @@ function NFLHome() {
         recent: mergeGamesList(prev.recent, normalized.recent),
         upcoming: mergeGamesList(prev.upcoming, normalized.upcoming),
       }));
-      setCached(cacheKey, normalized);
+      if (normalized.recent.length > 0 || normalized.upcoming.length > 0) {
+        setCached(cacheKey, normalized);
+      }
 
       let targetBlock = matchBlockRef.current;
       if (!hasAutoSelectedBlockRef.current) {

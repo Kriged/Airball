@@ -1,43 +1,88 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import NBADateStrip from '../../components/nba/NBADateStrip';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { useTimezone } from '../../context/useTimezone';
+import { useTeamLogos } from '../../utils/useTeamLogos';
 
-const GAMES_PAGE_SIZE = 48;
+const statusFilters = ['All', 'FINAL', 'LIVE', 'UPCOMING'];
+const statusLabels = { All: 'All Games', FINAL: 'Final', LIVE: 'Live', UPCOMING: 'Upcoming' };
 
-function getDailyGamesCacheKey() {
-  return `games_list_v3_${new Date().toISOString().slice(0, 10)}`;
+function getDateCacheKey(dateStr, timezone) {
+  return `nba_games_date_${dateStr}_${timezone}`;
 }
 
-// BUG-007: Added 'Live' filter option
-const statusFilters = ['FINAL', 'All', 'LIVE', 'UPCOMING'];
-const statusLabels = { 'All': 'All Games', 'FINAL': 'Final', 'LIVE': 'Live', 'UPCOMING': 'Upcoming' };
+function getDateCacheTtlMs(dateStr, todayStr) {
+  if (!dateStr || !todayStr) return 20000;
+  if (dateStr < todayStr) return 30 * 60 * 1000;
+  if (dateStr === todayStr) return 20 * 1000;
+  return 5 * 60 * 1000;
+}
+
+function TeamLogo({ src, name, abbr }) {
+  const [erroredSrc, setErroredSrc] = useState(null);
+
+  if (!src || erroredSrc === src) {
+    return (
+      <span className="nba-logo-fallback" title={name}>
+        {abbr || name}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={name}
+      title={name}
+      className="nba-card-team-logo"
+      onError={() => setErroredSrc(src)}
+    />
+  );
+}
 
 function Games() {
-  const { formatDateTime, formatDate } = useTimezone();
-  const [games, setGames] = useState(() => {
-    const cached = getCached(getDailyGamesCacheKey(), 60000);
-    return cached ? cached.data : [];
+  const {
+    timezone,
+    timezoneAbbr,
+    visibleRange,
+    clampToVisibleRange,
+    formatDateTime,
+    formatDate,
+  } = useTimezone();
+  const teamLogos = useTeamLogos('nba');
+
+  const [selectedDate, setSelectedDate] = useState(() => visibleRange.today);
+  const effectiveDate = useMemo(
+    () => clampToVisibleRange(selectedDate),
+    [clampToVisibleRange, selectedDate]
+  );
+
+  const cacheKey = getDateCacheKey(effectiveDate, timezone);
+  const ttlMs = getDateCacheTtlMs(effectiveDate, visibleRange.today);
+
+  const [gamesByKey, setGamesByKey] = useState(() => {
+    const cached = getCached(cacheKey, ttlMs);
+    return cached ? { [cacheKey]: cached.data } : {};
   });
-  const [loading, setLoading] = useState(() => !getCached(getDailyGamesCacheKey(), 60000));
-  const [error, setError] = useState(null);
+  const [errorByKey, setErrorByKey] = useState({});
+  const [loadingKey, setLoadingKey] = useState(() => (getCached(cacheKey, ttlMs) ? null : cacheKey));
   const [retryCount, setRetryCount] = useState(0);
-  const [activeStatus, setActiveStatus] = useState('FINAL');
+  const [activeStatus, setActiveStatus] = useState('All');
   const [search, setSearch] = useState('');
-  const [visibleCount, setVisibleCount] = useState(GAMES_PAGE_SIZE);
   const [lastUpdated, setLastUpdated] = useState(null);
 
   useEffect(() => {
-    const dailyCacheKey = getDailyGamesCacheKey();
-    const cached = getCached(dailyCacheKey, 60000);
+    const cached = getCached(cacheKey, ttlMs);
     if (retryCount === 0 && cached && !cached.isStale) {
       return;
     }
 
     let isMounted = true;
-    // BUG-012: Added res.ok check
-    cachedResponseFetch(`/api/games?daily=${dailyCacheKey}`, { force: true })
+    const url = `/api/nba/games/today?date=${encodeURIComponent(effectiveDate)}&tz=${encodeURIComponent(timezone)}`;
+
+    cachedResponseFetch(url, { force: true })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();
@@ -48,29 +93,44 @@ function Games() {
           throw new Error(data.error);
         }
         const validGames = Array.isArray(data) ? data : [];
-        setGames(validGames);
-        setError(null);
-        setCached(dailyCacheKey, validGames);
-        setCached('games_list', validGames);
+        setGamesByKey((prev) => ({ ...prev, [cacheKey]: validGames }));
+        setErrorByKey((prev) => ({ ...prev, [cacheKey]: null }));
+        setCached(cacheKey, validGames);
         setLastUpdated(new Date());
-        setLoading(false);
+        setLoadingKey((cur) => (cur === cacheKey ? null : cur));
       })
       .catch((err) => {
         if (!isMounted) return;
-        console.error('Failed to fetch games list:', err);
+        console.error('Failed to fetch NBA games for date:', err);
         if (!cached?.data?.length) {
-          setError(err.message || 'Failed to load games');
+          setErrorByKey((prev) => ({ ...prev, [cacheKey]: err.message || 'Failed to load games' }));
         }
-        setLoading(false);
+        setLoadingKey((cur) => (cur === cacheKey ? null : cur));
       });
 
-    return () => { isMounted = false; };
-  }, [retryCount]);
+    return () => {
+      isMounted = false;
+    };
+  }, [cacheKey, effectiveDate, timezone, ttlMs, retryCount]);
+
+  const cachedForView = getCached(cacheKey, ttlMs);
+  const games = gamesByKey[cacheKey] ?? cachedForView?.data ?? [];
+  const error = errorByKey[cacheKey] || null;
+  const loading = loadingKey === cacheKey || (gamesByKey[cacheKey] === undefined && !cachedForView && !error);
+
+  const handleSelectDate = (nextDate) => {
+    const clamped = clampToVisibleRange(nextDate);
+    const nextKey = getDateCacheKey(clamped, timezone);
+    const nextTtl = getDateCacheTtlMs(clamped, visibleRange.today);
+    const nextCached = getCached(nextKey, nextTtl);
+    setSelectedDate(clamped);
+    setErrorByKey((prev) => ({ ...prev, [nextKey]: null }));
+    setLoadingKey(nextCached && !nextCached.isStale ? null : nextKey);
+  };
 
   const handleRetry = () => {
-    setError(null);
-    setLoading(true);
-    setVisibleCount(GAMES_PAGE_SIZE);
+    setErrorByKey((prev) => ({ ...prev, [cacheKey]: null }));
+    setLoadingKey(cacheKey);
     setRetryCount((c) => c + 1);
   };
 
@@ -78,13 +138,18 @@ function Games() {
     const normalizedStatus = String(g.status || '').toUpperCase();
     const matchStatus = activeStatus === 'All' || normalizedStatus === activeStatus;
     const q = search.toLowerCase();
-    const matchSearch = (g.home || '').toLowerCase().includes(q) ||
-      (g.away || '').toLowerCase().includes(q);
+    const matchSearch =
+      (g.home || '').toLowerCase().includes(q) ||
+      (g.away || '').toLowerCase().includes(q) ||
+      (g.homeAbbr || '').toLowerCase().includes(q) ||
+      (g.awayAbbr || '').toLowerCase().includes(q);
     return matchStatus && matchSearch;
   });
 
-  const visibleGames = filtered.slice(0, visibleCount);
-  const remainingCount = filtered.length - visibleGames.length;
+  const selectedEntry = visibleRange.dates.find((d) => d.date === effectiveDate);
+  const selectedLabel = selectedEntry
+    ? `${selectedEntry.isToday ? 'Today' : selectedEntry.weekday}, ${selectedEntry.shortLabel}`
+    : effectiveDate;
 
   return (
     <PageLayout
@@ -94,6 +159,16 @@ function Games() {
       accentColor="#457b9d"
       bannerImage="/images/games.png"
     >
+      <NBADateStrip
+        dates={visibleRange.dates}
+        selectedDate={effectiveDate}
+        todayDate={visibleRange.today}
+        timezoneAbbr={timezoneAbbr}
+        onSelectDate={handleSelectDate}
+        onJumpToday={() => handleSelectDate(visibleRange.today)}
+        loading={loading}
+      />
+
       <div className="search-bar" id="games-search">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
           <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="2" />
@@ -103,10 +178,7 @@ function Games() {
           type="text"
           placeholder="Search by team name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setVisibleCount(GAMES_PAGE_SIZE);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
         />
       </div>
 
@@ -117,10 +189,7 @@ function Games() {
               type="button"
               key={s}
               className={`filter-tab ${activeStatus === s ? 'active' : ''}`}
-              onClick={() => {
-                setActiveStatus(s);
-                setVisibleCount(GAMES_PAGE_SIZE);
-              }}
+              onClick={() => setActiveStatus(s)}
               id={`filter-game-${s.toLowerCase()}`}
             >
               {statusLabels[s]}
@@ -129,7 +198,7 @@ function Games() {
         </div>
         {lastUpdated && (
           <span className="games-last-updated">
-            Updated {lastUpdated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {selectedLabel} • Updated {lastUpdated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </span>
         )}
       </div>
@@ -155,67 +224,65 @@ function Games() {
             Retry
           </button>
         </div>
-      ) : visibleGames.length > 0 ? (
-        <>
-          <div className="data-cards" id="games-list">
-            {visibleGames.map((game) => (
-              <Link to={`/nba/games/${game.id}`} className="data-card game-card game-card-link" key={game.id} id={`game-${game.id}`}>
+      ) : filtered.length > 0 ? (
+        <div className="data-cards" id="games-list">
+          {filtered.map((game) => {
+            const awayLogo = game.awayLogo || teamLogos[game.awayAbbr];
+            const homeLogo = game.homeLogo || teamLogos[game.homeAbbr];
+            const statusUpper = String(game.status || '').toUpperCase();
+            const showScores = statusUpper === 'FINAL' || statusUpper === 'LIVE';
+
+            return (
+              <Link
+                to={`/nba/games/${game.id}`}
+                className="data-card game-card game-card-link"
+                key={game.id}
+                id={`game-${game.id}`}
+                aria-label={`${game.away} at ${game.home}`}
+              >
                 <div className="game-date">
-                  {game.status === 'UPCOMING'
+                  {statusUpper === 'UPCOMING'
                     ? formatDateTime(game, { includeWeekday: true, includeYear: true })
                     : formatDate(game, { includeWeekday: true, includeYear: true })}
                 </div>
-                <div className="game-matchup">
-                  <div className="game-team">
-                    <span className="game-team-name">{game.away}</span>
-                    {/* BUG-007: Show scores for both Final and Live games */}
-                    {(['FINAL', 'LIVE'].includes(String(game.status).toUpperCase())) && (
-                      <span className={`game-score ${game.awayScore > game.homeScore ? 'winner' : ''}`}>
-                        {game.awayScore}
-                      </span>
-                    )}
-                  </div>
+                <div className="game-matchup nba-centered-matchup">
+                  <TeamLogo src={awayLogo} name={game.away} abbr={game.awayAbbr} />
+                  {showScores && (
+                    <span className={`game-score ${game.awayScore > game.homeScore ? 'winner' : ''}`}>
+                      {game.awayScore}
+                    </span>
+                  )}
                   <span className="game-vs">@</span>
-                  <div className="game-team">
-                    <span className="game-team-name">{game.home}</span>
-                    {(['FINAL', 'LIVE'].includes(String(game.status).toUpperCase())) && (
-                      <span className={`game-score ${game.homeScore > game.awayScore ? 'winner' : ''}`}>
-                        {game.homeScore}
-                      </span>
-                    )}
-                  </div>
+                  {showScores && (
+                    <span className={`game-score ${game.homeScore > game.awayScore ? 'winner' : ''}`}>
+                      {game.homeScore}
+                    </span>
+                  )}
+                  <TeamLogo src={homeLogo} name={game.home} abbr={game.homeAbbr} />
                 </div>
                 <div className="game-meta">
-                  <span className={`game-status ${String(game.status).toLowerCase()}`}>
-                    {String(game.status).toUpperCase() === 'FINAL' ? 'FINAL' : game.status}
+                  <span className={`game-status ${statusUpper.toLowerCase()}`}>
+                    {statusUpper === 'FINAL' ? 'FINAL' : game.status}
                   </span>
                   <span className="game-arena">{game.arena}</span>
                   <span className="game-details-link">
-                    {String(game.status).toUpperCase() === 'FINAL'
+                    {statusUpper === 'FINAL'
                       ? `${game.away} ${game.awayScore} - ${game.homeScore} ${game.home}`
                       : 'View details →'}
                   </span>
                 </div>
               </Link>
-            ))}
-          </div>
-          {remainingCount > 0 && (
-            <div className="games-load-more" style={{ display: 'flex', justifyContent: 'center', marginTop: '24px' }}>
-              <button
-                type="button"
-                className="filter-tab active"
-                onClick={() => setVisibleCount((prev) => prev + GAMES_PAGE_SIZE)}
-                id="games-load-more"
-              >
-                Load more ({remainingCount} remaining)
-              </button>
-            </div>
-          )}
-        </>
+            );
+          })}
+        </div>
       ) : (
         <div className="empty-state">
           <div className="empty-state-icon">🔍</div>
-          <p className="empty-state-text">No games found matching your search</p>
+          <p className="empty-state-text">
+            {games.length === 0
+              ? `No NBA games scheduled for ${selectedLabel}`
+              : 'No games found matching your search'}
+          </p>
         </div>
       )}
     </PageLayout>

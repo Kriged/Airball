@@ -1,70 +1,146 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import { useTimezone } from '../../context/useTimezone';
 import { cachedResponseFetch } from '../../utils/cache';
 import './TeamDetail.css';
 
+function formatStat(val, decimals = 1) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+  return Number(val).toFixed(decimals);
+}
+
+function formatPct(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+  return `${Number(val).toFixed(1)}%`;
+}
+
+function formatDiff(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+  const num = Number(val);
+  if (num > 0) return `+${num.toFixed(1)}`;
+  return num.toFixed(1);
+}
+
 function TeamDetail() {
   const { teamAbbr } = useParams();
+  const abbr = (teamAbbr || '').toUpperCase();
+  return <TeamDetailContent key={abbr} abbr={abbr} />;
+}
+
+function TeamDetailContent({ abbr }) {
   const { formatDate, formatDateTime } = useTimezone();
   const [teamInfo, setTeamInfo] = useState(null);
   const [schedule, setSchedule] = useState([]);
   const [roster, setRoster] = useState([]);
   const [activeTab, setActiveTab] = useState('schedule');
-  const [loading, setLoading] = useState(true);
+  const [loadingInfo, setLoadingInfo] = useState(true);
+  const [loadingSchedule, setLoadingSchedule] = useState(true);
+  const [loadingRoster, setLoadingRoster] = useState(true);
   const [error, setError] = useState(null);
+  const [rosterError, setRosterError] = useState(null);
+  const [rosterRetryCount, setRosterRetryCount] = useState(0);
   const [schedFilter, setSchedFilter] = useState('all');
-  
+  const [expandedPlayerId, setExpandedPlayerId] = useState(null);
+
   const teamLogos = useTeamLogos('nba');
 
   useEffect(() => {
     let cancelled = false;
-    const abbr = (teamAbbr || '').toUpperCase();
 
-    // BUG-008 + BUG-012: Check res.ok and handle 404
-    Promise.all([
-      cachedResponseFetch(`/api/team/${abbr}/info`).then((r) => {
+    cachedResponseFetch(`/api/nba/team/${abbr}/info`, {
+      validate: (d) => Boolean(d && typeof d === 'object' && typeof d.wins === 'number'),
+    })
+      .then((r) => {
         if (!r.ok) {
           if (r.status === 404) throw new Error('Team not found');
           throw new Error(`HTTP error ${r.status}`);
         }
         return r.json();
-      }),
-      cachedResponseFetch(`/api/team/${abbr}/schedule`).then((r) => {
-        if (!r.ok) throw new Error(`HTTP error ${r.status}`);
-        return r.json();
-      }),
-      cachedResponseFetch(`/api/team/${abbr}/roster`).then((r) => {
-        if (!r.ok) throw new Error(`HTTP error ${r.status}`);
-        return r.json();
-      }),
-    ])
-      .then(([info, sched, rost]) => {
+      })
+      .then((info) => {
         if (cancelled) return;
-        // BUG-008: Check if the response is an error object
-        if (info && info.error) {
-          setError(info.error);
-          setLoading(false);
+        if (info?.error || !info || typeof info !== 'object' || typeof info.wins !== 'number') {
+          setError(info?.error || 'Failed to load team data');
+          setLoadingInfo(false);
           return;
         }
         setTeamInfo(info);
-        setSchedule(sched || []);
-        setRoster(rost || []);
         setError(null);
-        setLoading(false);
+        setLoadingInfo(false);
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error('Failed to load team data:', err);
+        console.error('Failed to load team info:', err);
         setError(err.message || 'Failed to load team data');
-        setLoading(false);
+        setLoadingInfo(false);
       });
 
-    return () => { cancelled = true; };
-  }, [teamAbbr]);
+    return () => {
+      cancelled = true;
+    };
+  }, [abbr]);
 
-  // BUG-008: Show error state for missing teams
+  useEffect(() => {
+    let cancelled = false;
+
+    cachedResponseFetch(`/api/nba/team/${abbr}/schedule`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP error ${r.status}`);
+        return r.json();
+      })
+      .then((sched) => {
+        if (cancelled) return;
+        setSchedule(Array.isArray(sched) ? sched : []);
+        setLoadingSchedule(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load team schedule:', err);
+        setLoadingSchedule(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [abbr]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    cachedResponseFetch(`/api/nba/team/${abbr}/roster`, {
+      validate: (d) => Array.isArray(d) && d.length > 0,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP error ${r.status}`);
+        return r.json();
+      })
+      .then((rost) => {
+        if (cancelled) return;
+        setRoster(Array.isArray(rost) ? rost : []);
+        setRosterError(null);
+        setLoadingRoster(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load team roster:', err);
+        setRosterError(err.message || 'Failed to load team roster');
+        setLoadingRoster(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [abbr, rosterRetryCount]);
+
+  const sortedRoster = useMemo(() => {
+    return [...roster].sort((a, b) => {
+      const aPpg = a?.ppg !== null && a?.ppg !== undefined ? Number(a.ppg) : -1;
+      const bPpg = b?.ppg !== null && b?.ppg !== undefined ? Number(b.ppg) : -1;
+      return bPpg - aPpg;
+    });
+  }, [roster]);
+
   if (error) {
     return (
       <main className="page-layout">
@@ -73,9 +149,9 @@ function TeamDetail() {
             <div className="empty-state">
               <div className="empty-state-icon">❌</div>
               <p className="empty-state-text">{error}</p>
-              <Link to="/standings" className="back-link" style={{ marginTop: 24, display: 'inline-flex' }}>
+              <Link to="/nba/standings" className="back-link" style={{ marginTop: 24, display: 'inline-flex' }}>
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                  <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
                 <span>Back to Standings</span>
               </Link>
@@ -86,7 +162,7 @@ function TeamDetail() {
     );
   }
 
-  if (loading || !teamInfo) {
+  if (loadingInfo || !teamInfo) {
     return (
       <main className="page-layout">
         <div className="page-content" style={{ paddingTop: 'calc(var(--nav-height) + 60px)' }}>
@@ -107,17 +183,25 @@ function TeamDetail() {
   const totalGames = wins + losses;
   const winPct = totalGames > 0 ? ((wins / totalGames) * 100).toFixed(1) : '0.0';
 
-  // Schedule filtering — BUG-017: Use uppercase status strings
-  const completedGames = schedule.filter((g) => g.status === 'FINAL');
-  const upcomingGames = schedule.filter((g) => g.status !== 'FINAL');
-  // BUG-031: Removed unused winsCount and lossesCount variables
+  const liveGames = schedule.filter((g) => g.status === 'LIVE');
+  const completedGames = schedule
+    .filter((g) => g.status === 'FINAL')
+    .sort((a, b) => (b.isoDate || b.date || '').localeCompare(a.isoDate || a.date || ''));
+  const upcomingGames = schedule
+    .filter((g) => g.status !== 'FINAL' && g.status !== 'LIVE')
+    .sort((a, b) => (a.isoDate || a.date || '').localeCompare(b.isoDate || b.date || ''));
+
+  const allScheduleGames = [
+    ...liveGames,
+    ...(upcomingGames.length > 0 ? [upcomingGames[0]] : []),
+    ...completedGames,
+  ];
 
   const filteredSchedule =
     schedFilter === 'completed' ? completedGames :
     schedFilter === 'upcoming' ? upcomingGames :
-    schedule;
+    allScheduleGames;
 
-  // Streak calculation from recent games
   const recentResults = completedGames.slice(0, 10).map((g) => g.result);
 
   return (
@@ -126,9 +210,9 @@ function TeamDetail() {
       <section className="td-header" style={{ '--team-color': accentColor }}>
         <div className="td-header-bg" />
         <div className="container td-header-content">
-          <Link to="/standings" className="back-link" id="back-to-standings">
+          <Link to="/nba/standings" className="back-link" id="back-to-standings">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span>Back to Standings</span>
           </Link>
@@ -137,22 +221,29 @@ function TeamDetail() {
             <div className="td-team-abbr" style={{ color: accentColor }}>{teamInfo.abbr}</div>
             <div className="td-team-info-block">
               <h1 className="td-team-name">
-                {teamLogos[teamInfo.abbr] && <img src={teamLogos[teamInfo.abbr]} alt="" style={{ height: '40px', verticalAlign: 'middle', marginRight: '12px' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                {teamLogos[teamInfo.abbr] && (
+                  <img
+                    src={teamLogos[teamInfo.abbr]}
+                    alt=""
+                    style={{ height: '40px', verticalAlign: 'middle', marginRight: '12px' }}
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  />
+                )}
                 {teamInfo.name}
               </h1>
               <div className="td-team-meta">
                 {teamInfo.conference && (
                   <span className="td-conf-badge">{teamInfo.conference} Conference</span>
                 )}
-                {teamInfo.rank && (
+                {teamInfo.rank ? (
                   <span className="td-rank-badge">#{teamInfo.rank} Seed</span>
-                )}
+                ) : null}
               </div>
             </div>
           </div>
 
-          {/* Stats Row */}
-          <div className="td-stats-row">
+          {/* Stats Row — Record + BFF Team Season Averages */}
+          <div className="td-stats-row" id="team-stats-row">
             <div className="td-stat-card">
               <span className="td-stat-value" style={{ color: accentColor }}>{wins}</span>
               <span className="td-stat-label">Wins</span>
@@ -179,6 +270,24 @@ function TeamDetail() {
               <span className="td-stat-value">{teamInfo.last10 || '-'}</span>
               <span className="td-stat-label">Last 10</span>
             </div>
+            <div className="td-stat-card" id="team-stat-ppg">
+              <span className="td-stat-value">{formatStat(teamInfo.ppg)}</span>
+              <span className="td-stat-label">PPG</span>
+            </div>
+            <div className="td-stat-card" id="team-stat-opp-ppg">
+              <span className="td-stat-value">{formatStat(teamInfo.oppPpg)}</span>
+              <span className="td-stat-label">OPP PPG</span>
+            </div>
+            <div className="td-stat-card" id="team-stat-diff">
+              <span
+                className={`td-stat-value ${
+                  teamInfo.diff > 0 ? 'td-win' : teamInfo.diff < 0 ? 'td-loss' : ''
+                }`}
+              >
+                {formatDiff(teamInfo.diff)}
+              </span>
+              <span className="td-stat-label">DIFF</span>
+            </div>
           </div>
 
           {/* Win percentage bar */}
@@ -202,53 +311,62 @@ function TeamDetail() {
       <section className="page-content">
         <div className="container">
           {/* Tabs */}
-          <div className="gd-tabs" id="team-detail-tabs">
+          <div className="td-tabs" id="team-detail-tabs">
             <button
-              className={`gd-tab ${activeTab === 'schedule' ? 'active' : ''}`}
+              type="button"
+              className={`td-tab ${activeTab === 'schedule' ? 'active' : ''}`}
               onClick={() => setActiveTab('schedule')}
               id="tab-schedule"
             >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <rect x="2" y="3" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5"/>
-                <line x1="2" y1="7" x2="16" y2="7" stroke="currentColor" strokeWidth="1.5"/>
-                <line x1="6" y1="1" x2="6" y2="5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                <line x1="12" y1="1" x2="12" y2="5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <rect x="2" y="3" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
+                <line x1="2" y1="7" x2="16" y2="7" stroke="currentColor" strokeWidth="1.5" />
+                <line x1="6" y1="1" x2="6" y2="5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <line x1="12" y1="1" x2="12" y2="5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
               Schedule & Results
             </button>
             <button
-              className={`gd-tab ${activeTab === 'roster' ? 'active' : ''}`}
+              type="button"
+              className={`td-tab ${activeTab === 'roster' ? 'active' : ''}`}
               onClick={() => setActiveTab('roster')}
               id="tab-roster"
             >
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <circle cx="9" cy="5" r="3" stroke="currentColor" strokeWidth="1.5"/>
-                <path d="M3 16c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                <circle cx="9" cy="5" r="3" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M3 16c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
-              Roster
+              {loadingRoster ? 'Players & Stats' : `Players & Stats (${sortedRoster.length})`}
             </button>
           </div>
 
           {/* Schedule Tab */}
           {activeTab === 'schedule' && (
             <div className="td-schedule animate-fade-in" id="schedule-panel">
-              {/* Sub-filters */}
               <div className="td-sched-filters">
                 <button
+                  type="button"
                   className={`td-sched-filter ${schedFilter === 'all' ? 'active' : ''}`}
                   onClick={() => setSchedFilter('all')}
-                >All ({schedule.length})</button>
+                >
+                  All ({allScheduleGames.length})
+                </button>
                 <button
+                  type="button"
                   className={`td-sched-filter ${schedFilter === 'completed' ? 'active' : ''}`}
                   onClick={() => setSchedFilter('completed')}
-                >Completed ({completedGames.length})</button>
+                >
+                  Completed ({completedGames.length})
+                </button>
                 <button
+                  type="button"
                   className={`td-sched-filter ${schedFilter === 'upcoming' ? 'active' : ''}`}
                   onClick={() => setSchedFilter('upcoming')}
-                >Upcoming ({upcomingGames.length})</button>
+                >
+                  Upcoming ({upcomingGames.length})
+                </button>
               </div>
 
-              {/* Recent form */}
               {recentResults.length > 0 && (
                 <div className="td-recent-form">
                   <span className="td-form-label">Recent Form</span>
@@ -260,10 +378,15 @@ function TeamDetail() {
                 </div>
               )}
 
-              {filteredSchedule.length > 0 ? (
+              {loadingSchedule && schedule.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏀</div>
+                  <p className="empty-state-text">Loading team schedule...</p>
+                </div>
+              ) : filteredSchedule.length > 0 ? (
                 <div className="td-games-list">
                   {filteredSchedule.map((game) => {
-                    const isHome = game.homeAbbr === teamAbbr.toUpperCase();
+                    const isHome = game.homeAbbr === abbr;
                     const opponent = isHome ? game.away : game.home;
                     const oppAbbr = isHome ? game.awayAbbr : game.homeAbbr;
                     const teamScore = isHome ? game.homeScore : game.awayScore;
@@ -271,7 +394,7 @@ function TeamDetail() {
 
                     return (
                       <Link
-                        to={`/games/${game.id}`}
+                        to={`/nba/games/${game.id}`}
                         className="td-game-row"
                         key={game.id}
                         id={`team-game-${game.id}`}
@@ -285,7 +408,14 @@ function TeamDetail() {
                         <div className="td-game-opponent">
                           <span className="td-opp-abbr">{oppAbbr}</span>
                           <span className="td-opp-name">
-                            {teamLogos[oppAbbr] && <img src={teamLogos[oppAbbr]} alt="" className="table-team-logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                            {teamLogos[oppAbbr] && (
+                              <img
+                                src={teamLogos[oppAbbr]}
+                                alt=""
+                                className="table-team-logo"
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                              />
+                            )}
                             {opponent}
                           </span>
                         </div>
@@ -299,6 +429,15 @@ function TeamDetail() {
                             <div className={`td-game-result ${game.result === 'W' ? 'win' : 'loss'}`}>
                               {game.result}
                             </div>
+                          </>
+                        ) : game.status === 'LIVE' ? (
+                          <>
+                            <div className="td-game-score">
+                              <span>{teamScore ?? '—'}</span>
+                              <span className="td-score-sep">-</span>
+                              <span>{oppScore ?? '—'}</span>
+                            </div>
+                            <div className="td-game-result live">LIVE</div>
                           </>
                         ) : (
                           <>
@@ -322,41 +461,97 @@ function TeamDetail() {
             </div>
           )}
 
-          {/* Roster Tab */}
+          {/* Hydrated Roster & Season Stats Tab */}
           {activeTab === 'roster' && (
             <div className="td-roster animate-fade-in" id="roster-panel">
-              {roster.length > 0 ? (
-                <div className="gd-table-wrapper">
-                  <table className="gd-table" id="roster-table">
+              {loadingRoster ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏀</div>
+                  <p className="empty-state-text">Loading team roster and season stats...</p>
+                </div>
+              ) : rosterError && roster.length === 0 ? (
+                <div className="empty-state">
+                  <div className="empty-state-icon">❌</div>
+                  <p className="empty-state-text">{rosterError}</p>
+                  <button
+                    type="button"
+                    className="back-link"
+                    style={{ marginTop: 16 }}
+                    onClick={() => {
+                      setLoadingRoster(true);
+                      setRosterError(null);
+                      setRosterRetryCount((c) => c + 1);
+                    }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : sortedRoster.length > 0 ? (
+                <div className="td-table-wrapper">
+                  <table className="td-table" id="roster-table">
                     <thead>
                       <tr>
                         <th style={{ textAlign: 'center' }}>#</th>
                         <th style={{ textAlign: 'left' }}>Player</th>
                         <th>POS</th>
-                        <th>HT</th>
-                        <th>WT</th>
-                        <th>AGE</th>
-                        <th>EXP</th>
+                        <th>PPG</th>
+                        <th>RPG</th>
+                        <th>APG</th>
+                        <th>FG%</th>
+                        <th>3P%</th>
+                        <th>FT%</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {roster.map((player, idx) => (
-                        <tr key={player.id || idx}>
-                          <td style={{ textAlign: 'center' }}>
-                            <span className="td-jersey" style={{ color: accentColor }}>{player.number || '—'}</span>
-                          </td>
-                          <td style={{ textAlign: 'left' }}>
-                            <span className="gd-player-name">{player.name}</span>
-                          </td>
-                          <td>
-                            <span className="td-pos-badge">{player.pos}</span>
-                          </td>
-                          <td>{player.height || '—'}</td>
-                          <td>{player.weight ? `${player.weight}` : '—'}</td>
-                          <td>{player.age || '—'}</td>
-                          <td>{player.experience > 0 ? `${player.experience} yr${player.experience !== 1 ? 's' : ''}` : 'R'}</td>
-                        </tr>
-                      ))}
+                      {sortedRoster.map((player, idx) => {
+                        const rowKey = String(player.id || `${player.name}-${idx}`);
+                        const isExpanded = expandedPlayerId === rowKey;
+                        const expLabel = player.experience > 0
+                          ? `${player.experience} yr${player.experience !== 1 ? 's' : ''}`
+                          : 'R';
+
+                        return (
+                          <tr
+                            key={rowKey}
+                            className={`td-roster-row ${isExpanded ? 'is-expanded' : ''}`}
+                            onClick={() => setExpandedPlayerId(isExpanded ? null : rowKey)}
+                          >
+                            <td style={{ textAlign: 'center' }}>
+                              <span className="td-jersey" style={{ color: accentColor }}>{player.number || '—'}</span>
+                            </td>
+                            <td style={{ textAlign: 'left' }}>
+                              <button
+                                type="button"
+                                className="td-player-toggle"
+                                aria-expanded={isExpanded}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedPlayerId(isExpanded ? null : rowKey);
+                                }}
+                              >
+                                <span className="td-player-name">{player.name}</span>
+                              </button>
+                              {isExpanded && (
+                                <div className="td-player-bio-drawer" id={`player-bio-${rowKey}`}>
+                                  <span>HT {player.height || '—'}</span>
+                                  <span>WT {player.weight || '—'}</span>
+                                  <span>AGE {player.age || '—'}</span>
+                                  <span>EXP {expLabel}</span>
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <span className="td-pos-badge">{player.pos}</span>
+                            </td>
+                            <td className="td-stat-cell">{formatStat(player.ppg)}</td>
+                            <td className="td-stat-cell">{formatStat(player.rpg)}</td>
+                            <td className="td-stat-cell">{formatStat(player.apg)}</td>
+                            <td className="td-stat-cell">{formatPct(player.fgPct)}</td>
+                            <td className="td-stat-cell">{formatPct(player.fg3Pct)}</td>
+                            <td className="td-stat-cell">{formatPct(player.ftPct)}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

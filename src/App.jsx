@@ -8,12 +8,9 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 // Lazy-loaded NBA Pages
 const Home = lazy(() => import('./pages/nba/NBAHome'));
-const Players = lazy(() => import('./pages/nba/NBAPlayers'));
 const Games = lazy(() => import('./pages/nba/NBAGames'));
 const GameDetail = lazy(() => import('./pages/nba/NBAGameDetail'));
 const TeamDetail = lazy(() => import('./pages/nba/NBATeamDetail'));
-const Stats = lazy(() => import('./pages/nba/NBAStats'));
-const Seasons = lazy(() => import('./pages/nba/NBASeasons'));
 const Standings = lazy(() => import('./pages/nba/NBAStandings'));
 
 // Lazy-loaded NFL Pages
@@ -22,9 +19,6 @@ const NFLGames = lazy(() => import('./pages/nfl/NFLGames'));
 const NFLGameDetail = lazy(() => import('./pages/nfl/NFLGameDetail'));
 const NFLTeamDetail = lazy(() => import('./pages/nfl/NFLTeamDetail'));
 const NFLStandings = lazy(() => import('./pages/nfl/NFLStandings'));
-const NFLPlayers = lazy(() => import('./pages/nfl/NFLPlayers'));
-const NFLStats = lazy(() => import('./pages/nfl/NFLStats'));
-const NFLSeasons = lazy(() => import('./pages/nfl/NFLSeasons'));
 
 // Lazy-loaded UFC Pages
 const UFCHome = lazy(() => import('./pages/ufc/UFCHome'));
@@ -70,17 +64,17 @@ function AppRoutes() {
           <Route path="/nba/games" element={<Games />} />
           <Route path="/nba/games/:gameId" element={<GameDetail />} />
           <Route path="/nba/standings" element={<Standings />} />
-          <Route path="/nba/players" element={<Players />} />
-          <Route path="/nba/stats" element={<Stats />} />
-          <Route path="/nba/seasons" element={<Seasons />} />
+          <Route path="/nba/players" element={<Navigate to="/nba/standings" replace />} />
+          <Route path="/nba/stats" element={<Navigate to="/nba/standings" replace />} />
+          <Route path="/nba/seasons" element={<Navigate to="/nba/standings" replace />} />
           <Route path="/nba/teams/:teamAbbr" element={<TeamDetail />} />
 
           {/* Legacy NBA routes — redirect for backward compatibility */}
-          <Route path="/players" element={<Navigate to="/nba/players" replace />} />
+          <Route path="/players" element={<Navigate to="/nba/standings" replace />} />
           <Route path="/games" element={<Navigate to="/nba/games" replace />} />
           <Route path="/games/:gameId" element={<GameDetail />} />
-          <Route path="/stats" element={<Navigate to="/nba/stats" replace />} />
-          <Route path="/seasons" element={<Navigate to="/nba/seasons" replace />} />
+          <Route path="/stats" element={<Navigate to="/nba/standings" replace />} />
+          <Route path="/seasons" element={<Navigate to="/nba/standings" replace />} />
           <Route path="/standings" element={<Navigate to="/nba/standings" replace />} />
           <Route path="/teams/:teamAbbr" element={<TeamDetail />} />
 
@@ -89,9 +83,9 @@ function AppRoutes() {
           <Route path="/nfl/games" element={<NFLGames />} />
           <Route path="/nfl/games/:gameId" element={<NFLGameDetail />} />
           <Route path="/nfl/standings" element={<NFLStandings />} />
-          <Route path="/nfl/players" element={<NFLPlayers />} />
-          <Route path="/nfl/stats" element={<NFLStats />} />
-          <Route path="/nfl/seasons" element={<NFLSeasons />} />
+          <Route path="/nfl/players" element={<Navigate to="/nfl/standings" replace />} />
+          <Route path="/nfl/stats" element={<Navigate to="/nfl/standings" replace />} />
+          <Route path="/nfl/seasons" element={<Navigate to="/nfl/standings" replace />} />
           <Route path="/nfl/teams/:teamAbbr" element={<NFLTeamDetail />} />
 
           {/* === UFC Routes === */}

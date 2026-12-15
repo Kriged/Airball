@@ -37,8 +37,9 @@ function isFallbackPayload(data) {
  * render its last known response without waiting on the network.
  */
 export async function cachedFetch(url, options = {}) {
-  const { force = false, ...fetchOptions } = options;
-  const cached = readPersistentCache(url);
+  const { force = false, validate, ...fetchOptions } = options;
+  const rawCached = readPersistentCache(url);
+  const cached = rawCached && (!validate || validate(rawCached.data)) ? rawCached : null;
 
   if (!force && cached && Date.now() - cached.timestamp < MEMORY_TTL_MS) {
     return cached.data;
@@ -61,7 +62,9 @@ export async function cachedFetch(url, options = {}) {
       }
       const data = await response.json();
       if (isFallbackPayload(data) && cached?.data) return cached.data;
-      writePersistentCache(url, data);
+      if (!validate || validate(data)) {
+        writePersistentCache(url, data);
+      }
       return data;
     })
     .catch((error) => {

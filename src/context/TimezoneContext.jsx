@@ -11,6 +11,8 @@ import {
   formatBoutTime,
   getDateInTimezone,
   getDateCarouselLabels,
+  getVisibleDateRange,
+  clampDateToRange,
   POPULAR_TIMEZONES,
 } from '../utils/timezone';
 
@@ -72,9 +74,16 @@ export function TimezoneProvider({ children }) {
 
   const dateCarouselLabels = useMemo(() => getDateCarouselLabels(timezone), [timezone]);
 
+  const visibleRange = useMemo(() => getVisibleDateRange(-7, 7, timezone), [timezone]);
+
   const getDateForFilter = useCallback(
     (offsetDays) => getDateInTimezone(offsetDays, timezone),
     [timezone]
+  );
+
+  const clampToVisibleRange = useCallback(
+    (dateStr) => clampDateToRange(dateStr, visibleRange.minDate, visibleRange.maxDate, visibleRange.today),
+    [visibleRange]
   );
 
   const value = useMemo(
@@ -88,6 +97,8 @@ export function TimezoneProvider({ children }) {
       formatDateTime,
       formatBout,
       dateCarouselLabels,
+      visibleRange,
+      clampToVisibleRange,
       getDateForFilter,
       getDateInTimezone: (offset) => getDateInTimezone(offset, timezone),
       popularTimezones: POPULAR_TIMEZONES,
@@ -103,6 +114,8 @@ export function TimezoneProvider({ children }) {
       formatDateTime,
       formatBout,
       dateCarouselLabels,
+      visibleRange,
+      clampToVisibleRange,
       getDateForFilter,
     ]
   );

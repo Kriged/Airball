@@ -101,7 +101,7 @@ function Standings() {
                   </span>
                 </td>
                 <td className="team-name">
-                  <Link to={`/teams/${team.abbr}`} className="td-team-link">
+                  <Link to={`/nba/teams/${team.abbr}`} className="td-team-link">
                     {teamLogos[team.abbr] ? <img src={teamLogos[team.abbr]} alt="" className="table-team-logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}
                     {team.team}
                   </Link>

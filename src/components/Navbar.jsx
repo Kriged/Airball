@@ -7,6 +7,11 @@ import SettingsModal from './SettingsModal';
 import TimezoneSelector from './TimezoneSelector';
 import './Navbar.css';
 
+const DEPRECATED_PATHS = {
+  nba: new Set(['players', 'stats', 'seasons']),
+  nfl: new Set(['players', 'stats', 'seasons']),
+};
+
 // Build searchable items dynamically based on sport
 function buildSearchItems(activeSport) {
   const items = [];
@@ -15,6 +20,9 @@ function buildSearchItems(activeSport) {
   const config = SPORTS[activeSport];
   if (config) {
     config.navItems.forEach(nav => {
+      if (DEPRECATED_PATHS[activeSport]?.has(nav.path)) {
+        return;
+      }
       items.push({
         label: `${config.name} ${nav.label}`,
         path: `/${activeSport}/${nav.path}`,
@@ -204,7 +212,11 @@ function Navbar() {
               </svg>
               <input
                 type="text" className="nav-search-input"
-                placeholder={`Search ${sportConfig.hasTeams ? 'teams, ' : ''}${sportConfig.athleteLabel?.toLowerCase() || 'athletes'}...`}
+                placeholder={
+                  activeSport === 'nba' || activeSport === 'nfl'
+                    ? `Search ${sportConfig.name} teams, games, standings...`
+                    : `Search ${sportConfig.hasTeams ? 'teams, ' : ''}${sportConfig.athleteLabel?.toLowerCase() || 'athletes'}...`
+                }
                 value={query} onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setTimeout(() => setIsFocused(false), 200)}

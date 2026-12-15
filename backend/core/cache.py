@@ -97,7 +97,7 @@ class Cache:
             }
             self._persist_locked()
 
-    def get_with_swr(self, key, compute_fn, ttl=60, swr_ttl=3600):
+    def get_with_swr(self, key, compute_fn, ttl=60, swr_ttl=3600, ttl_resolver=None):
         with self.lock:
             entry = self.store.get(key)
             now = time.time()
@@ -111,11 +111,12 @@ class Cache:
                         self.refreshing.add(key)
                         stale_value = entry['value']
 
-                        def _bg_refresh(k=key, fn=compute_fn, t=ttl, s=swr_ttl):
+                        def _bg_refresh(k=key, fn=compute_fn, t=ttl, s=swr_ttl, resolver=ttl_resolver):
                             try:
                                 val = fn()
                                 if val is not None:
-                                    self.set(k, val, ttl=t, swr_ttl=s)
+                                    resolved_t, resolved_s = resolver(val) if resolver else (t, s)
+                                    self.set(k, val, ttl=resolved_t, swr_ttl=resolved_s)
                             finally:
                                 with self.lock:
                                     self.refreshing.discard(k)
@@ -145,7 +146,8 @@ class Cache:
         try:
             val = compute_fn()
             if val is not None:
-                self.set(key, val, ttl=ttl, swr_ttl=swr_ttl)
+                resolved_t, resolved_s = ttl_resolver(val) if ttl_resolver else (ttl, swr_ttl)
+                self.set(key, val, ttl=resolved_t, swr_ttl=resolved_s)
             return val
         finally:
             if not wait:

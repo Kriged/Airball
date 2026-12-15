@@ -75,6 +75,28 @@ def add_vercel_edge_cache_headers(response):
             if pattern in request.path:
                 s_maxage, stale = values
                 break
+
+        # Partition edge SWR cache lifetimes for date-scoped NBA scoreboard requests
+        date_param = request.args.get("date")
+        if "/games/today" in request.path and date_param:
+            clean = date_param.replace("-", "")
+            if len(clean) == 8 and clean.isdigit():
+                try:
+                    import zoneinfo
+                    tz_param = request.args.get("tz")
+                    try:
+                        tz = zoneinfo.ZoneInfo(tz_param) if tz_param else zoneinfo.ZoneInfo("America/New_York")
+                    except Exception:
+                        tz = zoneinfo.ZoneInfo("America/New_York")
+                    target_date = datetime.date(int(clean[:4]), int(clean[4:6]), int(clean[6:8]))
+                    today_in_tz = datetime.datetime.now(tz).date()
+                    if target_date < today_in_tz:
+                        s_maxage, stale = 1800, 86400
+                    elif target_date > today_in_tz:
+                        s_maxage, stale = 300, 1800
+                except ValueError:
+                    pass
+
         response.headers["Cache-Control"] = (
             f"public, max-age=15, s-maxage={s_maxage}, stale-while-revalidate={stale}"
         )

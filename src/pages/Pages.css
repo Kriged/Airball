@@ -535,3 +535,35 @@
     font-size: 0.85rem;
   }
 }
+
+/* --- NBA Games Centered Matchup --- */
+.game-matchup.nba-centered-matchup {
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+}
+
+.nba-card-team-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.nba-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: #141414;
+  border: 1px solid #242424;
+  color: #e5e5e5;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}

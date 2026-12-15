@@ -5,6 +5,7 @@ Extracted from the original monolithic app.py.
 """
 import datetime
 import re
+import threading
 from flask import jsonify, request
 from backend.core.provider_client import ProviderUnavailableError, session
 import concurrent.futures
@@ -125,6 +126,205 @@ def _safe_int(value, default=0):
         return int(float(value))
     except (TypeError, ValueError):
         return default
+
+
+def _safe_float(value, default=None):
+    if value is None or value == '' or value == '--':
+        return default
+    if isinstance(value, dict):
+        value = value.get('value', value.get('displayValue'))
+        if value is None or value == '' or value == '--':
+            return default
+    if isinstance(value, str):
+        value = value.strip().rstrip('%')
+        if not value or value == '--':
+            return default
+    try:
+        num = float(value)
+        return num if num == num else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _extract_team_season_averages(stat_entries, wins=0, losses=0):
+    """Extract team PPG, opponent PPG, and point differential from ESPN stat entries."""
+    by_name = {}
+    for s in stat_entries or []:
+        name = s.get('name')
+        if name:
+            val = _safe_float(s.get('value'))
+            if val is None:
+                val = _safe_float(s.get('displayValue'))
+            if val is not None:
+                by_name[name] = val
+
+    games_played = by_name.get('gamesPlayed')
+    if not games_played or games_played <= 0:
+        games_played = wins + losses
+
+    ppg = by_name.get('avgPointsFor')
+    if ppg is None and games_played > 0 and by_name.get('pointsFor') is not None:
+        ppg = by_name['pointsFor'] / games_played
+
+    opp_ppg = by_name.get('avgPointsAgainst')
+    if opp_ppg is None and games_played > 0 and by_name.get('pointsAgainst') is not None:
+        opp_ppg = by_name['pointsAgainst'] / games_played
+
+    diff = by_name.get('differential')
+    if diff is None:
+        diff = by_name.get('avgPointDifferential')
+    if diff is None:
+        diff = by_name.get('pointDifferential')
+    if diff is None and ppg is not None and opp_ppg is not None:
+        diff = ppg - opp_ppg
+
+    return {
+        'ppg': round(ppg, 1) if ppg is not None else None,
+        'oppPpg': round(opp_ppg, 1) if opp_ppg is not None else None,
+        'diff': round(diff, 1) if diff is not None else None,
+    }
+
+
+def _build_player_stat_line(stats_dict):
+    """Normalize an athlete stat dictionary into BFF season averages and shooting splits."""
+    if not stats_dict:
+        return None
+    ppg = _safe_float(stats_dict.get('avgPoints'))
+    rpg = _safe_float(stats_dict.get('avgRebounds'))
+    apg = _safe_float(stats_dict.get('avgAssists'))
+    fg_pct = _safe_float(stats_dict.get('fieldGoalPct', stats_dict.get('fieldGoalsPct')))
+    fg3_pct = _safe_float(stats_dict.get('threePointFieldGoalPct', stats_dict.get('threePointPct')))
+    ft_pct = _safe_float(stats_dict.get('freeThrowPct', stats_dict.get('freeThrowsPct')))
+
+    if all(v is None for v in (ppg, rpg, apg, fg_pct, fg3_pct, ft_pct)):
+        return None
+
+    return {
+        'ppg': round(ppg, 1) if ppg is not None else None,
+        'rpg': round(rpg, 1) if rpg is not None else None,
+        'apg': round(apg, 1) if apg is not None else None,
+        'fgPct': round(fg_pct, 1) if fg_pct is not None else None,
+        'fg3Pct': round(fg3_pct, 1) if fg3_pct is not None else None,
+        'ftPct': round(ft_pct, 1) if ft_pct is not None else None,
+    }
+
+
+def _parse_overview_statistics(stats_node):
+    """Parse ESPN athlete overview/statistics structures into a normalized stat line."""
+    if not isinstance(stats_node, dict):
+        return None
+
+    collected = {}
+
+    def _consume_categories(categories):
+        for cat in categories or []:
+            if not isinstance(cat, dict):
+                continue
+            for st in cat.get('stats', []) or []:
+                if isinstance(st, dict) and st.get('name'):
+                    val = _safe_float(st.get('value'))
+                    if val is None:
+                        val = _safe_float(st.get('displayValue'))
+                    if val is not None:
+                        collected[st['name']] = val
+
+    # Shape 1: statistics.splits -> list of split dicts or dict with categories
+    splits = stats_node.get('splits')
+    if isinstance(splits, list):
+        season_split = next(
+            (sp for sp in splits if isinstance(sp, dict) and sp.get('type') == 'season'),
+            splits[0] if splits else None,
+        )
+        if isinstance(season_split, dict):
+            _consume_categories(season_split.get('categories'))
+            if not collected and isinstance(season_split.get('stats'), list) and isinstance(stats_node.get('names'), list):
+                names = stats_node['names']
+                values = season_split['stats']
+                for i in range(min(len(names), len(values))):
+                    val = _safe_float(values[i])
+                    if val is not None:
+                        collected[names[i]] = val
+    elif isinstance(splits, dict):
+        _consume_categories(splits.get('categories'))
+
+    # Shape 2: direct statistics.categories
+    if not collected and isinstance(stats_node.get('categories'), list):
+        _consume_categories(stats_node.get('categories'))
+
+    return _build_player_stat_line(collected)
+
+
+def _fetch_byathlete_stats_page(page):
+    url = (
+        'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/'
+        f'statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page={page}&limit=250&sort=offensive.avgPoints%3Adesc'
+    )
+    return session.get(url, timeout=8).json()
+
+
+def _fetch_byathlete_stats_map():
+    """Fetch league-wide ESPN NBA player season averages keyed by athlete ID."""
+    stats_map = {}
+    pages_data = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        future_map = {executor.submit(_fetch_byathlete_stats_page, page): page for page in (1, 2)}
+        for fut in concurrent.futures.as_completed(future_map):
+            page = future_map[fut]
+            try:
+                pages_data[page] = fut.result()
+            except Exception as e:
+                if page == 1:
+                    print(f"[NBA] Failed to fetch byathlete stats map: {e}")
+
+    for page in (1, 2):
+        d = pages_data.get(page)
+        if not d:
+            continue
+        global_cats = {c['name']: c.get('names', []) for c in d.get('categories', []) if c.get('name')}
+        athletes = d.get('athletes') or []
+        for entry in athletes:
+            ath = entry.get('athlete') or {}
+            ath_id = ath.get('id')
+            if not ath_id:
+                continue
+            raw_stats = {}
+            for cat_data in entry.get('categories', []) or []:
+                names = global_cats.get(cat_data.get('name'), [])
+                values = cat_data.get('values', [])
+                for i in range(min(len(names), len(values))):
+                    val = _safe_float(values[i])
+                    if val is not None:
+                        raw_stats[names[i]] = val
+            parsed = _build_player_stat_line(raw_stats)
+            if parsed:
+                stats_map[str(ath_id)] = parsed
+
+    return stats_map
+
+
+def _get_byathlete_stats_map(cache):
+    if cache is None:
+        return _fetch_byathlete_stats_map()
+    try:
+        return cache.get_with_swr(
+            'nba:byathlete_stats_v1',
+            lambda: _fetch_byathlete_stats_map() or None,
+            ttl=1800,
+            swr_ttl=86400,
+        ) or {}
+    except Exception:
+        return {}
+
+
+def _fetch_athlete_overview_stats(athlete_id):
+    if not athlete_id:
+        return None
+    url = f'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/{athlete_id}/overview'
+    try:
+        d = session.get(url, timeout=6).json()
+        return _parse_overview_statistics(d.get('statistics'))
+    except Exception:
+        return None
 
 
 def _map_game_status(status_type):
@@ -407,8 +607,20 @@ def compute_today_games(cache, date_str=None, tz_name=None):
 
 
 
-def compute_standings():
-    d = session.get('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings', timeout=10).json()
+def _get_standings_raw(cache):
+    url = 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings'
+    if cache is None:
+        return session.get(url, timeout=10).json()
+    return cache.get_with_swr(
+        'nba:standings_raw_v1',
+        lambda: session.get(url, timeout=10).json(),
+        ttl=300,
+        swr_ttl=3600,
+    )
+
+
+def compute_standings(cache=None):
+    d = _get_standings_raw(cache)
     standings = {'Eastern': [], 'Western': []}
     for conf in d.get('children', []):
         c_name = 'Eastern' if 'Eastern' in conf['name'] else 'Western'
@@ -586,6 +798,68 @@ def compute_games_list():
     return games
 
 
+def _resolve_nba_date_cache_policy(date_str=None, tz_name=None):
+    """Partition NBA date caches by past/today/upcoming in the target timezone."""
+    import zoneinfo
+
+    tz = None
+    if tz_name:
+        try:
+            tz = zoneinfo.ZoneInfo(tz_name)
+        except Exception:
+            tz = None
+    effective_tz = tz or zoneinfo.ZoneInfo('America/New_York')
+    today_in_tz = datetime.datetime.now(effective_tz).date()
+
+    target_date = today_in_tz
+    if date_str:
+        clean = date_str.replace('-', '')
+        if len(clean) == 8 and clean.isdigit():
+            target_date = datetime.date(int(clean[:4]), int(clean[4:6]), int(clean[6:8]))
+
+    iso_date = target_date.strftime('%Y-%m-%d')
+    if not date_str and not tz_name:
+        cache_key = 'nba:today_games'
+    elif date_str and not tz_name:
+        cache_key = f'nba:games_by_date_{iso_date}'
+    else:
+        cache_key = f'nba:games_{iso_date}_{tz_name or "default"}'
+
+    if target_date < today_in_tz:
+        bucket = 'past'
+        default_ttl, default_swr = 21600, 86400
+
+        def ttl_resolver(games):
+            if isinstance(games, list) and len(games) > 0:
+                if all(str(g.get('status', '')).upper() in ('FINAL', 'POSTPONED') for g in games):
+                    return 21600, 86400
+                return 30, 300
+            if (today_in_tz - target_date).days >= 1:
+                return 3600, 86400
+            return 60, 600
+    elif target_date == today_in_tz:
+        bucket = 'today'
+        default_ttl, default_swr = 20, 300
+
+        def ttl_resolver(_games):
+            return 20, 300
+    else:
+        bucket = 'upcoming'
+        default_ttl, default_swr = 600, 3600
+
+        def ttl_resolver(_games):
+            return 600, 3600
+
+    return {
+        'cache_key': cache_key,
+        'bucket': bucket,
+        'target_date': iso_date,
+        'ttl': default_ttl,
+        'swr_ttl': default_swr,
+        'ttl_resolver': ttl_resolver,
+    }
+
+
 def register_routes(app, cache):
     """Register all NBA API routes under /api/nba/... and legacy /api/... aliases."""
 
@@ -596,18 +870,13 @@ def register_routes(app, cache):
         date_param = request.args.get('date')
         tz_param = request.args.get('tz')
         try:
-            if not date_param and not tz_param:
-                cache_key = 'nba:today_games'
-            elif date_param and not tz_param:
-                cache_key = f'nba:games_by_date_{date_param}'
-            else:
-                cache_key = f'nba:games_{date_param or "today"}_{tz_param}'
-
+            policy = _resolve_nba_date_cache_policy(date_str=date_param, tz_name=tz_param)
             data = cache.get_with_swr(
-                cache_key,
+                policy['cache_key'],
                 lambda: compute_today_games(cache, date_str=date_param, tz_name=tz_param),
-                ttl=20,
-                swr_ttl=300
+                ttl=policy['ttl'],
+                swr_ttl=policy['swr_ttl'],
+                ttl_resolver=policy['ttl_resolver'],
             )
             return jsonify(data)
         except ProviderUnavailableError as e:
@@ -905,7 +1174,9 @@ def register_routes(app, cache):
     @app.route('/api/standings')
     def nba_standings():
         try:
-            data = cache.get_with_swr('nba:standings', compute_standings, ttl=300, swr_ttl=3600)
+            data = cache.get_with_swr('nba:standings', lambda: compute_standings(cache), ttl=300, swr_ttl=3600)
+            if cache.get('nba:byathlete_stats_v1') is None:
+                threading.Thread(target=lambda: _get_byathlete_stats_map(cache), daemon=True).start()
             return jsonify(data)
         except Exception as e:
             print("ERROR nba standings:", e)
@@ -1027,38 +1298,114 @@ def register_routes(app, cache):
         team_id = TEAM_IDS.get(abbr)
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
-        cache_key = f'nba:team_info_{abbr}'
+        cache_key = f'nba:team_info_v2_{abbr}'
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
         try:
             espn_abbr = normalize_abbr_to_espn(abbr)
-            d = session.get('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings', timeout=10).json()
             team_record = {}
-            for conf in d.get('children', []):
-                conf_name = 'Eastern' if 'Eastern' in conf['name'] else 'Western'
-                for tm in conf['standings']['entries']:
-                    if tm['team']['abbreviation'] == espn_abbr:
-                        stats = {s['name']: s['displayValue'] for s in tm['stats']}
+            try:
+                d = _get_standings_raw(cache)
+            except Exception as standings_err:
+                print(f'WARN nba standings_raw for {abbr}:', standings_err)
+                d = None
+
+            for conf in (d or {}).get('children', []):
+                conf_name = 'Eastern' if 'Eastern' in conf.get('name', '') else 'Western'
+                for tm in conf.get('standings', {}).get('entries', []):
+                    if tm.get('team', {}).get('abbreviation') == espn_abbr:
+                        stat_entries = tm.get('stats', [])
+                        stats = {s.get('name'): s.get('displayValue', '') for s in stat_entries if s.get('name')}
                         rank = 0
-                        for s in tm.get('stats', []):
+                        for s in stat_entries:
                             if s.get('type') == 'playoffseed':
                                 rank = _safe_int(s.get('value', 0))
                                 break
-                        l10 = next((s['displayValue'] for s in tm.get('stats', []) if s.get('id') == '901'), '0-0')
+                        l10 = next((s['displayValue'] for s in stat_entries if s.get('id') == '901'), '0-0')
+                        wins = _safe_int(stats.get('wins', 0))
+                        losses = _safe_int(stats.get('losses', 0))
+                        avgs = _extract_team_season_averages(stat_entries, wins=wins, losses=losses)
                         team_record = {
                             'conference': conf_name, 'rank': rank,
-                            'wins': _safe_int(stats.get('wins', 0)), 'losses': _safe_int(stats.get('losses', 0)),
+                            'wins': wins, 'losses': losses,
                             'pct': stats.get('winPercent', '.000'), 'streak': stats.get('streak', '-'),
                             'last10': l10, 'gb': stats.get('gamesBehind', '-'),
+                            **avgs,
                         }
                         break
-            result = {'abbr': abbr, 'name': TEAM_FULL_NAMES.get(abbr, abbr), 'color': TEAM_COLORS.get(abbr, '#1d3557'), **team_record}
+                if team_record:
+                    break
+
+            # Fallback to normalized cached standings if raw standings failed or omitted team
+            if not team_record:
+                cached_standings = cache.get('nba:standings')
+                if isinstance(cached_standings, dict):
+                    for conf_name in ('Eastern', 'Western'):
+                        for entry in cached_standings.get(conf_name, []) or []:
+                            if entry.get('abbr') == abbr:
+                                team_record = {
+                                    'conference': conf_name,
+                                    'rank': entry.get('rank', 0),
+                                    'wins': entry.get('wins', 0),
+                                    'losses': entry.get('losses', 0),
+                                    'pct': entry.get('pct', '.000'),
+                                    'streak': entry.get('streak', '-'),
+                                    'last10': entry.get('last10', '0-0'),
+                                    'gb': entry.get('gb', '-'),
+                                }
+                                break
+                        if team_record:
+                            break
+
+            # Fallback to team profile record stats if standings omitted record or scoring averages
+            if 'wins' not in team_record or team_record.get('ppg') is None or team_record.get('oppPpg') is None:
+                try:
+                    team_url = f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}'
+                    team_payload = session.get(team_url, timeout=8).json()
+                    record_items = ((team_payload.get('team') or {}).get('record') or {}).get('items') or []
+                    if record_items:
+                        rec_stats = record_items[0].get('stats', []) or []
+                        if 'wins' not in team_record:
+                            rec_map = {s.get('name'): s for s in rec_stats if s.get('name')}
+                            if 'wins' in rec_map or 'losses' in rec_map:
+                                w = _safe_int(rec_map.get('wins', {}).get('value', rec_map.get('wins', {}).get('displayValue')), 0)
+                                l = _safe_int(rec_map.get('losses', {}).get('value', rec_map.get('losses', {}).get('displayValue')), 0)
+                                pct_entry = rec_map.get('winPercent', {})
+                                pct_val = pct_entry.get('displayValue')
+                                if not pct_val:
+                                    pct_num = _safe_float(pct_entry.get('value'))
+                                    if pct_num is None and (w + l) > 0:
+                                        pct_num = w / (w + l)
+                                    pct_val = f'{pct_num:.3f}'.lstrip('0') if pct_num is not None else '.000'
+                                team_record['wins'] = w
+                                team_record['losses'] = l
+                                team_record['pct'] = pct_val
+                        fallback_avgs = _extract_team_season_averages(
+                            rec_stats,
+                            wins=team_record.get('wins', 0),
+                            losses=team_record.get('losses', 0),
+                        )
+                        for key in ('ppg', 'oppPpg', 'diff'):
+                            if team_record.get(key) is None and fallback_avgs.get(key) is not None:
+                                team_record[key] = fallback_avgs[key]
+                except Exception:
+                    pass
+
+            if 'wins' not in team_record:
+                return jsonify({'error': 'Team info temporarily unavailable'}), 503
+
+            result = {
+                'abbr': abbr,
+                'name': TEAM_FULL_NAMES.get(abbr, abbr),
+                'color': TEAM_COLORS.get(abbr, '#1d3557'),
+                **team_record,
+            }
             cache.set(cache_key, result, ttl=300, swr_ttl=3600)
             return jsonify(result)
         except Exception as e:
             print(f'ERROR nba team info {abbr}:', e)
-            return jsonify({'abbr': abbr, 'name': TEAM_FULL_NAMES.get(abbr, abbr), 'color': TEAM_COLORS.get(abbr, '#1d3557')})
+            return jsonify({'error': 'Team info temporarily unavailable'}), 503
 
     # --- Team Schedule ---
     @app.route('/api/nba/team/<abbr>/schedule')
@@ -1104,10 +1451,10 @@ def register_routes(app, cache):
                     'home': home.get('team', {}).get('shortDisplayName', ''),
                     'away': away.get('team', {}).get('shortDisplayName', ''),
                     'homeAbbr': h_ab, 'awayAbbr': a_ab, 'homeScore': hs, 'awayScore': asc,
-                    'status': 'FINAL' if is_done else 'UPCOMING',
+                    'status': _map_game_status((comp.get('status') or {}).get('type') or (ev.get('status') or {}).get('type') or {}),
                     'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena'), 'result': result,
                 })
-            games.sort(key=lambda x: x['date'], reverse=True)
+            games.sort(key=lambda x: x['isoDate'] or x['date'], reverse=True)
             cache.set(cache_key, games, ttl=120, swr_ttl=1800)
             return jsonify(games)
         except Exception as e:
@@ -1122,30 +1469,111 @@ def register_routes(app, cache):
         team_id = TEAM_IDS.get(abbr)
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
-        cache_key = f'nba:team_roster_{abbr}'
+        cache_key = f'nba:team_roster_v2_{abbr}'
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
         try:
-            url = f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}/roster'
-            d = session.get(url, timeout=15).json()
+            def _extract_athletes(raw_list):
+                flat = []
+                for item in (raw_list or []):
+                    if isinstance(item, dict) and isinstance(item.get('items'), list):
+                        flat.extend(a for a in item['items'] if isinstance(a, dict))
+                    elif isinstance(item, dict):
+                        flat.append(item)
+                return flat
+
+            def _fetch_roster_athletes():
+                last_err = None
+                extracted = []
+                try:
+                    url = f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}/roster'
+                    d = session.get(url, timeout=15).json()
+                    extracted = _extract_athletes((d or {}).get('athletes'))
+                except Exception as err:
+                    last_err = err
+                if not extracted:
+                    try:
+                        fallback_url = f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}?enable=roster,stats'
+                        payload = session.get(fallback_url, timeout=15).json()
+                        extracted = _extract_athletes(((payload or {}).get('team') or {}).get('athletes'))
+                    except Exception as err2:
+                        last_err = err2
+                return extracted, last_err
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                roster_future = executor.submit(_fetch_roster_athletes)
+                stats_future = executor.submit(_get_byathlete_stats_map, cache)
+                athletes, roster_error = roster_future.result()
+                try:
+                    byathlete_stats = stats_future.result() if athletes else {}
+                except Exception:
+                    byathlete_stats = {}
+
+            if not athletes and roster_error is not None:
+                return jsonify({'error': 'Team roster temporarily unavailable'}), 503
+
+            missing_ids = []
+            hydrated_stats = {}
+
+            for ath in athletes:
+                ath_id = str(ath.get('id')) if ath.get('id') is not None else ''
+                embedded = _parse_overview_statistics(ath.get('statistics'))
+                if embedded:
+                    hydrated_stats[ath_id] = embedded
+                elif ath_id and ath_id in byathlete_stats:
+                    hydrated_stats[ath_id] = byathlete_stats[ath_id]
+                elif ath_id:
+                    missing_ids.append(ath_id)
+
+            if missing_ids:
+                executor = concurrent.futures.ThreadPoolExecutor(max_workers=6)
+                try:
+                    future_map = {
+                        executor.submit(_fetch_athlete_overview_stats, aid): aid
+                        for aid in missing_ids
+                    }
+                    try:
+                        for fut in concurrent.futures.as_completed(future_map, timeout=2.5):
+                            aid = future_map[fut]
+                            try:
+                                stat_line = fut.result()
+                                if stat_line:
+                                    hydrated_stats[aid] = stat_line
+                            except Exception:
+                                pass
+                    except concurrent.futures.TimeoutError:
+                        pass
+                finally:
+                    executor.shutdown(wait=False, cancel_futures=True)
+
             players = []
-            for ath in d.get('athletes', []):
+            for ath in athletes:
+                ath_id = ath.get('id')
+                ath_key = str(ath_id) if ath_id is not None else ''
                 pos = ath.get('position', {})
                 pos_abbr = pos.get('abbreviation', 'N/A') if isinstance(pos, dict) else 'N/A'
                 exp = ath.get('experience', {})
                 exp_years = exp.get('years', 0) if isinstance(exp, dict) else 0
+                stat_line = hydrated_stats.get(ath_key) or {}
                 players.append({
-                    'id': ath.get('id'), 'name': ath.get('displayName', ''),
+                    'id': ath_id, 'name': ath.get('displayName', ''),
                     'number': ath.get('jersey', ''), 'pos': pos_abbr,
                     'height': ath.get('displayHeight', ''), 'weight': ath.get('displayWeight', ''),
                     'age': ath.get('age', ''), 'experience': exp_years,
+                    'ppg': stat_line.get('ppg'),
+                    'rpg': stat_line.get('rpg'),
+                    'apg': stat_line.get('apg'),
+                    'fgPct': stat_line.get('fgPct'),
+                    'fg3Pct': stat_line.get('fg3Pct'),
+                    'ftPct': stat_line.get('ftPct'),
                 })
-            cache.set(cache_key, players, ttl=600, swr_ttl=86400)
+            if players:
+                cache.set(cache_key, players, ttl=600, swr_ttl=86400)
             return jsonify(players)
         except Exception as e:
             print(f'ERROR nba team roster {abbr}:', e)
-            return jsonify([])
+            return jsonify({'error': 'Team roster temporarily unavailable'}), 503
 
     # Prewarm function
     def prewarm_nba():
@@ -1153,7 +1581,7 @@ def register_routes(app, cache):
             ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
             ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
             (GAMES_LIST_CACHE_KEY, compute_games_list, 300, 900),
-            ('nba:standings', compute_standings, 300, 3600),
+            ('nba:standings', lambda: compute_standings(cache), 300, 3600),
         ]
         for key, fn, ttl, swr_ttl in tasks:
             try:

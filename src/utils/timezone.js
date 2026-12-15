@@ -394,14 +394,70 @@ export function getDateInTimezone(offsetDays = 0, timeZone = getUserTimezone()) 
     const y = parseInt(parts[0], 10);
     const m = parseInt(parts[1], 10);
     const d = parseInt(parts[2], 10);
-    // Use midday UTC to prevent DST shifts from rolling over calendar day
+    // Format shifted UTC midday directly in UTC so extreme UTC+14/UTC-12 offsets cannot roll over
     const targetUtc = new Date(Date.UTC(y, m - 1, d + offsetDays, 12, 0, 0));
-    return formatter.format(targetUtc);
+    return targetUtc.toISOString().slice(0, 10);
   } catch {
     const d = new Date();
     d.setDate(d.getDate() + offsetDays);
     return d.toISOString().split('T')[0];
   }
+}
+
+/**
+ * Clamp an ISO YYYY-MM-DD date string to [minDate, maxDate].
+ */
+export function clampDateToRange(dateStr, minDate, maxDate, fallbackDate = minDate) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+    return fallbackDate;
+  }
+  const normalized = dateStr.trim();
+  if (minDate && normalized < minDate) return minDate;
+  if (maxDate && normalized > maxDate) return maxDate;
+  return normalized;
+}
+
+/**
+ * Build a bounded sliding date window [today + minOffset, today + maxOffset] in a timezone.
+ */
+export function getVisibleDateRange(minOffset = -7, maxOffset = 7, timeZone = getUserTimezone()) {
+  const tz = timeZone || getUserTimezone();
+  const today = getDateInTimezone(0, tz);
+  const minDate = getDateInTimezone(minOffset, tz);
+  const maxDate = getDateInTimezone(maxOffset, tz);
+  const dates = [];
+
+  for (let offset = minOffset; offset <= maxOffset; offset += 1) {
+    const iso = getDateInTimezone(offset, tz);
+    const [y, m, d] = iso.split('-').map(Number);
+    const utcMidday = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    let weekday = '';
+    let shortLabel = iso;
+    try {
+      weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(utcMidday);
+      shortLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(utcMidday);
+    } catch {
+      // Fallback to ISO date
+    }
+    dates.push({
+      date: iso,
+      offset,
+      weekday,
+      shortLabel,
+      isToday: offset === 0,
+      isPast: offset < 0,
+      isUpcoming: offset > 0,
+    });
+  }
+
+  return {
+    minOffset,
+    maxOffset,
+    today,
+    minDate,
+    maxDate,
+    dates,
+  };
 }
 
 /**
