@@ -2385,3 +2385,422 @@
     height: 44px;
   }
 }
+
+/* =====================================================================
+   UFC RANKINGS — Two-Halves Obsidian/Charcoal Layout
+   ===================================================================== */
+
+.ufc-rankings-shell {
+  --ufc-recessed: #050505;
+  --ufc-surface: #0a0a0a;
+  --ufc-elevated: #141414;
+  --ufc-border: #1a1a1a;
+  --ufc-border-hover: #242424;
+  --ufc-text: #e5e5e5;
+  --ufc-text-strong: #ffffff;
+  --ufc-dim: #a3a3a3;
+  --ufc-muted: #737373;
+  --ufc-win: #22c55e;
+  --ufc-font-display: var(--font-primary, 'Inter', system-ui, -apple-system, sans-serif);
+  --ufc-font-mono: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ufc-rankings-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+}
+
+.ufc-rankings-gender-btn {
+  padding: 5px 14px;
+  font-size: 0.78rem;
+}
+
+.ufc-rankings-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ufc-rankings-meta-pill {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ufc-muted);
+  background: var(--ufc-recessed);
+  border: 1px solid var(--ufc-border);
+  border-radius: 9999px;
+  padding: 4px 10px;
+}
+
+.ufc-rankings-halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.ufc-rankings-panel {
+  background: var(--ufc-surface);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ufc-rankings-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ufc-border);
+}
+
+.ufc-rankings-panel-title {
+  font-family: var(--ufc-font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ufc-text-strong);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.ufc-rankings-panel-sub {
+  font-size: 0.74rem;
+  color: var(--ufc-muted);
+  margin: 3px 0 0;
+}
+
+.ufc-rankings-count-pill {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ufc-dim);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  border-radius: 9999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.ufc-weight-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-radius: var(--radius-md, 10px);
+  padding: 4px;
+  width: 100%;
+}
+
+.ufc-weight-pill-btn {
+  padding: 4px 10px;
+  font-size: 0.72rem;
+}
+
+.ufc-rankings-spotlight {
+  background: var(--ufc-recessed);
+  border: 1px solid var(--ufc-border-hover);
+  border-radius: var(--radius-md, 10px);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ufc-rankings-spotlight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ufc-rankings-spotlight-badge {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ufc-text-strong);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border-hover);
+  border-radius: 9999px;
+  padding: 3px 9px;
+}
+
+.ufc-rankings-spotlight-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ufc-rankings-avatar {
+  border-radius: var(--radius-md, 10px);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ufc-muted);
+}
+
+.ufc-rankings-avatar.is-lg {
+  width: 68px;
+  height: 68px;
+}
+
+.ufc-rankings-avatar.is-md {
+  width: 44px;
+  height: 44px;
+}
+
+.ufc-rankings-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.ufc-rankings-avatar-fallback {
+  width: 55%;
+  height: 55%;
+}
+
+.ufc-rankings-spotlight-info {
+  flex: 1;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ufc-rankings-spotlight-name-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ufc-rankings-spotlight-name {
+  margin: 0;
+  font-family: var(--ufc-font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ufc-text-strong);
+}
+
+.ufc-rankings-spotlight-record {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ufc-dim);
+}
+
+.ufc-rankings-spotlight-nick {
+  font-size: 0.75rem;
+  color: var(--ufc-muted);
+  font-style: italic;
+}
+
+.ufc-rankings-spotlight-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ufc-rankings-meta-chip {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.66rem;
+  color: var(--ufc-dim);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  border-radius: var(--radius-sm, 6px);
+  padding: 2px 7px;
+}
+
+.ufc-rankings-compare-btn {
+  font-family: var(--ufc-font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ufc-text);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border-hover);
+  border-radius: 9999px;
+  padding: 6px 12px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ufc-rankings-compare-btn:hover {
+  background: #1c1c1c;
+  border-color: #333333;
+  color: var(--ufc-text-strong);
+}
+
+.ufc-rankings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ufc-rankings-row {
+  display: grid;
+  grid-template-columns: 34px 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--ufc-border);
+}
+
+.ufc-rankings-row:last-child {
+  border-bottom: none;
+}
+
+.ufc-rankings-rank {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ufc-dim);
+}
+
+.ufc-rankings-trend {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-align: center;
+  border-radius: var(--radius-sm, 6px);
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+
+.ufc-rankings-trend.is-up {
+  color: #22c55e;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.28);
+}
+
+.ufc-rankings-trend.is-down {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+}
+
+.ufc-rankings-trend.is-nr {
+  color: var(--ufc-text-strong);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border-hover);
+}
+
+.ufc-rankings-trend.is-flat {
+  color: var(--ufc-muted);
+}
+
+.ufc-rankings-row-main {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ufc-rankings-fighter-link,
+.ufc-rankings-fighter-name {
+  font-family: var(--ufc-font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ufc-text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ufc-rankings-fighter-link:hover {
+  color: var(--ufc-text-strong);
+  text-decoration: underline;
+}
+
+.ufc-rankings-row-nick {
+  font-size: 0.7rem;
+  color: var(--ufc-muted);
+}
+
+.ufc-rankings-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ufc-rankings-row-record {
+  font-family: var(--ufc-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  color: var(--ufc-muted);
+}
+
+.ufc-rankings-row-compare {
+  font-family: var(--ufc-font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--ufc-dim);
+  background: var(--ufc-elevated);
+  border: 1px solid var(--ufc-border);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ufc-rankings-row-compare:hover {
+  color: var(--ufc-text-strong);
+  border-color: var(--ufc-border-hover);
+}
+
+.ufc-rankings-vacant-banner,
+.ufc-rankings-panel-empty {
+  padding: 14px;
+  border-radius: var(--radius-md, 10px);
+  background: var(--ufc-recessed);
+  border: 1px dashed var(--ufc-border-hover);
+  color: var(--ufc-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+@media (max-width: 959px) {
+  .ufc-rankings-halves {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .ufc-rankings-row {
+    grid-template-columns: 30px 40px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .ufc-rankings-row-compare {
+    display: none;
+  }
+}

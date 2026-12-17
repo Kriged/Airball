@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
 import { cachedResponseFetch } from '../../utils/cache';
@@ -196,9 +196,9 @@ function UFCCompare() {
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
                 <FighterAvatar name={f1.name} />
               </div>
-              <Link to={`/ufc/fighters/${f1.id}`} style={{ fontSize: '1.2rem', fontWeight: 900, color: '#ffffff', textDecoration: 'none' }}>
+              <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#ffffff' }}>
                 {f1.name}
-              </Link>
+              </div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--court-text-muted)', marginTop: '4px' }}>
                 {f1.record}
               </div>
@@ -215,9 +215,9 @@ function UFCCompare() {
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
                 <FighterAvatar name={f2.name} />
               </div>
-              <Link to={`/ufc/fighters/${f2.id}`} style={{ fontSize: '1.2rem', fontWeight: 900, color: '#ffffff', textDecoration: 'none' }}>
+              <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#ffffff' }}>
                 {f2.name}
-              </Link>
+              </div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--court-text-muted)', marginTop: '4px' }}>
                 {f2.record}
               </div>

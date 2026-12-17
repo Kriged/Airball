@@ -195,3 +195,303 @@ def test_ufc_matchup_endpoint(client):
             assert field in fighter, f"Missing {field} on {key}"
         assert isinstance(fighter['lastFiveFights'], list)
         assert 0 < len(fighter['lastFiveFights']) <= 5
+
+
+def _sample_ufc_com_rankings_html():
+    p4p_block = """
+    <div class="view-grouping">
+      <div class="view-grouping-header"><span>Men&#039;s Pound-for-Pound</span> Top Rank</div>
+      <div class="view-grouping-content">
+        <table>
+          <caption>
+            <div class="rankings--athlete--champion">
+              <div class="info">
+                <h4>Top Rank</h4>
+                <h5><a href="/athlete/islam-makhachev">Islam Makhachev</a></h5>
+              </div>
+              <img src="https://www.ufc.com/images/islam-p4p.png" alt="Islam Makhachev" />
+            </div>
+          </caption>
+          <tbody>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">1</td>
+              <td class="views-field views-field-title"><a href="/athlete/islam-makhachev">Islam Makhachev</a></td>
+              <td class="views-field views-field-weight-class-rank-change"></td>
+            </tr>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">2</td>
+              <td class="views-field views-field-title"><a href="/athlete/jon-jones">Jon Jones</a></td>
+              <td class="views-field views-field-weight-class-rank-change"><span class="athlete-rankings--rank-increase"></span> 1</td>
+            </tr>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">3</td>
+              <td class="views-field views-field-title"><a href="/athlete/ilia-topuria">Ilia Topuria</a></td>
+              <td class="views-field views-field-weight-class-rank-change"><span class="athlete-rankings--rank-decrease">4</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    """
+    lw_block = """
+    <div class="view-grouping">
+      <div class="view-grouping-header"><span>Lightweight</span></div>
+      <div class="view-grouping-content">
+        <div class="rankings--athlete--champion">
+          <h4>Champion</h4>
+          <h5><a href="/athlete/islam-makhachev">Islam Makhachev</a></h5>
+          <img src="/images/islam-belt.png" alt="Islam Makhachev" />
+        </div>
+        <table>
+          <tbody>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">1</td>
+              <td class="views-field views-field-title"><a href="/athlete/arman-tsarukyan">Arman Tsarukyan</a></td>
+              <td class="views-field views-field-weight-class-rank-change">-</td>
+            </tr>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">2</td>
+              <td class="views-field views-field-title"><a href="/athlete/charles-oliveira">Charles Oliveira</a></td>
+              <td class="views-field views-field-weight-class-rank-change"><span class="athlete-rankings--rank-increase">1</span></td>
+            </tr>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">3</td>
+              <td class="views-field views-field-title"><a href="/athlete/justin-gaethje">Justin Gaethje</a></td>
+              <td class="views-field views-field-weight-class-rank-change"><span class="athlete-rankings--rank-decrease">4</span></td>
+            </tr>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">15</td>
+              <td class="views-field views-field-title"><a href="/athlete/paddy-pimblett">Paddy Pimblett</a></td>
+              <td class="views-field views-field-weight-class-rank-change">NR</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    """
+    lhw_block = """
+    <div class="view-grouping">
+      <div class="view-grouping-header"><span>Light Heavyweight</span></div>
+      <div class="view-grouping-content">
+        <div class="rankings--athlete--champion">
+          <h4>Interim Champion</h4>
+          <h5><a href="/athlete/magomed-ankalaev">Magomed Ankalaev</a></h5>
+          <img src="https://www.ufc.com/images/ankalaev-belt.png" alt="Magomed Ankalaev" />
+        </div>
+        <table>
+          <tbody>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">1</td>
+              <td class="views-field views-field-title"><a href="/athlete/alex-pereira">Alex Pereira</a></td>
+              <td class="views-field views-field-weight-class-rank-change">-</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    """
+    wbw_block = """
+    <div class="view-grouping">
+      <div class="view-grouping-header"><span>Women&#039;s Bantamweight</span></div>
+      <div class="view-grouping-content">
+        <div class="rankings--athlete--champion">
+          <h4>Champion</h4>
+          <h5><a href="/athlete/julianna-pena">Julianna Pena</a></h5>
+          <img src="https://www.ufc.com/images/pena-belt.png" alt="Julianna Pena" />
+        </div>
+        <table>
+          <tbody>
+            <tr>
+              <td class="views-field views-field-weight-class-rank">1</td>
+              <td class="views-field views-field-title"><a href="/athlete/kayla-harrison">Kayla Harrison</a></td>
+              <td class="views-field views-field-weight-class-rank-change"><span class="athlete-rankings--rank-increase">1</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return f"""
+    <html>
+      <body>
+        <p>Last updated: Tuesday, May 20, 2025</p>
+        {p4p_block}
+        {lw_block}
+        {lw_block}
+        {lhw_block}
+        {wbw_block}
+      </body>
+    </html>
+    """
+
+
+def test_ufc_rankings_parses_ufc_com_html(monkeypatch):
+    from types import SimpleNamespace
+    from backend.adapters import espn_ufc
+
+    sample_html = _sample_ufc_com_rankings_html()
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured['url'] = url
+        captured['kwargs'] = kwargs
+        return SimpleNamespace(status_code=200, text=sample_html)
+
+    monkeypatch.setattr(espn_ufc.session, 'get', fake_get)
+
+    data = espn_ufc.compute_ufc_rankings()
+
+    assert captured['url'] == 'https://www.ufc.com/rankings'
+    assert captured['kwargs'].get('timeout') == 12
+    assert 'User-Agent' in captured['kwargs'].get('headers', {})
+
+    meta = data['_meta']
+    assert meta['source'] == 'ufc.com'
+    assert meta['sourceUrl'] == 'https://www.ufc.com/rankings'
+    assert meta['lastUpdated'] == 'Tuesday, May 20, 2025'
+    assert meta['men']['p4pKey'] == "Men's Pound for Pound"
+    assert len(meta['men']['weightClasses']) == 8
+    assert meta['women']['p4pKey'] == "Women's Pound for Pound"
+    assert len(meta['women']['weightClasses']) == 3
+
+    # P4P #1 is enriched with photo & champion status without being duplicated
+    p4p = data["Men's Pound for Pound"]
+    assert len(p4p) == 3
+    assert p4p[0]['rank'] == 1
+    assert p4p[0]['name'] == 'Islam Makhachev'
+    assert p4p[0]['isChampion'] is True
+    assert p4p[0]['photoUrl'] == 'https://www.ufc.com/images/islam-p4p.png'
+    assert p4p[0]['trend'] == '-'
+    assert p4p[1]['trend'] == '+1'
+    assert p4p[2]['trend'] == '-4'
+
+    # Lightweight is deduplicated, champion at rank 0 with belt photo & enrichment
+    lw = data['Lightweight']
+    assert len(lw) == 5
+    champ = lw[0]
+    assert champ['rank'] == 0
+    assert champ['name'] == 'Islam Makhachev'
+    assert champ['isChampion'] is True
+    assert champ['isInterim'] is False
+    assert champ['photoUrl'] == 'https://www.ufc.com/images/islam-belt.png'
+    assert champ['slug'] == 'islam-makhachev'
+    assert champ['ufcUrl'] == 'https://www.ufc.com/athlete/islam-makhachev'
+    assert champ['fighterId'] == 'islam-makhachev'
+    assert champ['record']
+
+    assert lw[1]['trend'] == '-'
+    assert lw[2]['name'] == 'Charles Oliveira'
+    assert lw[2]['trend'] == '+1'
+    assert lw[2]['fighterId']
+    assert lw[2]['record']
+    assert lw[3]['trend'] == '-4'
+    assert lw[4]['trend'] == 'NR'
+
+    # Exact division matching: Light Heavyweight does not pollute Heavyweight,
+    # and Women's Bantamweight does not pollute Bantamweight
+    lhw = data['Light Heavyweight']
+    assert len(lhw) == 2
+    assert lhw[0]['isChampion'] is True
+    assert lhw[0]['isInterim'] is True
+    assert data['Heavyweight'] == []
+    assert len(data["Women's Bantamweight"]) == 2
+    assert data['Bantamweight'] == []
+
+
+def test_ufc_rankings_espn_fallback_division_mapping(monkeypatch):
+    from types import SimpleNamespace
+    from backend.adapters import espn_ufc
+
+    espn_payload = {
+        'rankings': [
+            {
+                'name': 'Light Heavyweight Champion',
+                'ranks': [
+                    {
+                        'current': 1,
+                        'recordSummary': '12-2-0',
+                        'athlete': {'displayName': 'Alex Pereira', 'headshot': 'https://espn/ap.png'},
+                    }
+                ],
+            },
+            {
+                'name': 'Heavyweight',
+                'ranks': [
+                    {
+                        'current': 1,
+                        'recordSummary': '15-3-0',
+                        'athlete': {'displayName': 'Tom Aspinall', 'headshot': 'https://espn/ta.png'},
+                    }
+                ],
+            },
+            {
+                'name': "Women's Bantamweight",
+                'ranks': [
+                    {
+                        'current': 1,
+                        'recordSummary': '14-2-0',
+                        'athlete': {'displayName': 'Kayla Harrison', 'headshot': 'https://espn/kh.png'},
+                    }
+                ],
+            },
+            {
+                'name': 'Bantamweight',
+                'ranks': [
+                    {
+                        'current': 1,
+                        'recordSummary': '18-4-0',
+                        'athlete': {'displayName': 'Merab Dvalishvili', 'headshot': 'https://espn/md.png'},
+                    }
+                ],
+            },
+            {
+                'name': "Women's Pound for Pound",
+                'ranks': [
+                    {
+                        'current': 1,
+                        'recordSummary': '24-4-1',
+                        'athlete': {'displayName': 'Valentina Shevchenko', 'headshot': 'https://espn/vs.png'},
+                    }
+                ],
+            },
+        ]
+    }
+
+    def fake_get(url, **kwargs):
+        if 'ufc.com' in url:
+            raise RuntimeError('ufc.com unavailable')
+        return SimpleNamespace(status_code=200, json=lambda: espn_payload)
+
+    monkeypatch.setattr(espn_ufc.session, 'get', fake_get)
+
+    data = espn_ufc.compute_ufc_rankings()
+
+    assert data['_meta']['source'] == 'espn'
+    assert [f['name'] for f in data['Light Heavyweight']] == ['Alex Pereira']
+    assert [f['name'] for f in data['Heavyweight']] == ['Tom Aspinall']
+    assert [f['name'] for f in data["Women's Bantamweight"]] == ['Kayla Harrison']
+    assert [f['name'] for f in data['Bantamweight']] == ['Merab Dvalishvili']
+    assert [f['name'] for f in data["Women's Pound for Pound"]] == ['Valentina Shevchenko']
+    assert data["Men's Pound for Pound"] == []
+
+
+def test_ufc_rankings_endpoint(client, monkeypatch):
+    from types import SimpleNamespace
+    from backend.adapters import espn_ufc
+    from backend.core.cache import cache
+
+    sample_html = _sample_ufc_com_rankings_html()
+    cache.store.pop('ufc:rankings', None)
+    monkeypatch.setattr(
+        espn_ufc.session,
+        'get',
+        lambda url, **kwargs: SimpleNamespace(status_code=200, text=sample_html),
+    )
+
+    res = client.get('/api/ufc/rankings')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert isinstance(data, dict)
+    assert data.get('_meta', {}).get('source') == 'ufc.com'
+    assert len(data.get('Lightweight', [])) == 5
+    cache.store.pop('ufc:rankings', None)

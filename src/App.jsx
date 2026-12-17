@@ -22,14 +22,8 @@ const NFLStandings = lazy(() => import('./pages/nfl/NFLStandings'));
 
 // Lazy-loaded UFC Pages
 const UFCHome = lazy(() => import('./pages/ufc/UFCHome'));
-const UFCEvents = lazy(() => import('./pages/ufc/UFCEvents'));
-const UFCEventDetail = lazy(() => import('./pages/ufc/UFCEventDetail'));
-const UFCFighters = lazy(() => import('./pages/ufc/UFCFighters'));
-const UFCFighterDetail = lazy(() => import('./pages/ufc/UFCFighterDetail'));
 const UFCCompare = lazy(() => import('./pages/ufc/UFCCompare'));
 const UFCRankings = lazy(() => import('./pages/ufc/UFCRankings'));
-const UFCStats = lazy(() => import('./pages/ufc/UFCStats'));
-const UFCHistory = lazy(() => import('./pages/ufc/UFCHistory'));
 
 // Fallback 404 Page
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -90,14 +84,9 @@ function AppRoutes() {
 
           {/* === UFC Routes === */}
           <Route path="/ufc" element={<UFCHome />} />
-          <Route path="/ufc/events" element={<UFCEvents />} />
-          <Route path="/ufc/events/:eventId" element={<UFCEventDetail />} />
-          <Route path="/ufc/fighters" element={<UFCFighters />} />
-          <Route path="/ufc/fighters/:fighterId" element={<UFCFighterDetail />} />
           <Route path="/ufc/compare" element={<UFCCompare />} />
           <Route path="/ufc/rankings" element={<UFCRankings />} />
-          <Route path="/ufc/stats" element={<UFCStats />} />
-          <Route path="/ufc/history" element={<UFCHistory />} />
+          <Route path="/ufc/ranking" element={<Navigate to="/ufc/rankings" replace />} />
 
           {/* 404 Catch-all */}
           <Route path="*" element={<NotFound />} />

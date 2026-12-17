@@ -14,6 +14,7 @@ Implements the UFC REST API specification based on https://github.com/malichetty
 import os
 import json
 import re
+import html
 from datetime import datetime, timezone, timedelta
 from flask import request, jsonify
 from backend.core.cache import cache as _default_cache
@@ -405,79 +406,436 @@ def compute_ufc_event_detail(event_id, cache_store=None):
         return _ensure_card_segments(archive_ev) if archive_ev else None
 
 
+UFC_COM_RANKINGS_URL = "https://www.ufc.com/rankings"
+UFC_COM_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+UFC_COM_DIVISION_MAP = {
+    "men's pound-for-pound top rank": "Men's Pound for Pound",
+    "men's pound-for-pound": "Men's Pound for Pound",
+    "men's pound for pound": "Men's Pound for Pound",
+    "women's pound-for-pound top rank": "Women's Pound for Pound",
+    "women's pound-for-pound": "Women's Pound for Pound",
+    "women's pound for pound": "Women's Pound for Pound",
+    "flyweight": "Flyweight",
+    "bantamweight": "Bantamweight",
+    "featherweight": "Featherweight",
+    "lightweight": "Lightweight",
+    "welterweight": "Welterweight",
+    "middleweight": "Middleweight",
+    "light heavyweight": "Light Heavyweight",
+    "heavyweight": "Heavyweight",
+    "women's strawweight": "Women's Strawweight",
+    "women's flyweight": "Women's Flyweight",
+    "women's bantamweight": "Women's Bantamweight",
+    "women's featherweight": "Women's Featherweight",
+}
+
+UFC_RANKINGS_META_TEMPLATE = {
+    "sourceUrl": UFC_COM_RANKINGS_URL,
+    "men": {
+        "p4pKey": "Men's Pound for Pound",
+        "weightClasses": [
+            {"key": "Flyweight", "label": "Flyweight", "weightLimit": "125 lbs"},
+            {"key": "Bantamweight", "label": "Bantamweight", "weightLimit": "135 lbs"},
+            {"key": "Featherweight", "label": "Featherweight", "weightLimit": "145 lbs"},
+            {"key": "Lightweight", "label": "Lightweight", "weightLimit": "155 lbs"},
+            {"key": "Welterweight", "label": "Welterweight", "weightLimit": "170 lbs"},
+            {"key": "Middleweight", "label": "Middleweight", "weightLimit": "185 lbs"},
+            {"key": "Light Heavyweight", "label": "Light Heavyweight", "weightLimit": "205 lbs"},
+            {"key": "Heavyweight", "label": "Heavyweight", "weightLimit": "265 lbs"},
+        ],
+    },
+    "women": {
+        "p4pKey": "Women's Pound for Pound",
+        "weightClasses": [
+            {"key": "Women's Strawweight", "label": "Strawweight", "weightLimit": "115 lbs"},
+            {"key": "Women's Flyweight", "label": "Flyweight", "weightLimit": "125 lbs"},
+            {"key": "Women's Bantamweight", "label": "Bantamweight", "weightLimit": "135 lbs"},
+        ],
+    },
+}
+
+
+def _clean_html_text(fragment):
+    """Strip HTML tags, unescape HTML entities, and collapse whitespace."""
+    if not fragment:
+        return ""
+    text = re.sub(r'<[^>]+>', ' ', fragment)
+    text = html.unescape(text)
+    text = text.replace('\u2019', "'").replace('\u2018', "'")
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _extract_athlete_link(href):
+    """Return (slug, full ufc.com URL) from an athlete href."""
+    if not href:
+        return "", ""
+    clean_href = html.unescape(href.strip())
+    ufc_url = f"https://www.ufc.com{clean_href}" if clean_href.startswith('/') else clean_href
+    slug = ""
+    if '/athlete/' in clean_href:
+        slug = clean_href.split('/athlete/', 1)[1].strip('/').split('?')[0]
+    return slug, ufc_url
+
+
+def _enrich_fighter_entry(entry):
+    """Attach local UFC database metadata to a rankings entry when available."""
+    name = (entry.get('name') or '').strip()
+    if not name:
+        return entry
+    local = FIGHTERS_BY_NAME.get(name.lower())
+    if local:
+        entry['fighterId'] = local.get('id', '')
+        if not entry.get('record'):
+            entry['record'] = local.get('record', '')
+        entry['nickname'] = local.get('nickname', '')
+        entry['stance'] = local.get('stance', '')
+        entry['height'] = local.get('height', '')
+        entry['weight'] = local.get('weight', '')
+        entry['reach'] = local.get('reach', '')
+    return entry
+
+
+def _parse_ufc_com_rank_change(cell_html):
+    """Parse rank-change trend string ('+N', '-N', 'NR', or '-') from a td fragment."""
+    if not cell_html:
+        return "-"
+    if 'athlete-rankings--rank-increase' in cell_html:
+        num_m = re.search(r'(\d+)', _clean_html_text(cell_html))
+        return f"+{num_m.group(1)}" if num_m else "-"
+    if 'athlete-rankings--rank-decrease' in cell_html:
+        num_m = re.search(r'(\d+)', _clean_html_text(cell_html))
+        return f"-{num_m.group(1)}" if num_m else "-"
+    clean = _clean_html_text(cell_html).upper()
+    if re.search(r'\bNR\b', clean):
+        return "NR"
+    return "-"
+
+
+def _extract_ufc_com_champion(champ_region):
+    """Extract champion or P4P top-rank metadata from the .rankings--athlete--champion block."""
+    champ_m = re.search(
+        r'<div[^>]*class="[^"]*\brankings--athlete--champion\b[^"]*"[^>]*>(.*)',
+        champ_region,
+        re.DOTALL | re.IGNORECASE,
+    )
+    if not champ_m:
+        return None
+
+    champ_html = re.split(r'<thead\b', champ_m.group(1), maxsplit=1, flags=re.IGNORECASE)[0]
+
+    h4_m = re.search(r'<h4[^>]*>(.*?)</h4>', champ_html, re.DOTALL | re.IGNORECASE)
+    h4_text = _clean_html_text(h4_m.group(1)) if h4_m else ""
+    is_interim = 'interim' in h4_text.lower()
+
+    h5_m = re.search(r'<h5[^>]*>(.*?)</h5>', champ_html, re.DOTALL | re.IGNORECASE)
+    if not h5_m:
+        return None
+
+    h5_inner = h5_m.group(1)
+    a_m = re.search(r'<a[^>]*href=[\'"]([^\'"]+)[\'"][^>]*>(.*?)</a>', h5_inner, re.DOTALL | re.IGNORECASE)
+    if a_m:
+        href = a_m.group(1)
+        name = _clean_html_text(a_m.group(2))
+    else:
+        name = _clean_html_text(h5_inner)
+        fallback_a = re.search(r'<a[^>]*href=[\'"](/athlete/[^\'"]+)[\'"]', champ_html, re.IGNORECASE)
+        href = fallback_a.group(1) if fallback_a else ""
+
+    if not name:
+        return None
+
+    slug, ufc_url = _extract_athlete_link(href)
+
+    img_m = re.search(r'<img[^>]*\bsrc=[\'"]([^\'"]+)[\'"]', champ_html, re.DOTALL | re.IGNORECASE)
+    if not img_m:
+        img_m = re.search(r'<img[^>]*\bdata-src=[\'"]([^\'"]+)[\'"]', champ_html, re.DOTALL | re.IGNORECASE)
+    photo_url = html.unescape(img_m.group(1).strip()) if img_m else ""
+    if photo_url.startswith('/'):
+        photo_url = f"https://www.ufc.com{photo_url}"
+
+    return {
+        'name': name,
+        'slug': slug,
+        'ufcUrl': ufc_url,
+        'photoUrl': photo_url,
+        'isInterim': is_interim,
+    }
+
+
+def _extract_last_updated(html_text):
+    """Extract 'Last updated' text from ufc.com HTML or return current UTC date."""
+    m = re.search(
+        r'Last\s+updated\s*:?\s*(?:<[^>]+>\s*)*([^<\n\r]{3,80})',
+        html_text or "",
+        re.IGNORECASE,
+    )
+    if m:
+        cleaned = _clean_html_text(m.group(1)).strip(' :-')
+        if cleaned:
+            return cleaned
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d')
+
+
+def _parse_ufc_com_rankings(html_text, rankings_by_division):
+    """Parse ufc.com/rankings HTML into rankings_by_division; return (parsed_count, last_updated)."""
+    chunks = re.split(
+        r'<div[^>]*class="[^"]*\bview-grouping\b(?!-)[^"]*"[^>]*>',
+        html_text,
+        flags=re.IGNORECASE,
+    )
+    seen_divisions = set()
+    parsed_count = 0
+
+    for chunk in chunks[1:]:
+        hdr_m = re.search(
+            r'<([a-z0-9]+)[^>]*class="[^"]*\bview-grouping-header\b[^"]*"[^>]*>(.*?)</\1>',
+            chunk,
+            re.DOTALL | re.IGNORECASE,
+        )
+        if not hdr_m:
+            continue
+
+        header_text = _clean_html_text(hdr_m.group(2))
+        division_name = UFC_COM_DIVISION_MAP.get(header_text.lower())
+        if not division_name or division_name in seen_divisions:
+            continue
+
+        champ_region = re.split(r'<tbody\b', chunk, maxsplit=1, flags=re.IGNORECASE)[0]
+        champ_info = _extract_ufc_com_champion(champ_region)
+
+        rows = []
+        tbody_m = re.search(r'<tbody[^>]*>(.*?)</tbody>', chunk, re.DOTALL | re.IGNORECASE)
+        if tbody_m:
+            for tr_m in re.finditer(r'<tr[^>]*>(.*?)</tr>', tbody_m.group(1), re.DOTALL | re.IGNORECASE):
+                tr_html = tr_m.group(1)
+
+                rank_td = re.search(
+                    r'<td[^>]*class="[^"]*\bviews-field-weight-class-rank\b(?!-)[^"]*"[^>]*>(.*?)</td>',
+                    tr_html,
+                    re.DOTALL | re.IGNORECASE,
+                )
+                title_td = re.search(
+                    r'<td[^>]*class="[^"]*\bviews-field-title\b[^"]*"[^>]*>(.*?)</td>',
+                    tr_html,
+                    re.DOTALL | re.IGNORECASE,
+                )
+                if not rank_td or not title_td:
+                    continue
+
+                rank_num_m = re.search(r'(\d+)', _clean_html_text(rank_td.group(1)))
+                if not rank_num_m:
+                    continue
+                rank_num = int(rank_num_m.group(1))
+
+                title_html = title_td.group(1)
+                a_m = re.search(
+                    r'<a[^>]*href=[\'"]([^\'"]+)[\'"][^>]*>(.*?)</a>',
+                    title_html,
+                    re.DOTALL | re.IGNORECASE,
+                )
+                if a_m:
+                    href = a_m.group(1)
+                    name = _clean_html_text(a_m.group(2))
+                else:
+                    href = ""
+                    name = _clean_html_text(title_html)
+
+                if not name:
+                    continue
+
+                slug, ufc_url = _extract_athlete_link(href)
+                change_td = re.search(
+                    r'<td[^>]*class="[^"]*\bviews-field-weight-class-rank-change\b[^"]*"[^>]*>(.*?)</td>',
+                    tr_html,
+                    re.DOTALL | re.IGNORECASE,
+                )
+                trend = _parse_ufc_com_rank_change(change_td.group(1) if change_td else "")
+
+                entry = {
+                    'rank': rank_num,
+                    'name': name,
+                    'slug': slug,
+                    'ufcUrl': ufc_url,
+                    'isChampion': False,
+                    'photoUrl': '',
+                    'trend': trend,
+                }
+                _enrich_fighter_entry(entry)
+                rows.append(entry)
+
+        is_p4p = division_name in ("Men's Pound for Pound", "Women's Pound for Pound")
+        entries = []
+
+        if is_p4p:
+            entries = rows
+            if champ_info:
+                top_row = next((r for r in entries if r['rank'] == 1), None)
+                if top_row is None:
+                    top_row = next(
+                        (r for r in entries if r['name'].lower() == champ_info['name'].lower()),
+                        None,
+                    )
+                if top_row is not None:
+                    top_row['isChampion'] = True
+                    top_row['isTopRank'] = True
+                    if champ_info.get('photoUrl'):
+                        top_row['photoUrl'] = champ_info['photoUrl']
+                    if not top_row.get('slug') and champ_info.get('slug'):
+                        top_row['slug'] = champ_info['slug']
+                    if not top_row.get('ufcUrl') and champ_info.get('ufcUrl'):
+                        top_row['ufcUrl'] = champ_info['ufcUrl']
+                else:
+                    top_entry = {
+                        'rank': 1,
+                        'name': champ_info['name'],
+                        'slug': champ_info['slug'],
+                        'ufcUrl': champ_info['ufcUrl'],
+                        'isChampion': True,
+                        'isTopRank': True,
+                        'photoUrl': champ_info['photoUrl'],
+                        'trend': '-',
+                    }
+                    _enrich_fighter_entry(top_entry)
+                    entries.insert(0, top_entry)
+        else:
+            if champ_info:
+                champ_entry = {
+                    'rank': 0,
+                    'name': champ_info['name'],
+                    'slug': champ_info['slug'],
+                    'ufcUrl': champ_info['ufcUrl'],
+                    'isChampion': True,
+                    'isInterim': champ_info['isInterim'],
+                    'photoUrl': champ_info['photoUrl'],
+                    'trend': '-',
+                }
+                _enrich_fighter_entry(champ_entry)
+                entries = [champ_entry] + [
+                    r for r in rows if r['name'].lower() != champ_entry['name'].lower()
+                ]
+            else:
+                entries = rows
+
+        if entries:
+            seen_divisions.add(division_name)
+            rankings_by_division[division_name] = entries
+            parsed_count += len(entries)
+
+    return parsed_count, _extract_last_updated(html_text)
+
+
+def _fetch_espn_fallback_rankings(rankings_by_division):
+    """Populate rankings_by_division from ESPN MMA rankings API as a fallback."""
+    url = f"{UFC_BASE}/rankings"
+    d = session.get(url, timeout=10).json()
+
+    # Ordered longest/women's divisions first so shorter names never shadow longer ones
+    division_map = [
+        ("Women's Pound for Pound", "Women's Pound for Pound"),
+        ("Men's Pound for Pound", "Men's Pound for Pound"),
+        ("Women's Featherweight", "Women's Featherweight"),
+        ("Women's Bantamweight", "Women's Bantamweight"),
+        ("Women's Flyweight", "Women's Flyweight"),
+        ("Women's Strawweight", "Women's Strawweight"),
+        ("Light Heavyweight", "Light Heavyweight"),
+        ("Heavyweight", "Heavyweight"),
+        ("Middleweight", "Middleweight"),
+        ("Welterweight", "Welterweight"),
+        ("Lightweight", "Lightweight"),
+        ("Featherweight", "Featherweight"),
+        ("Bantamweight", "Bantamweight"),
+        ("Flyweight", "Flyweight"),
+    ]
+
+    for r_group in d.get('rankings', []):
+        group_name = r_group.get('name', '')
+        matched_div = None
+        is_champ_group = 'Champion' in group_name
+
+        for key, target in division_map:
+            if key.lower() in group_name.lower():
+                matched_div = target
+                break
+
+        if not matched_div:
+            continue
+
+        for rank_item in r_group.get('ranks', []):
+            ath = rank_item.get('athlete', {})
+            name = ath.get('displayName')
+            if not name:
+                continue
+
+            fighter_entry = {
+                'rank': 0 if is_champ_group else rank_item.get('current', 1),
+                'name': name,
+                'record': rank_item.get('recordSummary', ''),
+                'isChampion': is_champ_group or rank_item.get('hasAccolade', False),
+                'photoUrl': ath.get('headshot', ''),
+                'flag': ath.get('flag', ''),
+                'age': ath.get('age'),
+                'trend': rank_item.get('trend', '-'),
+            }
+            _enrich_fighter_entry(fighter_entry)
+
+            existing = rankings_by_division.setdefault(matched_div, [])
+            if is_champ_group:
+                if not any(x['name'] == name for x in existing):
+                    existing.insert(0, fighter_entry)
+            else:
+                if not any(x['name'] == name for x in existing):
+                    existing.append(fighter_entry)
+
+
+def _build_rankings_meta(source, last_updated):
+    """Build the _meta payload for UFC rankings responses."""
+    return {
+        "source": source,
+        "sourceUrl": UFC_RANKINGS_META_TEMPLATE["sourceUrl"],
+        "lastUpdated": last_updated,
+        "men": UFC_RANKINGS_META_TEMPLATE["men"],
+        "women": UFC_RANKINGS_META_TEMPLATE["women"],
+    }
+
+
 def compute_ufc_rankings():
-    """Fetch live UFC official rankings by weight class and P4P from ESPN."""
+    """Fetch live UFC official rankings from ufc.com, falling back to ESPN MMA API."""
     rankings_by_division = {wc: [] for wc in WEIGHT_CLASSES}
     rankings_by_division["Men's Pound for Pound"] = []
     rankings_by_division["Women's Pound for Pound"] = []
 
+    source = "ufc.com"
+    last_updated = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+
     try:
-        url = f"{UFC_BASE}/rankings"
-        d = session.get(url, timeout=10).json()
-        
-        # Mapping from ESPN category name to standard division name
-        division_map = {
-            "Men's Pound for Pound": "Men's Pound for Pound",
-            "Women's Pound for Pound": "Women's Pound for Pound",
-            "Heavyweight": "Heavyweight",
-            "Light Heavyweight": "Light Heavyweight",
-            "Middleweight": "Middleweight",
-            "Welterweight": "Welterweight",
-            "Lightweight": "Lightweight",
-            "Featherweight": "Featherweight",
-            "Bantamweight": "Bantamweight",
-            "Flyweight": "Flyweight",
-            "Women's Featherweight": "Women's Featherweight",
-            "Women's Bantamweight": "Women's Bantamweight",
-            "Women's Flyweight": "Women's Flyweight",
-            "Women's Strawweight": "Women's Strawweight"
-        }
-
-        for r_group in d.get('rankings', []):
-            group_name = r_group.get('name', '')
-            matched_div = None
-            is_champ_group = 'Champion' in group_name
-
-            for key, target in division_map.items():
-                if key.lower() in group_name.lower():
-                    matched_div = target
-                    break
-
-            if not matched_div:
-                continue
-
-            for rank_item in r_group.get('ranks', []):
-                ath = rank_item.get('athlete', {})
-                name = ath.get('displayName')
-                if not name:
-                    continue
-
-                fighter_entry = {
-                    'rank': 0 if is_champ_group else rank_item.get('current', 1),
-                    'name': name,
-                    'record': rank_item.get('recordSummary', ''),
-                    'isChampion': is_champ_group or rank_item.get('hasAccolade', False),
-                    'photoUrl': ath.get('headshot', ''),
-                    'flag': ath.get('flag', ''),
-                    'age': ath.get('age'),
-                    'trend': rank_item.get('trend', '-')
-                }
-
-                # Check if champion should be prepended
-                if is_champ_group:
-                    existing = rankings_by_division.setdefault(matched_div, [])
-                    # Avoid duplicate champion
-                    if not any(x['name'] == name for x in existing):
-                        existing.insert(0, fighter_entry)
-                else:
-                    existing = rankings_by_division.setdefault(matched_div, [])
-                    if not any(x['name'] == name for x in existing):
-                        existing.append(fighter_entry)
-
+        resp = session.get(UFC_COM_RANKINGS_URL, headers=UFC_COM_HEADERS, timeout=12)
+        status_code = getattr(resp, 'status_code', 200)
+        if status_code and status_code >= 400:
+            raise RuntimeError(f"ufc.com returned HTTP {status_code}")
+        parsed_count, last_updated = _parse_ufc_com_rankings(resp.text or "", rankings_by_division)
+        if parsed_count == 0:
+            raise ValueError("No rankings entries parsed from ufc.com")
     except Exception as e:
-        print(f"[UFC] ESPN rankings fetch partial/error: {e}")
+        print(f"[UFC] ufc.com rankings fetch/parse error, falling back to ESPN: {e}")
+        source = "espn"
+        rankings_by_division = {wc: [] for wc in WEIGHT_CLASSES}
+        rankings_by_division["Men's Pound for Pound"] = []
+        rankings_by_division["Women's Pound for Pound"] = []
+        try:
+            _fetch_espn_fallback_rankings(rankings_by_division)
+        except Exception as espn_err:
+            print(f"[UFC] ESPN rankings fetch partial/error: {espn_err}")
 
-    # Fallback champions if ESPN rankings was down/incomplete
+    rankings_by_division["_meta"] = _build_rankings_meta(source, last_updated)
     return rankings_by_division
 
 
