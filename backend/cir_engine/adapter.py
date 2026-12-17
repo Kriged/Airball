@@ -133,6 +133,7 @@ _CANONICAL_BASKETBALL_EVENTS: frozenset[str] = frozenset(
         "turnover_live_ball",
         "turnover_dead_ball",
         "foul_shooting",
+        "foul_personal",
         "foul_flagrant_tech",
         "sub_in",
         "sub_out",
@@ -981,7 +982,14 @@ def espn_nba_play_to_events(
                 return [_make_event(eid, "charge_drawn", team_id, participants[0])]
             return []
 
-        return []
+        if not participants:
+            return []
+        fouled_id = (
+            participants[1]
+            if len(participants) >= 2 and participants[1] != participants[0]
+            else None
+        )
+        return [_make_event(eid, "foul_personal", team_id, participants[0], fouled_id)]
 
     if "charge" in type_text or "charge drawn" in text:
         if not participants:
@@ -1070,7 +1078,7 @@ def hydrate_nba_match_from_summary(
     for ev in normalized_stream:
         _ensure_player(ev.primary_player_id, ev.team_id, ev.is_home_team)
         if ev.secondary_player_id:
-            if ev.event_type == "foul_shooting":
+            if ev.event_type in ("foul_shooting", "foul_personal"):
                 sec_is_home = not ev.is_home_team
                 sec_tid = away_team_id if ev.is_home_team else home_team_id
             else:

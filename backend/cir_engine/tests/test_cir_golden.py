@@ -143,8 +143,11 @@ def _make_ufc_lineups(
         ("Neutral Kickoff", "football", "MID", 0.0, 0.00, 0.00, 6.0),
         ("4-Goal Striker w/ Blunders", "football", "FWD", 90.0, 0.95, 1.21, 7.6),
         ("0-Goal Controlling Midfielder", "football", "MID", 90.0, 1.49, 2.63, 8.9),
-        ("Empty-Calories 32-Pt Scorer", "basketball", "G", 36.0, -3.57, -0.56, 5.2),
-        ("14-Pt Two-Way Playmaker", "basketball", "G", 36.0, 15.48, 2.44, 8.7),
+        ("Strong 42-pt Scorer", "basketball", "G", 38.0, 22.62, 2.60, 8.8),
+        ("Rough 42-pt Scorer", "basketball", "G", 38.0, 11.74, 1.06, 7.4),
+        ("14-pt Two-Way Playmaker", "basketball", "G", 36.0, 21.70, 2.56, 8.8),
+        ("8-pt Defensive/Playmaking Anchor", "basketball", "F", 34.0, 13.93, 1.50, 7.9),
+        ("24-pt Brick-Heavy Chucker", "basketball", "G", 36.0, -2.01, -0.87, 4.7),
     ],
 )
 def test_golden_vectors_exact_within_spec_tolerance(
@@ -266,8 +269,11 @@ def test_golden_vectors_end_to_end_engine_neutral_kickoff_and_impact_states() ->
     for sport, role, minutes, impact, exp_z, exp_r in [
         ("football", "FWD", 90.0, 0.95, 1.21, 7.6),
         ("football", "MID", 90.0, 1.49, 2.63, 8.9),
-        ("basketball", "G", 36.0, -3.57, -0.56, 5.2),
-        ("basketball", "G", 36.0, 15.48, 2.44, 8.7),
+        ("basketball", "G", 38.0, 22.62, 2.60, 8.8),
+        ("basketball", "G", 38.0, 11.74, 1.06, 7.4),
+        ("basketball", "G", 36.0, 21.70, 2.56, 8.8),
+        ("basketball", "F", 34.0, 13.93, 1.50, 7.9),
+        ("basketball", "G", 36.0, -2.01, -0.87, 4.7),
     ]:
         h_lu = [{"player_id": "p1", "team_id": "t1", "role": role, "is_starter": True}]
         a_lu = [{"player_id": "p2", "team_id": "t2", "role": role, "is_starter": True}]
@@ -279,6 +285,115 @@ def test_golden_vectors_end_to_end_engine_neutral_kickoff_and_impact_states() ->
         eng._recalculate_player(state, minutes)
         assert abs(state.z_score - exp_z) <= 0.01
         assert abs(state.rating - exp_r) <= 0.05
+
+
+@pytest.mark.parametrize(
+    "label,counts,expected_z,expected_rating",
+    [
+        (
+            "Strong 42-pt Scorer",
+            {
+                "fg2_made": 9,
+                "fg2_missed": 6,
+                "fg3_made": 4,
+                "fg3_missed": 5,
+                "ft_made": 12,
+                "ft_missed": 2,
+                "assist_fg2": 2,
+                "defensive_rebound": 5,
+                "steal": 1,
+                "turnover_live_ball": 2,
+                "foul_personal": 2,
+            },
+            2.60,
+            8.8,
+        ),
+        (
+            "Rough 42-pt Scorer",
+            {
+                "fg2_made": 9,
+                "fg2_missed": 10,
+                "fg3_made": 4,
+                "fg3_missed": 8,
+                "ft_made": 12,
+                "ft_missed": 3,
+                "assist_fg2": 2,
+                "defensive_rebound": 4,
+                "turnover_live_ball": 4,
+                "foul_personal": 4,
+            },
+            1.06,
+            7.4,
+        ),
+    ],
+)
+def test_basketball_42pt_event_stream_simulation(
+    label: str,
+    counts: dict[str, int],
+    expected_z: float,
+    expected_rating: float,
+) -> None:
+    """Reproduce 42-pt box scores event-by-event through MatchRatingEngine.process_event()."""
+    home = [
+        {"player_id": "star", "team_id": "LAL", "role": "G", "starter": True, "name": "Star Guard"},
+        {"player_id": "mate", "team_id": "LAL", "role": "F", "starter": True, "name": "Teammate"},
+    ]
+    away = [
+        {"player_id": "opp", "team_id": "BOS", "role": "G", "starter": True, "name": "Opp Guard"},
+    ]
+    engine = MatchRatingEngine("sim_42", "basketball", home, away)
+
+    idx = 0
+    for etype, n in counts.items():
+        for _ in range(n):
+            idx += 1
+            if etype == "assist_fg2":
+                ev = NormalizedEvent(
+                    event_id=f"sim_{idx}",
+                    match_id="sim_42",
+                    sport="basketball",
+                    clock_minute=0.0,
+                    event_type="fg2_made",
+                    team_id="LAL",
+                    primary_player_id="mate",
+                    secondary_player_id="star",
+                    score_home=0,
+                    score_away=0,
+                    is_home_team=True,
+                )
+            else:
+                ev = NormalizedEvent(
+                    event_id=f"sim_{idx}",
+                    match_id="sim_42",
+                    sport="basketball",
+                    clock_minute=0.0,
+                    event_type=etype,
+                    team_id="LAL",
+                    primary_player_id="star",
+                    score_home=0,
+                    score_away=0,
+                    is_home_team=True,
+                )
+            engine.process_event(ev)
+
+    engine.process_event(
+        NormalizedEvent(
+            event_id="sim_sub_out",
+            match_id="sim_42",
+            sport="basketball",
+            clock_minute=38.0,
+            event_type="sub_out",
+            team_id="LAL",
+            primary_player_id="star",
+            score_home=0,
+            score_away=0,
+            is_home_team=True,
+        )
+    )
+    snap = engine.get_snapshot()["players"]["star"]
+    assert snap["minutes_played"] == 38.0
+    assert abs(snap["z_score"] - expected_z) <= 0.05, f"{label}: got Z={snap['z_score']}"
+    assert abs(snap["rating"] - expected_rating) <= 0.05, f"{label}: got R={snap['rating']}"
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +506,7 @@ def test_layer1_basketball_shot_ep_and_xt_grid_fallback() -> None:
     )
     p_dv, s_dv, _, _ = compute_event_delta_v(ev_fg2, b_profile)
     assert p_dv == pytest.approx(2.0 - 1.15, abs=1e-9)
-    assert s_dv == pytest.approx(0.55, abs=1e-9)
+    assert s_dv == pytest.approx(0.70, abs=1e-9)
 
     ev_fg3 = NormalizedEvent(
         event_id="ep2",
@@ -406,7 +521,7 @@ def test_layer1_basketball_shot_ep_and_xt_grid_fallback() -> None:
     )
     p_dv, s_dv, _, _ = compute_event_delta_v(ev_fg3, b_profile)
     assert p_dv == pytest.approx(3.0 - 1.08, abs=1e-9)
-    assert s_dv == pytest.approx(0.65, abs=1e-9)
+    assert s_dv == pytest.approx(0.85, abs=1e-9)
 
     ev_ft = NormalizedEvent(
         event_id="ep3",
@@ -509,8 +624,8 @@ def test_layer2_leverage_symmetry_overtime_clamp_and_clipping() -> None:
     # Clipping at upper bound (2.00) and lower bound (0.45)
     assert compute_leverage(1, 1, 89.0, fb) == pytest.approx(2.00, abs=1e-9)
     assert compute_leverage(10, 0, 88.0, fb) == pytest.approx(0.45, abs=1e-9)
-    assert compute_leverage(100, 100, 47.5, bb) == pytest.approx(2.00, abs=1e-9)
-    assert compute_leverage(140, 80, 46.0, bb) == pytest.approx(0.45, abs=1e-9)
+    assert compute_leverage(100, 100, 47.5, bb) == pytest.approx(1.50, abs=1e-9)
+    assert compute_leverage(140, 80, 46.0, bb) == pytest.approx(0.70, abs=1e-9)
 
 
 def test_layer3_asymmetric_error_penalty() -> None:
@@ -1445,6 +1560,26 @@ def test_nba_espn_adapter_play_mappings_coords_and_ot_clock() -> None:
     assert charge[0].event_type == "charge_drawn"
     assert charge[0].team_id == "away_t"
     assert charge[0].primary_player_id == "201"
+
+    personal_foul = espn_nba_play_to_events(
+        {
+            "id": "p_pf",
+            "period": {"number": 3},
+            "clock": {"displayValue": "2:10"},
+            "team": {"id": "home_t"},
+            "type": {"text": "Personal Foul"},
+            "text": "Player 101 personal foul (Player 201 draws the foul)",
+            "participants": [{"athlete": {"id": "101"}}, {"athlete": {"id": "201"}}],
+        },
+        "nba_1",
+        "home_t",
+        "away_t",
+        ath_team,
+    )
+    assert len(personal_foul) == 1
+    assert personal_foul[0].event_type == "foul_personal"
+    assert personal_foul[0].primary_player_id == "101"
+    assert personal_foul[0].secondary_player_id == "201"
 
     # Substitutions (2-participant)
     sub = espn_nba_play_to_events(

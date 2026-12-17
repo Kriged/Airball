@@ -224,7 +224,7 @@ Broadcast only modified players after each event (or full snapshot on initial cl
 ```
 
 ### 4.2 `cir_engine/profiles/basketball.json`
-Basketball $\Delta V$ values are denominated directly in **points above/below an average 1.10-point possession**:
+Basketball $\Delta V$ values are denominated in **points above/below replacement-level possession efficiency (~0.80 PPP + OREB recovery)** (CIR v1.1):
 
 ```json
 {
@@ -236,33 +236,34 @@ Basketball $\Delta V$ values are denominated directly in **points above/below an
   "sigma_margin": 12.5,
   "epsilon": 0.02,
   "baseline_delta_wp": 0.0198,
-  "leverage_min": 0.45,
-  "leverage_max": 2.00,
-  "lambda_err": 1.35,
+  "leverage_min": 0.70,
+  "leverage_max": 1.50,
+  "lambda_err": 1.15,
   "gamma_cohesion": 0.10,
   "assist_receiver_share": 0.55,
   "roles": {
-    "G": { "mu": 0.0, "sigma": 5.5 },
-    "F": { "mu": 0.0, "sigma": 5.5 },
-    "C": { "mu": 0.0, "sigma": 5.2 },
-    "DEFAULT": { "mu": 0.0, "sigma": 5.5 }
+    "G":       { "mu": 4.0, "sigma": 6.0 },
+    "F":       { "mu": 4.0, "sigma": 6.0 },
+    "C":       { "mu": 4.0, "sigma": 5.8 },
+    "DEFAULT": { "mu": 4.0, "sigma": 6.0 }
   },
   "events": {
-    "fg2_made":           { "delta_v": 0.90,  "secondary_delta_v": 0.55, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.90 },
-    "fg2_missed":         { "delta_v": -1.10, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
-    "fg3_made":           { "delta_v": 1.90,  "secondary_delta_v": 0.65, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 1.90 },
-    "fg3_missed":         { "delta_v": -1.10, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
-    "ft_made":            { "delta_v": 0.52,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.52 },
-    "ft_missed":          { "delta_v": -0.48, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -0.48 },
-    "offensive_rebound":  { "delta_v": 0.85,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
-    "defensive_rebound":  { "delta_v": 0.30,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
-    "steal":              { "delta_v": 1.35,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
-    "block":              { "delta_v": 0.95,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
-    "charge_drawn":       { "delta_v": 1.15,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
-    "turnover_live_ball": { "delta_v": -1.25, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.25 },
-    "turnover_dead_ball": { "delta_v": -1.00, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.00 },
-    "foul_shooting":      { "delta_v": -0.65, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": false, "cohesion_val": 0.00 },
-    "foul_flagrant_tech": { "delta_v": -1.40, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": false, "cohesion_val": 0.00 }
+    "fg2_made":           { "delta_v": 1.30,  "secondary_delta_v": 0.70, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.90 },
+    "fg2_missed":         { "delta_v": -0.70, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
+    "fg3_made":           { "delta_v": 2.30,  "secondary_delta_v": 0.85, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 1.90 },
+    "fg3_missed":         { "delta_v": -0.70, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
+    "ft_made":            { "delta_v": 0.62,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.52 },
+    "ft_missed":          { "delta_v": -0.42, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -0.48 },
+    "offensive_rebound":  { "delta_v": 0.90,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "defensive_rebound":  { "delta_v": 0.35,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "steal":              { "delta_v": 1.45,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "block":              { "delta_v": 1.05,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "charge_drawn":       { "delta_v": 1.20,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "turnover_live_ball": { "delta_v": -1.00, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.25 },
+    "turnover_dead_ball": { "delta_v": -0.80, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.00 },
+    "foul_shooting":      { "delta_v": -0.35, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "foul_personal":      { "delta_v": -0.20, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "foul_flagrant_tech": { "delta_v": -1.35, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": false, "cohesion_val": 0.00 }
   }
 }
 ```
@@ -294,6 +295,9 @@ The coding agent must implement automated tests asserting these exact mathematic
 | Neutral Kickoff | Football | `MID` | `0.0` | `0.00` | `0.00` | **`6.0`** |
 | 4-Goal Striker w/ Blunders | Football | `FWD` | `90.0` | `+0.95` | `+1.21` | **`7.6`** |
 | 0-Goal Controlling Midfielder | Football | `MID` | `90.0` | `+1.49` | `+2.63` | **`8.9`** |
-| Empty-Calories 32-Pt Scorer | Basketball | `G` | `36.0` | `-3.57` | `-0.56` | **`5.2`** |
-| 14-Pt Two-Way Playmaker | Basketball | `G` | `36.0` | `+15.48` | `+2.44` | **`8.7`** |
+| Strong 42-Pt Scorer | Basketball | `G` | `38.0` | `+22.62` | `+2.60` | **`8.8`** |
+| Rough 42-Pt Scorer | Basketball | `G` | `38.0` | `+11.74` | `+1.06` | **`7.4`** |
+| 14-Pt Two-Way Playmaker | Basketball | `G` | `36.0` | `+21.70` | `+2.56` | **`8.8`** |
+| 8-Pt Defensive/Playmaking Anchor | Basketball | `F` | `34.0` | `+13.93` | `+1.50` | **`7.9`** |
+| 24-Pt Brick-Heavy Chucker | Basketball | `G` | `36.0` | `-2.01` | `-0.87` | **`4.7`** |
 | 4-Min Sub w/ 1 Interception | Football | `MID` | `4.0` | `+0.16` | `+0.60` | **`6.9`** |
