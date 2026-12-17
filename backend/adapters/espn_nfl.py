@@ -7,6 +7,10 @@ import concurrent.futures
 import datetime
 from flask import jsonify, request
 from backend.core.provider_client import ProviderUnavailableError, session
+from backend.core.security import SAFE_SLUG_REGEX
+from backend.cir_engine.adapter import hydrate_nfl_match_from_summary
+from backend.cir_engine.registry import cir_registry
+from backend.adapters.espn_nba import _get_fresh_cached
 
 
 NFL_TEAM_COLORS = {
@@ -1097,6 +1101,126 @@ def _parse_drives(drives_obj):
     return parsed
 
 
+def _get_nfl_game_summary(game_id, cache):
+    """Fetch and coalesce ESPN NFL game summary responses."""
+    url = f"{NFL_BASE}/summary?event={game_id}"
+    if cache is None:
+        return session.get(url, timeout=10).json()
+    return cache.get_with_swr(
+        f'nfl:summary_{game_id}',
+        lambda: session.get(url, timeout=10).json(),
+        ttl=15,
+        swr_ttl=600,
+    )
+
+
+def _is_nfl_summary_final(summary):
+    """Return True when an ESPN NFL summary indicates a completed game."""
+    if not isinstance(summary, dict):
+        return False
+    header = summary.get('header') or {}
+    competitions = header.get('competitions') or []
+    comp = competitions[0] if competitions else {}
+    status_obj = comp.get('status') or header.get('status') or summary.get('status') or {}
+    status_type = status_obj.get('type') or {}
+    return _map_game_status(status_type) == 'FINAL'
+
+
+def _is_manual_nfl_cir_engine(match_id):
+    """Return True if match_id is tracked by a manually ingested (non-ESPN NFL) engine."""
+    engine = cir_registry.get_engine(str(match_id))
+    return engine is not None and getattr(engine, '_cir_source', None) != 'espn_nfl'
+
+
+def _apply_cir_snapshot_deltas(prev_snapshot, snapshot):
+    """Compute poll-to-poll rating delta against a prior snapshot in place."""
+    if not isinstance(prev_snapshot, dict) or not isinstance(snapshot, dict):
+        return
+    prev_players = prev_snapshot.get('players') or {}
+    curr_players = snapshot.get('players') or {}
+    for pid, p_data in curr_players.items():
+        if not isinstance(p_data, dict):
+            continue
+        prev_p = prev_players.get(pid)
+        if not isinstance(prev_p, dict):
+            continue
+        if 'rating' in p_data and 'rating' in prev_p:
+            computed_delta = round(float(p_data['rating']) - float(prev_p['rating']), 1)
+            if computed_delta != 0.0:
+                p_data['delta'] = computed_delta
+
+
+def _apply_nfl_cir_fields(target, p_cir):
+    """Attach CIR fields to an NFL box score or top performer row without overwriting passer rating."""
+    target['cirRating'] = p_cir['rating']
+    target['ratingDelta'] = p_cir.get('delta', 0.0)
+    target['zScore'] = p_cir.get('z_score', 0.0)
+    target['isProvisional'] = p_cir.get('is_provisional', True)
+    target['hasParticipated'] = p_cir.get('has_participated', False)
+    target['minutesPlayed'] = p_cir.get('minutes_played', 0.0)
+    target['breakdown'] = p_cir.get('breakdown', {'positive': [], 'negative': []})
+
+
+def compute_nfl_cir_snapshot(game_id, cache, summary=None):
+    """Compute or retrieve a CIR RATING_SNAPSHOT for an NFL game."""
+    if not isinstance(game_id, str) or not game_id.strip():
+        raise ValueError("game_id must be a non-empty string")
+    game_id = game_id.strip()
+
+    final_cache_key = f'nfl:cir_final_v1_{game_id}'
+    if cache is not None:
+        cached_final = cache.get(final_cache_key)
+        if cached_final is not None:
+            return cached_final
+
+    live_cache_key = f'nfl:cir_live_v1_{game_id}'
+
+    if summary is None:
+        if cache is not None:
+            fresh_live = _get_fresh_cached(cache, live_cache_key)
+            if fresh_live is not None:
+                return fresh_live
+
+        if _is_manual_nfl_cir_engine(game_id):
+            manual_snapshot = cir_registry.get_snapshot(game_id)
+            if manual_snapshot is not None:
+                return manual_snapshot
+
+        try:
+            summary = _get_nfl_game_summary(game_id, cache)
+        except ProviderUnavailableError:
+            stale_live = cache.get(live_cache_key) if cache is not None else None
+            if stale_live is not None:
+                return stale_live
+            raise
+
+    if not isinstance(summary, dict):
+        raise ValueError(f"Invalid NFL game summary for {game_id}")
+
+    prev_snapshot = cache.get(live_cache_key) if cache is not None else None
+    if prev_snapshot is None and not _is_manual_nfl_cir_engine(game_id):
+        existing_engine = cir_registry.get_engine(game_id)
+        if existing_engine is not None:
+            prev_snapshot = existing_engine.get_snapshot()
+
+    snapshot = hydrate_nfl_match_from_summary(game_id, summary, registry=cir_registry)
+
+    engine = cir_registry.get_engine(game_id)
+    if engine is not None:
+        engine._cir_source = 'espn_nfl'
+
+    _apply_cir_snapshot_deltas(prev_snapshot, snapshot)
+
+    if _is_nfl_summary_final(summary):
+        if cache is not None:
+            cache.set(final_cache_key, snapshot, ttl=3600, swr_ttl=86400)
+            cir_registry.evict_match(game_id)
+    elif cache is not None:
+        cache.set(live_cache_key, snapshot, ttl=15, swr_ttl=120)
+
+    return snapshot
+
+
 def register_routes(app, cache):
     """Register all NFL API routes under /api/nfl/..."""
 
@@ -1232,6 +1356,27 @@ def register_routes(app, cache):
             top_performers = _compute_top_performers(player_box, home_abbr, away_abbr, home_color, away_color)
             drives_list = _parse_drives(drives_obj)
 
+            cir_players = {}
+            try:
+                cir_snapshot = compute_nfl_cir_snapshot(str(game_id), cache, summary=d)
+                if isinstance(cir_snapshot, dict):
+                    cir_players = cir_snapshot.get('players') or {}
+            except Exception as cir_err:
+                print(f"[CIR-NFL] Notice: game CIR hydration failed for {game_id}: {cir_err}")
+
+            if cir_players:
+                for side in ('home', 'away'):
+                    side_box = player_box.get(side) or {}
+                    for cat_name in ('passing', 'rushing', 'receiving', 'defensive'):
+                        for row in side_box.get(cat_name) or []:
+                            p_cir = cir_players.get(row.get('id'))
+                            if p_cir:
+                                _apply_nfl_cir_fields(row, p_cir)
+                for tp in top_performers:
+                    p_cir = cir_players.get(tp.get('id'))
+                    if p_cir:
+                        _apply_nfl_cir_fields(tp, p_cir)
+
             comp_date = comps.get('date', '')
             game_data = {
                 'id': str(game_id), 'date': comp_date.split('T')[0] if comp_date else '',
@@ -1280,6 +1425,23 @@ def register_routes(app, cache):
         except Exception as e:
             print(f"ERROR nfl_single_game {game_id}:", e)
             return jsonify({'error': 'Game not found'}), 404
+
+    @app.route('/api/nfl/games/<game_id>/ratings')
+    def nfl_ratings(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
+        try:
+            snapshot = compute_nfl_cir_snapshot(game_id, cache)
+            if snapshot is None:
+                return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
+            return jsonify(snapshot), 200
+        except ProviderUnavailableError:
+            return jsonify({'error': 'NFL ratings temporarily unavailable', 'game_id': game_id}), 503
+        except ValueError:
+            return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
+        except Exception as e:
+            print(f"ERROR nfl ratings {game_id}:", e)
+            return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
 
     @app.route('/api/nfl/standings')
     def nfl_standings():

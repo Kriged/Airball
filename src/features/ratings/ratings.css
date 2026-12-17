@@ -1,0 +1,402 @@
+/* ===== CIR v1.0 — CONTEXTUAL IMPACT RATING UI ===== */
+
+.cir-rating-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+/* --- Rating Pill Badge --- */
+.cir-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid #242424;
+  background-color: #141414;
+  color: #e5e5e5;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.cir-badge--sm {
+  font-size: 0.72rem;
+  padding: 3px 6px;
+  min-width: 34px;
+  min-height: 22px;
+}
+
+.cir-badge--md {
+  font-size: 0.78rem;
+  padding: 4px 8px;
+  min-width: 40px;
+  min-height: 24px;
+}
+
+.cir-badge--lg {
+  font-size: 0.9rem;
+  padding: 5px 10px;
+  min-width: 48px;
+  min-height: 30px;
+}
+
+.cir-badge--interactive {
+  cursor: pointer;
+}
+
+.cir-badge--interactive:hover,
+.cir-badge--active {
+  filter: brightness(1.12);
+}
+
+.cir-badge--interactive:focus-visible {
+  outline: 2px solid #e5e5e5;
+  outline-offset: 2px;
+}
+
+.cir-badge-value {
+  display: inline-block;
+}
+
+/* --- CIR Tier Palette (Solid Dark Surfaces + WCAG AA+ Tier Contrast) --- */
+.cir-tier-elite {
+  background-color: #0b1922;
+  border-color: #1c4a63;
+  color: #38BDF8;
+}
+
+.cir-tier-strong {
+  background-color: #071c11;
+  border-color: #134e30;
+  color: #00E676;
+}
+
+.cir-tier-solid {
+  background-color: #1a1405;
+  border-color: #4d3a0c;
+  color: #FFB800;
+}
+
+.cir-tier-below {
+  background-color: #1f1208;
+  border-color: #542d10;
+  color: #FB923C;
+}
+
+.cir-tier-poor {
+  background-color: #1b0908;
+  border-color: #591612;
+  color: #FF3B30;
+}
+
+.cir-tier-inactive {
+  background-color: #141414;
+  border-color: #242424;
+  color: #737373;
+}
+
+/* --- Provisional Sample Indicator --- */
+.cir-badge--provisional {
+  opacity: 0.78;
+  border-style: dotted;
+}
+
+/* --- Live Delta Tick & 3-Second Pulse --- */
+.cir-delta-tick {
+  font-size: 0.62em;
+  line-height: 1;
+  display: inline-block;
+}
+
+.cir-tick-up {
+  color: #00E676;
+}
+
+.cir-tick-down {
+  color: #FF3B30;
+}
+
+@keyframes cirPulseUp {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 230, 118, 0);
+  }
+  35% {
+    box-shadow: 0 0 0 3px rgba(0, 230, 118, 0.38);
+  }
+}
+
+@keyframes cirPulseDown {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0);
+  }
+  35% {
+    box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.38);
+  }
+}
+
+.cir-badge--pulse-up {
+  animation: cirPulseUp 1s ease-out 3;
+}
+
+.cir-badge--pulse-down {
+  animation: cirPulseDown 1s ease-out 3;
+}
+
+/* --- Explainability Tooltip Popover --- */
+.cir-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(320px, calc(100vw - 24px));
+  background-color: #141414;
+  border: 1px solid #242424;
+  border-radius: 10px;
+  padding: 12px;
+  color: #e5e5e5;
+  font-family: var(--font-primary, 'Inter', system-ui, -apple-system, sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+/* When positioned via fixed coordinates in useLayoutEffect, remove centering transform */
+.cir-tooltip[style*='position: fixed'] {
+  transform: none;
+}
+
+.cir-tooltip-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.cir-tooltip-title-group {
+  min-width: 0;
+  flex: 1;
+}
+
+.cir-tooltip-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #e5e5e5;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.cir-tooltip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: #a3a3a3;
+}
+
+.cir-tooltip-score-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid #242424;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.cir-tooltip-tier-name {
+  font-weight: 600;
+  color: #d4d4d4;
+}
+
+.cir-tooltip-delta {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-weight: 600;
+}
+
+.cir-delta-pos {
+  color: #00E676;
+}
+
+.cir-delta-neg {
+  color: #FF3B30;
+}
+
+.cir-tooltip-stat {
+  color: #a3a3a3;
+  background-color: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.7rem;
+}
+
+.cir-tooltip-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #242424;
+  background-color: #0a0a0a;
+  color: #a3a3a3;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cir-tooltip-close:hover {
+  background-color: #1a1a1a;
+  color: #e5e5e5;
+}
+
+.cir-tooltip-close:focus-visible {
+  outline: 2px solid #e5e5e5;
+  outline-offset: 2px;
+}
+
+.cir-tooltip-provisional {
+  margin-top: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background-color: #1a1405;
+  border: 1px dotted #4d3a0c;
+  color: #FFB800;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.cir-tooltip-empty {
+  margin-top: 10px;
+  padding: 12px 10px;
+  border-radius: 6px;
+  background-color: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.cir-tooltip-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.cir-tooltip-section-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 5px;
+}
+
+.cir-section-pos {
+  color: #00E676;
+}
+
+.cir-section-neg {
+  color: #FF3B30;
+}
+
+.cir-tooltip-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cir-tooltip-event-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background-color: #0a0a0a;
+  border: 1px solid #1a1a1a;
+}
+
+.cir-event-minute {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #a3a3a3;
+  min-width: 28px;
+}
+
+.cir-event-label {
+  font-size: 0.78rem;
+  color: #e5e5e5;
+  overflow-wrap: anywhere;
+}
+
+.cir-event-impact {
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cir-impact-pos {
+  color: #00E676;
+}
+
+.cir-impact-neg {
+  color: #FF3B30;
+}
+
+/* --- Mobile Sheet Layout --- */
+@media (max-width: 640px) {
+  .cir-tooltip {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    top: auto;
+    width: auto;
+    max-height: 70vh;
+    overflow-y: auto;
+    transform: none;
+    border-radius: 12px;
+    padding: 14px;
+  }
+
+  .cir-tooltip-close {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* --- Reduced Motion --- */
+@media (prefers-reduced-motion: reduce) {
+  .cir-badge,
+  .cir-badge--pulse-up,
+  .cir-badge--pulse-down {
+    animation: none !important;
+    transition: none !important;
+  }
+}

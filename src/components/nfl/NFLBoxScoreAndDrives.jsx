@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { RatingBadge, mergePlayerRating } from '../../features/ratings';
 import './NFLBoxScoreAndDrives.css';
 
 const BOX_CATEGORIES = [
@@ -285,7 +286,11 @@ function hasAnyTeamStats(teamStats) {
   );
 }
 
-export function NFLBoxScore({ game, boxScore, detailLoading }) {
+function getPlayerId(player) {
+  return player?.id ?? player?.player_id ?? player?.playerId ?? null;
+}
+
+export function NFLBoxScore({ game, boxScore, detailLoading, liveRatings = {}, lastDeltas = {} }) {
   const currentGameId = game?.id ?? null;
   const [sideSelection, setSideSelection] = useState({
     gameId: currentGameId,
@@ -400,6 +405,14 @@ export function NFLBoxScore({ game, boxScore, detailLoading }) {
         <div className="nfl-boxscore-sections">
           {visibleTables.map((table) => {
             const rows = activeTeamStats[table.key];
+            const hasAnyCir = rows.some((player) => {
+              const pid = getPlayerId(player);
+              return (
+                (player?.cirRating !== undefined && player?.cirRating !== null) ||
+                Boolean(pid != null && liveRatings?.[pid])
+              );
+            });
+
             return (
               <section key={table.key} className="glass-panel nfl-boxscore-section-card">
                 <div className="nfl-boxscore-section-header">
@@ -414,6 +427,7 @@ export function NFLBoxScore({ game, boxScore, detailLoading }) {
                     <thead>
                       <tr>
                         <th className="nfl-boxscore-player-cell">Player</th>
+                        {hasAnyCir && <th>CIR</th>}
                         {table.columns.map((col) => (
                           <th key={col.key} className={col.primary ? 'nfl-stat-primary' : ''}>
                             {col.label}
@@ -425,7 +439,17 @@ export function NFLBoxScore({ game, boxScore, detailLoading }) {
                       {rows.map((player, idx) => {
                         const playerName = getPlayerName(player);
                         const playerMeta = getPlayerMeta(player);
-                        const rowKey = player?.id || player?.playerId || `${table.key}-${playerName}-${idx}`;
+                        const pid = getPlayerId(player);
+                        const rowKey = pid || `${table.key}-${playerName}-${idx}`;
+                        const hasCir = player?.cirRating !== undefined && player?.cirRating !== null;
+                        const liveEntry = pid != null ? liveRatings?.[pid] : null;
+                        const cirRatingData =
+                          hasCir || liveEntry
+                            ? mergePlayerRating(
+                                hasCir ? player : { ...player, rating: undefined },
+                                liveRatings,
+                              )
+                            : { has_participated: false, rating: null };
 
                         return (
                           <tr key={rowKey}>
@@ -435,6 +459,17 @@ export function NFLBoxScore({ game, boxScore, detailLoading }) {
                                 <span className="nfl-boxscore-player-meta">{playerMeta}</span>
                               )}
                             </td>
+                            {hasAnyCir && (
+                              <td>
+                                <RatingBadge
+                                  ratingData={cirRatingData}
+                                  playerName={playerName}
+                                  lastDelta={pid != null ? lastDeltas?.[pid] : undefined}
+                                  sport="nfl"
+                                  size="sm"
+                                />
+                              </td>
+                            )}
                             {table.columns.map((col) => (
                               <td
                                 key={`${rowKey}-${col.key}`}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { RatingBadge, formatImpact, formatMinute } from '../features/ratings';
 import './PlayerModal.css';
 
 function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
@@ -35,13 +36,10 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
   const hasFG = player.fga > 0;
   const fgPct = hasFG ? ((player.fgm / player.fga) * 100).toFixed(1) : null;
 
-  let ratingClass = 'rating-mid';
-  if (rating !== null) {
-    if (rating >= 8.0) ratingClass = 'rating-high';
-    else if (rating < 6.8) ratingClass = 'rating-low';
-  }
-
   const pie = typeof player.pie === 'number' ? player.pie.toFixed(1) : null;
+  const positiveEvents = Array.isArray(player.breakdown?.positive) ? player.breakdown.positive : [];
+  const negativeEvents = Array.isArray(player.breakdown?.negative) ? player.breakdown.negative : [];
+  const hasBreakdown = !isNFL && (positiveEvents.length > 0 || negativeEvents.length > 0);
 
   return (
     <div className="player-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="player-modal-title">
@@ -102,9 +100,15 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
             <div className="player-metric-card">
               <span className="player-metric-label">Impact Rating</span>
               {rating !== null ? (
-                <span className={`rating-badge ${ratingClass} player-metric-value`} style={{ margin: '0 auto', fontSize: '1.05rem', padding: '2px 8px' }}>
-                  {rating.toFixed(1)}
-                </span>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <RatingBadge
+                    ratingData={player}
+                    playerName={player.name}
+                    sport="basketball"
+                    size="lg"
+                    interactive={false}
+                  />
+                </div>
               ) : (
                 <span className="player-metric-value" style={{ color: 'var(--court-text-muted)' }}>—</span>
               )}
@@ -174,6 +178,56 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
                 <span className="player-split-lbl">MIN</span>
                 <span className="player-split-val">{player.min || '—'}</span>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* CIR Impact Breakdown */}
+        {hasBreakdown && (
+          <div className="player-splits-box" style={{ marginTop: '-4px' }}>
+            <span className="player-splits-title" style={{ marginBottom: 0 }}>CIR Impact Breakdown</span>
+            <div className="cir-tooltip-sections">
+              {positiveEvents.length > 0 && (
+                <div className="cir-tooltip-section">
+                  <div className="cir-tooltip-section-label cir-section-pos">Positive Impact</div>
+                  <ul className="cir-tooltip-events">
+                    {positiveEvents.map((ev, idx) => (
+                      <li key={`modal-pos-${idx}-${ev?.minute ?? 'm'}`} className="cir-tooltip-event-row">
+                        <span className="cir-event-minute num-tabular">
+                          {formatMinute(ev?.minute, 'basketball') || '—'}
+                        </span>
+                        <span className="cir-event-label">
+                          {ev?.label || ev?.event_type || 'Positive play'}
+                        </span>
+                        <span className="cir-event-impact cir-impact-pos num-tabular">
+                          {formatImpact(ev?.impact) ?? '+0.00'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {negativeEvents.length > 0 && (
+                <div className="cir-tooltip-section">
+                  <div className="cir-tooltip-section-label cir-section-neg">Negative Impact</div>
+                  <ul className="cir-tooltip-events">
+                    {negativeEvents.map((ev, idx) => (
+                      <li key={`modal-neg-${idx}-${ev?.minute ?? 'm'}`} className="cir-tooltip-event-row">
+                        <span className="cir-event-minute num-tabular">
+                          {formatMinute(ev?.minute, 'basketball') || '—'}
+                        </span>
+                        <span className="cir-event-label">
+                          {ev?.label || ev?.event_type || 'Negative play'}
+                        </span>
+                        <span className="cir-event-impact cir-impact-neg num-tabular">
+                          {formatImpact(ev?.impact) ?? '-0.00'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         )}

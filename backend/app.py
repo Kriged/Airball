@@ -9,10 +9,14 @@ import os
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from backend.core.config import get_allowed_cors_origins, validate_environment
-from backend.core.security import register_security_middleware
+from backend.core.security import SAFE_SLUG_REGEX, register_security_middleware
 from backend.core.cache import cache
 from backend.sports.registry import register_all_sports
 from backend.adapters.thesportsdb import register_routes as register_tsdb
+from backend.adapters.espn_nba import _is_manual_cir_engine, compute_nba_cir_snapshot
+from backend.adapters.espn_nfl import _is_manual_nfl_cir_engine, compute_nfl_cir_snapshot
+from backend.adapters.espn_ufc import _is_manual_ufc_cir_engine, compute_ufc_cir_snapshot
+from backend.cir_engine.registry import cir_registry
 
 app = Flask(__name__)
 
@@ -57,6 +61,7 @@ EDGE_TTL_RULES = {
     "/playbyplay": (15, 120),
     "/boxscore": (20, 120),
     "/shots": (20, 120),
+    "/ratings": (15, 120),
     "/games/": (30, 300),
     "/standings": (1800, 86400),
     "/stats/": (1800, 86400),
@@ -121,6 +126,39 @@ _sport_prewarms = register_all_sports(app, cache)
 
 # Register TheSportsDB logo/photo routes
 _prewarm_tsdb = register_tsdb(app, cache)
+
+
+@app.route('/api/matches/<match_id>/ratings')
+def match_ratings(match_id):
+    """Serve live or cached CIR RATING_SNAPSHOT across supported sports."""
+    if not SAFE_SLUG_REGEX.match(match_id or ''):
+        return jsonify({"error": "Invalid match ID"}), 400
+    sport = (request.args.get("sport") or "nba").strip().lower()
+    sport_handlers = {
+        "nba": (_is_manual_cir_engine, compute_nba_cir_snapshot, "NBA"),
+        "basketball": (_is_manual_cir_engine, compute_nba_cir_snapshot, "NBA"),
+        "nfl": (_is_manual_nfl_cir_engine, compute_nfl_cir_snapshot, "NFL"),
+        "american_football": (_is_manual_nfl_cir_engine, compute_nfl_cir_snapshot, "NFL"),
+        "ufc": (_is_manual_ufc_cir_engine, compute_ufc_cir_snapshot, "UFC"),
+        "mma": (_is_manual_ufc_cir_engine, compute_ufc_cir_snapshot, "UFC"),
+    }
+    snapshot = None
+    handler = sport_handlers.get(sport)
+    if handler is not None:
+        is_manual_fn, compute_fn, label = handler
+        if is_manual_fn(match_id):
+            snapshot = cir_registry.get_snapshot(match_id)
+        else:
+            try:
+                snapshot = compute_fn(match_id, cache)
+            except Exception as e:
+                print(f"[CIR] Notice: failed to compute {label} ratings for {match_id}: {e}")
+                snapshot = None
+    else:
+        snapshot = cir_registry.get_snapshot(match_id)
+    if snapshot is None:
+        return jsonify({"error": "Ratings snapshot not found", "match_id": match_id}), 404
+    return jsonify(snapshot), 200
 
 
 def prewarm_cache():

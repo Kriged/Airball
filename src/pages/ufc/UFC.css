@@ -1883,6 +1883,17 @@
   color: #737373;
 }
 
+.ufc-center-modal-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ufc-center-modal-corner.is-blue .ufc-center-modal-name-row {
+  justify-content: flex-end;
+}
+
 .ufc-center-modal-fname {
   font-family: var(--ufc-font-display);
   font-size: 1.15rem;

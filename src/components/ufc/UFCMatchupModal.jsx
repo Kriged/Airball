@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cachedFetch } from '../../utils/cache';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
+import { RatingBadge, useLiveRatings } from '../../features/ratings';
 
 function CloseIcon() {
   return (
@@ -215,6 +216,59 @@ function LastFiveColumn({ fighterName, fights, corner }) {
   );
 }
 
+function buildFighterCirData(fighter, baseFighter, liveEntry) {
+  const rating =
+    liveEntry?.rating ??
+    fighter?.cirRating ??
+    baseFighter?.cirRating ??
+    fighter?.rating ??
+    baseFighter?.rating ??
+    null;
+  if (rating == null && !liveEntry) return null;
+
+  const base = { ...(baseFighter || {}), ...(fighter || {}), ...(liveEntry || {}) };
+  return {
+    ...base,
+    rating,
+    delta:
+      liveEntry?.delta ??
+      fighter?.delta ??
+      fighter?.ratingDelta ??
+      baseFighter?.delta ??
+      baseFighter?.ratingDelta ??
+      null,
+    has_participated:
+      liveEntry?.has_participated ??
+      liveEntry?.hasParticipated ??
+      fighter?.has_participated ??
+      fighter?.hasParticipated ??
+      baseFighter?.has_participated ??
+      baseFighter?.hasParticipated ??
+      true,
+    is_provisional:
+      liveEntry?.is_provisional ??
+      liveEntry?.isProvisional ??
+      fighter?.is_provisional ??
+      fighter?.isProvisional ??
+      baseFighter?.is_provisional ??
+      baseFighter?.isProvisional ??
+      false,
+    z_score:
+      liveEntry?.z_score ??
+      liveEntry?.zScore ??
+      fighter?.z_score ??
+      fighter?.zScore ??
+      baseFighter?.z_score ??
+      baseFighter?.zScore ??
+      null,
+    breakdown:
+      liveEntry?.breakdown ??
+      fighter?.breakdown ??
+      baseFighter?.breakdown ??
+      null,
+  };
+}
+
 /**
  * Accessible Matchup Inspector Modal: Tale of the Tape + Last 5 Fights.
  */
@@ -231,6 +285,16 @@ function UFCMatchupModal({ bout, event, onClose }) {
   const loading = fetchState.key !== matchupKey;
   const matchupData = fetchState.key === matchupKey ? fetchState.data : null;
   const fetchError = fetchState.key === matchupKey ? fetchState.error : false;
+
+  const boutStatus = String(bout?.status || event?.status || '').toUpperCase();
+  const shouldFetchRatings = Boolean(
+    bout?.id && (boutStatus === 'LIVE' || boutStatus === 'COMPLETED' || boutStatus === 'FINAL')
+  );
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(bout?.id, {
+    sport: 'ufc',
+    isLive: boutStatus === 'LIVE',
+    enabled: shouldFetchRatings,
+  });
 
   // Lock background scroll and bind Escape key
   useEffect(() => {
@@ -276,6 +340,18 @@ function UFCMatchupModal({ bout, event, onClose }) {
   const f1 = matchupData?.fighter1 || f1Base;
   const f2 = matchupData?.fighter2 || f2Base;
   const statsComp = matchupData?.stats_comparison || matchupData?.statsComparison || {};
+
+  const f1LiveKey =
+    [f1?.id, f1Base?.id, bout?.id != null ? `${bout.id}:red` : null]
+      .filter((v) => v !== null && v !== undefined && v !== '')
+      .find((k) => liveRatings?.[k] != null) ?? null;
+  const f2LiveKey =
+    [f2?.id, f2Base?.id, bout?.id != null ? `${bout.id}:blue` : null]
+      .filter((v) => v !== null && v !== undefined && v !== '')
+      .find((k) => liveRatings?.[k] != null) ?? null;
+
+  const f1CirData = buildFighterCirData(f1, f1Base, f1LiveKey ? liveRatings[f1LiveKey] : null);
+  const f2CirData = buildFighterCirData(f2, f2Base, f2LiveKey ? liveRatings[f2LiveKey] : null);
 
   const f1Last5 = f1?.lastFiveFights || matchupData?.fighter1Last5 || matchupData?.f1_last5 || f1?.last5 || f1?.last_5 || f1?.recentFights || [];
   const f2Last5 = f2?.lastFiveFights || matchupData?.fighter2Last5 || matchupData?.f2_last5 || f2?.last5 || f2?.last_5 || f2?.recentFights || [];
@@ -420,9 +496,20 @@ function UFCMatchupModal({ bout, event, onClose }) {
             <ModalFighterAvatar fighter={f1} fallbackFighter={f1Base} corner="red" />
             <div className="ufc-center-modal-finfo">
               <span className="ufc-center-corner-label is-red">Red Corner</span>
-              <h2 id="ufc-matchup-modal-title" className="ufc-center-modal-fname">
-                {f1?.name || f1Name}
-              </h2>
+              <div className="ufc-center-modal-name-row">
+                <h2 id="ufc-matchup-modal-title" className="ufc-center-modal-fname">
+                  {f1?.name || f1Name}
+                </h2>
+                {f1CirData && (
+                  <RatingBadge
+                    ratingData={f1CirData}
+                    playerName={f1?.name || f1Name}
+                    lastDelta={f1LiveKey ? lastDeltas?.[f1LiveKey] : undefined}
+                    sport="ufc"
+                    size="sm"
+                  />
+                )}
+              </div>
               {f1?.nickname && <span className="ufc-center-modal-nick">&ldquo;{f1.nickname}&rdquo;</span>}
               <span className="ufc-center-modal-rec">{f1?.record || f1Base.record || '—'}</span>
             </div>
@@ -436,7 +523,18 @@ function UFCMatchupModal({ bout, event, onClose }) {
             <ModalFighterAvatar fighter={f2} fallbackFighter={f2Base} corner="blue" />
             <div className="ufc-center-modal-finfo">
               <span className="ufc-center-corner-label is-blue">Blue Corner</span>
-              <h2 className="ufc-center-modal-fname">{f2?.name || f2Name}</h2>
+              <div className="ufc-center-modal-name-row">
+                {f2CirData && (
+                  <RatingBadge
+                    ratingData={f2CirData}
+                    playerName={f2?.name || f2Name}
+                    lastDelta={f2LiveKey ? lastDeltas?.[f2LiveKey] : undefined}
+                    sport="ufc"
+                    size="sm"
+                  />
+                )}
+                <h2 className="ufc-center-modal-fname">{f2?.name || f2Name}</h2>
+              </div>
               {f2?.nickname && <span className="ufc-center-modal-nick">&ldquo;{f2.nickname}&rdquo;</span>}
               <span className="ufc-center-modal-rec">{f2?.record || f2Base.record || '—'}</span>
             </div>

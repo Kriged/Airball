@@ -12,6 +12,7 @@ import {
   NFLTopPerformers,
   NFLMiniStandings,
 } from '../../components/nfl';
+import { useLiveRatings } from '../../features/ratings';
 import './NFL.css';
 
 const { useTeamLogos } = teamLogoUtils;
@@ -259,6 +260,12 @@ function NFLHome() {
   const activeSeasonInfo = effectiveActiveGameId
     ? seasonInfoByGameId[effectiveActiveGameId] || null
     : null;
+
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(effectiveActiveGameId, {
+    sport: 'nfl',
+    isLive: activeGame?.status === 'LIVE',
+    enabled: Boolean(effectiveActiveGameId && activeGame?.status !== 'UPCOMING'),
+  });
 
   const activeGameIdRef = useRef(effectiveActiveGameId);
   const activeGameStatusRef = useRef(activeGame?.status ?? null);
@@ -921,6 +928,8 @@ function NFLHome() {
                 game={mergedActiveGame}
                 boxScore={mergedActiveGame.boxScore}
                 detailLoading={detailLoading}
+                liveRatings={liveRatings}
+                lastDeltas={lastDeltas}
               />
             )}
 
@@ -945,6 +954,8 @@ function NFLHome() {
               performers={mergedActiveGame?.topPerformers}
               seasonLeaders={seasonLeaders}
               game={mergedActiveGame}
+              liveRatings={liveRatings}
+              lastDeltas={lastDeltas}
             />
 
             <NFLMiniStandings standings={standings} teamLogos={teamLogos} />

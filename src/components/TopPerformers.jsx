@@ -1,3 +1,4 @@
+import { RatingBadge } from '../features/ratings';
 import './TopPerformers.css';
 
 function TopPerformers({ performers = [], onSelectPlayer }) {
@@ -13,7 +14,7 @@ function TopPerformers({ performers = [], onSelectPlayer }) {
           <span>Top Performers</span>
         </h3>
         <span style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)', color: 'var(--court-text-muted)' }}>
-          PIE &amp; +/-
+          CIR &amp; +/-
         </span>
       </div>
 
@@ -28,18 +29,11 @@ function TopPerformers({ performers = [], onSelectPlayer }) {
                   .slice(0, 2)
               : '—';
 
-            const rating = typeof p.rating === 'number' ? p.rating : null;
-            let ratingClass = 'rating-mid';
-            if (rating !== null) {
-              if (rating >= 8.0) ratingClass = 'rating-high';
-              else if (rating < 6.8) ratingClass = 'rating-low';
-            }
-
             const pm = typeof p.pm === 'number' ? p.pm : null;
 
             return (
               <div
-                key={p.name}
+                key={p.id || p.name}
                 className="performer-row"
                 onClick={() => onSelectPlayer && onSelectPlayer(p, p.team)}
               >
@@ -53,9 +47,7 @@ function TopPerformers({ performers = [], onSelectPlayer }) {
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span className="performer-name">{p.name}</span>
-                      {rating !== null && (
-                        <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-                      )}
+                      <RatingBadge ratingData={p} playerName={p.name} sport="basketball" size="sm" />
                     </div>
                     <div className="performer-meta">
                       {p.team || ''} {p.pos ? `• ${p.pos}` : ''}

@@ -7,6 +7,12 @@ import Lineups from '../../components/Lineups';
 import FourFactors from '../../components/FourFactors';
 import PlayerModal from '../../components/PlayerModal';
 import { useTeamLogos } from '../../utils/useTeamLogos';
+import {
+  useLiveRatings,
+  RatingBadge,
+  mergePlayerRating,
+  mergeRosterRatings,
+} from '../../features/ratings';
 import './GameDetail.css';
 
 function GameDetail() {
@@ -24,6 +30,11 @@ function GameDetail() {
   const [error, setError] = useState(null);
 
   const teamLogos = useTeamLogos('nba');
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(gameId, {
+    sport: 'nba',
+    isLive: game?.status === 'LIVE',
+    enabled: Boolean(gameId),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +126,9 @@ function GameDetail() {
   }
 
   const latestPlay = playByPlay[0];
-  const currentRoster = boxScoreTeam === 'home' ? boxScore.home : boxScore.away;
+  const mergedHomeRoster = mergeRosterRatings(boxScore.home, liveRatings);
+  const mergedAwayRoster = mergeRosterRatings(boxScore.away, liveRatings);
+  const currentRoster = boxScoreTeam === 'home' ? mergedHomeRoster : mergedAwayRoster;
   const currentTeamName = boxScoreTeam === 'home' ? game.home : game.away;
 
   const handlePlayerClick = (p, team) => {
@@ -249,19 +262,12 @@ function GameDetail() {
                   </thead>
                   <tbody>
                     {currentRoster.map((player, idx) => {
-                      const rating = typeof player.rating === 'number' ? player.rating : null;
-                      let ratingClass = 'rating-mid';
-                      if (rating !== null) {
-                        if (rating >= 8.0) ratingClass = 'rating-high';
-                        else if (rating < 6.8) ratingClass = 'rating-low';
-                      }
-
                       const pm = typeof player.pm === 'number' ? player.pm : null;
                       const fgPct = player.fga > 0 ? ((player.fgm / player.fga) * 100).toFixed(1) : '0.0';
 
                       return (
                         <tr
-                          key={`${player.name}-${idx}`}
+                          key={player.id || `${player.name}-${idx}`}
                           onClick={() => handlePlayerClick(player, currentTeamName)}
                         >
                           <td className="boxscore-player-cell">
@@ -269,11 +275,13 @@ function GameDetail() {
                             <span className="boxscore-player-pos">#{player.num || idx + 1}</span>
                           </td>
                           <td>
-                            {rating !== null ? (
-                              <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-                            ) : (
-                              <span style={{ color: 'var(--court-text-muted)' }}>—</span>
-                            )}
+                            <RatingBadge
+                              ratingData={player}
+                              playerName={player.name}
+                              lastDelta={lastDeltas[player.id]}
+                              sport="basketball"
+                              size="sm"
+                            />
                           </td>
                           <td>{player.min || '0:00'}</td>
                           <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{player.pts ?? 0}</td>
@@ -382,8 +390,8 @@ function GameDetail() {
             <Lineups
               homeTeamName={game.home}
               awayTeamName={game.away}
-              homeRoster={boxScore.home}
-              awayRoster={boxScore.away}
+              homeRoster={mergedHomeRoster}
+              awayRoster={mergedAwayRoster}
               homeColor={game.homeColor}
               awayColor={game.awayColor}
               onSelectPlayer={handlePlayerClick}
@@ -406,7 +414,7 @@ function GameDetail() {
       {/* Player Profile Modal */}
       {selectedPlayer && (
         <PlayerModal
-          player={selectedPlayer}
+          player={mergePlayerRating(selectedPlayer, liveRatings)}
           teamName={playerModalTeam}
           onClose={() => setSelectedPlayer(null)}
         />

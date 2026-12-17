@@ -5,6 +5,7 @@ import NFLDriveTracker from '../../components/NFLDriveTracker';
 import { NFLYardsAndStats, NFLBoxScore, NFLScoringDrives } from '../../components/nfl';
 import { useTimezone } from '../../context/useTimezone';
 import { cachedResponseFetch } from '../../utils/cache';
+import { useLiveRatings } from '../../features/ratings';
 import './NFL.css';
 
 const { useTeamLogos } = teamLogoUtils;
@@ -43,6 +44,12 @@ function NFLGameDetail() {
   const loading = gameResult.gameId !== gameId;
   const game = gameResult.gameId === gameId ? gameResult.game : null;
   const teamSeasonInfo = seasonInfoResult.gameId === gameId ? seasonInfoResult.data : null;
+
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(gameId, {
+    sport: 'nfl',
+    isLive: game?.status === 'LIVE',
+    enabled: Boolean(gameId),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -287,6 +294,8 @@ function NFLGameDetail() {
                 game={game}
                 boxScore={game.boxScore}
                 detailLoading={false}
+                liveRatings={liveRatings}
+                lastDeltas={lastDeltas}
               />
             </div>
           )}

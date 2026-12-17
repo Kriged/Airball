@@ -12,6 +12,12 @@ import TopPerformers from '../../components/TopPerformers';
 import MiniStandings from '../../components/MiniStandings';
 import PlayerModal from '../../components/PlayerModal';
 import { useTimezone } from '../../context/useTimezone';
+import {
+  useLiveRatings,
+  RatingBadge,
+  mergePlayerRating,
+  mergeRosterRatings,
+} from '../../features/ratings';
 import './Home.css';
 
 const hasBoxScoreData = (boxScore) =>
@@ -84,6 +90,12 @@ function Home() {
   const activeGame = games.find((g) => g.id === activeGameId) || games[0] || null;
   const hasLiveGame = games.some((g) => g.status === 'LIVE');
   const pbpList = activeGameId && pbpState.gameId === activeGameId ? pbpState.items : [];
+
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(activeGameId, {
+    sport: 'nba',
+    isLive: activeGame?.status === 'LIVE',
+    enabled: Boolean(activeGameId),
+  });
 
   const activeGameIdRef = useRef(activeGameId);
   const activeGameStatusRef = useRef(activeGame?.status ?? null);
@@ -333,24 +345,39 @@ function Home() {
 
   const latestPlay = activeGameId ? pbpList[0] : undefined;
 
-  // Derive active boxscore roster from real API data
-  const rawRoster =
-    boxScoreTeam === 'HOME'
-      ? activeGame?.boxScore?.home || []
-      : activeGame?.boxScore?.away || [];
+  // Merge live CIR ratings onto boxscore rosters
+  const mergedHomeRoster = mergeRosterRatings(activeGame?.boxScore?.home || [], liveRatings);
+  const mergedAwayRoster = mergeRosterRatings(activeGame?.boxScore?.away || [], liveRatings);
+
+  // Derive active boxscore roster from merged data
+  const rawRoster = boxScoreTeam === 'HOME' ? mergedHomeRoster : mergedAwayRoster;
 
   const hasStarters = rawRoster.some((p) => p.starter);
   const starters = hasStarters ? rawRoster.filter((p) => p.starter) : rawRoster.slice(0, 5);
   const bench = hasStarters ? rawRoster.filter((p) => !p.starter) : rawRoster.slice(5);
 
-  // Derive real top performers from active game boxscore
+  // Derive real top performers from merged boxscore players
   const allGamePlayers = [
-    ...(activeGame?.boxScore?.home?.map((p) => ({ ...p, team: activeGame.homeAbbr, color: activeGame.homeColor })) || []),
-    ...(activeGame?.boxScore?.away?.map((p) => ({ ...p, team: activeGame.awayAbbr, color: activeGame.awayColor })) || [])
+    ...mergedHomeRoster.map((p) => ({ ...p, team: activeGame.homeAbbr, color: activeGame.homeColor })),
+    ...mergedAwayRoster.map((p) => ({ ...p, team: activeGame.awayAbbr, color: activeGame.awayColor })),
   ];
+  const hasRatedPlayers = allGamePlayers.some(
+    (p) => p.hasParticipated !== false && typeof p.rating === 'number'
+  );
   const topPerformers = allGamePlayers
-    .filter((p) => (p.pts || 0) > 0)
-    .sort((a, b) => (b.pts || 0) - (a.pts || 0))
+    .filter((p) =>
+      hasRatedPlayers
+        ? (p.hasParticipated !== false && typeof p.rating === 'number') || (p.pts || 0) > 0
+        : (p.pts || 0) > 0
+    )
+    .sort((a, b) => {
+      if (hasRatedPlayers) {
+        const aRating = a.hasParticipated !== false && typeof a.rating === 'number' ? a.rating : -Infinity;
+        const bRating = b.hasParticipated !== false && typeof b.rating === 'number' ? b.rating : -Infinity;
+        if (bRating !== aRating) return bRating - aRating;
+      }
+      return (b.pts || 0) - (a.pts || 0);
+    })
     .slice(0, 5);
 
   const handlePlayerClick = (p, teamName) => {
@@ -365,13 +392,6 @@ function Home() {
   ].filter((section) => section.players.length > 0);
 
   const renderBoxScoreRow = (p, idx) => {
-    const rating = typeof p.rating === 'number' ? p.rating : null;
-    let ratingClass = 'rating-mid';
-    if (rating !== null) {
-      if (rating >= 8.0) ratingClass = 'rating-high';
-      else if (rating < 6.8) ratingClass = 'rating-low';
-    }
-
     const pm = typeof p.pm === 'number' ? p.pm : null;
 
     return (
@@ -384,11 +404,13 @@ function Home() {
           <span className="boxscore-player-pos">#{p.num || '—'} {p.pos ? `• ${p.pos}` : ''}</span>
         </td>
         <td>
-          {rating !== null ? (
-            <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-          ) : (
-            <span style={{ color: 'var(--court-text-muted)' }}>—</span>
-          )}
+          <RatingBadge
+            ratingData={p}
+            playerName={p.name}
+            lastDelta={lastDeltas[p.id]}
+            sport="basketball"
+            size="sm"
+          />
         </td>
         <td>{p.min || '0:00'}</td>
         <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{p.pts ?? 0}</td>
@@ -848,8 +870,8 @@ function Home() {
               <Lineups
                 homeTeamName={activeGame?.home || 'Home Team'}
                 awayTeamName={activeGame?.away || 'Away Team'}
-                homeRoster={activeGame?.boxScore?.home || []}
-                awayRoster={activeGame?.boxScore?.away || []}
+                homeRoster={mergedHomeRoster}
+                awayRoster={mergedAwayRoster}
                 homeColor={activeGame?.homeColor}
                 awayColor={activeGame?.awayColor}
                 onSelectPlayer={handlePlayerClick}
@@ -905,7 +927,7 @@ function Home() {
       {/* Player Detail Profile Modal */}
       {selectedPlayer && (
         <PlayerModal
-          player={selectedPlayer}
+          player={mergePlayerRating(selectedPlayer, liveRatings)}
           teamName={playerModalTeam}
           onClose={() => setSelectedPlayer(null)}
         />

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTimezone } from '../../context/useTimezone';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
+import { RatingBadge } from '../../features/ratings';
 
 function MapPinIcon() {
   return (
@@ -74,10 +75,28 @@ function FighterAvatar({ fighter, corner, isWinner }) {
   );
 }
 
+function buildBoutFighterRatingData(fighter) {
+  if (!fighter || typeof fighter !== 'object') return null;
+  const nested = fighter.ratingData && typeof fighter.ratingData === 'object' ? fighter.ratingData : null;
+  const rating = nested
+    ? (nested.cirRating ?? nested.rating ?? null)
+    : (fighter.cirRating ?? fighter.rating ?? null);
+  if (rating == null && !nested) return null;
+  const source = nested || fighter;
+  return {
+    ...source,
+    rating,
+    delta: source.delta ?? source.ratingDelta ?? null,
+    has_participated: source.has_participated ?? source.hasParticipated ?? true,
+  };
+}
+
 function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
   const { formatBout } = useTimezone();
   const f1 = bout?.fighter1 || {};
   const f2 = bout?.fighter2 || {};
+  const f1RatingData = buildBoutFighterRatingData(f1);
+  const f2RatingData = buildBoutFighterRatingData(f2);
   const f1Win = Boolean(f1.winner);
   const f2Win = Boolean(f2.winner);
   const resultText = String(bout?.result || '');
@@ -126,6 +145,15 @@ function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
           <div className="ufc-center-fighter-info">
             <div className="ufc-center-fighter-name-row">
               <span className="ufc-center-fighter-name">{f1.name || 'TBA'}</span>
+              {f1RatingData && (
+                <RatingBadge
+                  ratingData={f1RatingData}
+                  playerName={f1.name || 'Fighter 1'}
+                  sport="ufc"
+                  size="sm"
+                  interactive={false}
+                />
+              )}
               {f1Win && (
                 <span className="ufc-center-win-badge">
                   <CheckIcon />
@@ -165,6 +193,15 @@ function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
                   <CheckIcon />
                   WIN
                 </span>
+              )}
+              {f2RatingData && (
+                <RatingBadge
+                  ratingData={f2RatingData}
+                  playerName={f2.name || 'Fighter 2'}
+                  sport="ufc"
+                  size="sm"
+                  interactive={false}
+                />
               )}
               <span className="ufc-center-fighter-name">{f2.name || 'TBA'}</span>
             </div>

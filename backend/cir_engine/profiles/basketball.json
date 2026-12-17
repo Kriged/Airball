@@ -1,0 +1,38 @@
+{
+  "sport": "basketball",
+  "t_reg": 48.0,
+  "t_std": 36.0,
+  "m_0": 12.0,
+  "m_prov": 6.0,
+  "sigma_margin": 12.5,
+  "epsilon": 0.02,
+  "baseline_delta_wp": 0.0198,
+  "leverage_min": 0.45,
+  "leverage_max": 2.00,
+  "lambda_err": 1.35,
+  "gamma_cohesion": 0.10,
+  "assist_receiver_share": 0.55,
+  "roles": {
+    "G": { "mu": 0.0, "sigma": 5.5 },
+    "F": { "mu": 0.0, "sigma": 5.5 },
+    "C": { "mu": 0.0, "sigma": 5.2 },
+    "DEFAULT": { "mu": 0.0, "sigma": 5.5 }
+  },
+  "events": {
+    "fg2_made":           { "delta_v": 0.90,  "secondary_delta_v": 0.55, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.90 },
+    "fg2_missed":         { "delta_v": -1.10, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
+    "fg3_made":           { "delta_v": 1.90,  "secondary_delta_v": 0.65, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 1.90 },
+    "fg3_missed":         { "delta_v": -1.10, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -1.10 },
+    "ft_made":            { "delta_v": 0.52,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": 0.52 },
+    "ft_missed":          { "delta_v": -0.48, "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": true,  "cohesion_val": -0.48 },
+    "offensive_rebound":  { "delta_v": 0.85,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "defensive_rebound":  { "delta_v": 0.30,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "steal":              { "delta_v": 1.35,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "block":              { "delta_v": 0.95,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "charge_drawn":       { "delta_v": 1.15,  "secondary_delta_v": 0.00, "is_unforced_error": false, "affects_cohesion": false, "cohesion_val": 0.00 },
+    "turnover_live_ball": { "delta_v": -1.25, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.25 },
+    "turnover_dead_ball": { "delta_v": -1.00, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": true,  "cohesion_val": -1.00 },
+    "foul_shooting":      { "delta_v": -0.65, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": false, "cohesion_val": 0.00 },
+    "foul_flagrant_tech": { "delta_v": -1.40, "secondary_delta_v": 0.00, "is_unforced_error": true,  "affects_cohesion": false, "cohesion_val": 0.00 }
+  }
+}

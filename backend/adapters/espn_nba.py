@@ -6,8 +6,12 @@ Extracted from the original monolithic app.py.
 import datetime
 import re
 import threading
+import time
 from flask import jsonify, request
 from backend.core.provider_client import ProviderUnavailableError, session
+from backend.core.security import SAFE_SLUG_REGEX
+from backend.cir_engine.adapter import hydrate_nba_match_from_summary
+from backend.cir_engine.registry import cir_registry
 import concurrent.futures
 
 
@@ -355,6 +359,112 @@ def _get_game_summary(game_id, cache):
         ttl=15,
         swr_ttl=600,
     )
+
+
+def _is_nba_summary_final(summary):
+    """Return True when an ESPN NBA summary indicates a completed game."""
+    if not isinstance(summary, dict):
+        return False
+    header = summary.get('header') or {}
+    competitions = header.get('competitions') or []
+    comp = competitions[0] if competitions else {}
+    status_obj = comp.get('status') or header.get('status') or summary.get('status') or {}
+    status_type = status_obj.get('type') or {}
+    return _map_game_status(status_type) == 'FINAL'
+
+
+def _get_fresh_cached(cache_obj, key):
+    """Return a cached value only while it is within its soft TTL (fresh)."""
+    if cache_obj is None:
+        return None
+    lock = getattr(cache_obj, 'lock', None)
+    store = getattr(cache_obj, 'store', None)
+    if lock is not None and isinstance(store, dict):
+        now = time.time()
+        with lock:
+            entry = store.get(key)
+            if isinstance(entry, dict) and now < entry.get('soft_expiry', 0):
+                return entry.get('value')
+        return None
+    return cache_obj.get(key)
+
+
+def _is_manual_cir_engine(match_id):
+    """Return True if match_id is tracked by a manually ingested (non-ESPN) engine."""
+    engine = cir_registry.get_engine(str(match_id))
+    return engine is not None and getattr(engine, '_cir_source', None) != 'espn_nba'
+
+
+def compute_nba_cir_snapshot(game_id, cache, summary=None):
+    """Compute or retrieve a CIR RATING_SNAPSHOT for an NBA game."""
+    if not isinstance(game_id, str) or not game_id.strip():
+        raise ValueError("game_id must be a non-empty string")
+    game_id = game_id.strip()
+
+    final_cache_key = f'nba:cir_final_v1_{game_id}'
+    if cache is not None:
+        cached_final = cache.get(final_cache_key)
+        if cached_final is not None:
+            return cached_final
+
+    live_cache_key = f'nba:cir_live_v1_{game_id}'
+
+    if summary is None:
+        if cache is not None:
+            fresh_live = _get_fresh_cached(cache, live_cache_key)
+            if fresh_live is not None:
+                return fresh_live
+
+        if _is_manual_cir_engine(game_id):
+            manual_snapshot = cir_registry.get_snapshot(game_id)
+            if manual_snapshot is not None:
+                return manual_snapshot
+
+        try:
+            summary = _get_game_summary(game_id, cache)
+        except ProviderUnavailableError:
+            stale_live = cache.get(live_cache_key) if cache is not None else None
+            if stale_live is not None:
+                return stale_live
+            raise
+
+    if not isinstance(summary, dict):
+        raise ValueError(f"Invalid NBA game summary for {game_id}")
+
+    prev_snapshot = cache.get(live_cache_key) if cache is not None else None
+    if prev_snapshot is None and not _is_manual_cir_engine(game_id):
+        existing_engine = cir_registry.get_engine(game_id)
+        if existing_engine is not None:
+            prev_snapshot = existing_engine.get_snapshot()
+
+    snapshot = hydrate_nba_match_from_summary(game_id, summary, registry=cir_registry)
+
+    engine = cir_registry.get_engine(game_id)
+    if engine is not None:
+        engine._cir_source = 'espn_nba'
+
+    if isinstance(prev_snapshot, dict) and isinstance(snapshot, dict):
+        prev_players = prev_snapshot.get('players') or {}
+        curr_players = snapshot.get('players') or {}
+        for pid, p_data in curr_players.items():
+            if not isinstance(p_data, dict):
+                continue
+            prev_p = prev_players.get(pid)
+            if not isinstance(prev_p, dict):
+                continue
+            if 'rating' in p_data and 'rating' in prev_p:
+                computed_delta = round(float(p_data['rating']) - float(prev_p['rating']), 1)
+                if computed_delta != 0.0:
+                    p_data['delta'] = computed_delta
+
+    if _is_nba_summary_final(summary):
+        if cache is not None:
+            cache.set(final_cache_key, snapshot, ttl=3600, swr_ttl=86400)
+            cir_registry.evict_match(game_id)
+    elif cache is not None:
+        cache.set(live_cache_key, snapshot, ttl=15, swr_ttl=120)
+
+    return snapshot
 
 
 def _classify_play_type(play):
@@ -1146,9 +1256,15 @@ def register_routes(app, cache):
                     fgm, fga = split_stat(stats_arr, 'FG')
                     three_pm, three_pa = split_stat(stats_arr, '3PT', '3P')
                     ftm, fta = split_stat(stats_arr, 'FT')
+                    raw_pos = athlete_info.get('position')
+                    pos_abbr = (raw_pos.get('abbreviation') or '') if isinstance(raw_pos, dict) else ''
+                    raw_jersey = athlete_info.get('jersey', '')
                     mapped.append({
                         'id': str(player_id) if player_id is not None else f"{team_side}-{player_name}-{idx}",
                         'name': player_name,
+                        'starter': bool(ath.get('starter', False)),
+                        'num': str(raw_jersey) if raw_jersey is not None else '',
+                        'pos': pos_abbr,
                         'min': stat_value(stats_arr, 'MIN'),
                         'pts': int_stat(stats_arr, 'PTS'),
                         'reb': int_stat(stats_arr, 'REB'),
@@ -1163,11 +1279,53 @@ def register_routes(app, cache):
                         'ftm': ftm, 'fta': fta
                     })
                 result[team_side] = mapped
+
+            cir_players = {}
+            try:
+                cir_snapshot = compute_nba_cir_snapshot(str(game_id), cache, summary=d)
+                if isinstance(cir_snapshot, dict):
+                    cir_players = cir_snapshot.get('players') or {}
+            except Exception as cir_err:
+                print(f"[CIR-NBA] Notice: boxscore CIR hydration failed for {game_id}: {cir_err}")
+
+            if cir_players:
+                for side in ('home', 'away'):
+                    for mapped_player in result[side]:
+                        p_cir = cir_players.get(mapped_player['id'])
+                        if p_cir:
+                            mapped_player['rating'] = p_cir['rating']
+                            mapped_player['ratingDelta'] = p_cir.get('delta', 0.0)
+                            mapped_player['zScore'] = p_cir.get('z_score', 0.0)
+                            mapped_player['isProvisional'] = p_cir.get('is_provisional', True)
+                            mapped_player['hasParticipated'] = p_cir.get('has_participated', False)
+                            mapped_player['minutesPlayed'] = p_cir.get('minutes_played', 0.0)
+                            mapped_player['isOnPitch'] = p_cir.get('is_on_pitch', False)
+                            mapped_player['breakdown'] = p_cir.get('breakdown', {'positive': [], 'negative': []})
+
             cache.set(cache_key, result, ttl=20, swr_ttl=1200)
             return jsonify(result)
         except Exception as e:
             print("ERROR nba boxscore:", e)
             return jsonify({'home': [], 'away': []})
+
+    # --- CIR Live Player Ratings ---
+    @app.route('/api/nba/games/<game_id>/ratings')
+    @app.route('/api/games/<game_id>/ratings', endpoint='legacy_ratings')
+    def nba_ratings(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
+        try:
+            snapshot = compute_nba_cir_snapshot(game_id, cache)
+            if snapshot is None:
+                return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
+            return jsonify(snapshot), 200
+        except ProviderUnavailableError:
+            return jsonify({'error': 'NBA ratings temporarily unavailable', 'game_id': game_id}), 503
+        except ValueError:
+            return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
+        except Exception as e:
+            print(f"ERROR nba ratings {game_id}:", e)
+            return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
 
     # --- Standings ---
     @app.route('/api/nba/standings')

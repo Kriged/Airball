@@ -18,7 +18,12 @@ import html
 from datetime import datetime, timezone, timedelta
 from flask import request, jsonify
 from backend.core.cache import cache as _default_cache
-from backend.core.provider_client import session
+from backend.core.provider_client import ProviderUnavailableError, session
+from backend.core.security import SAFE_SLUG_REGEX
+from backend.cir_engine.adapter import hydrate_ufc_bout_from_data
+from backend.cir_engine.registry import cir_registry
+from backend.adapters.espn_nba import _get_fresh_cached
+from backend.adapters.espn_nfl import _apply_cir_snapshot_deltas
 
 UFC_BASE = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc"
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'ufc')
@@ -325,7 +330,7 @@ def compute_ufc_event_detail(event_id, cache_store=None):
         if isinstance(cached_list, list):
             for cev in cached_list:
                 if str(cev.get('id', '')) == eid:
-                    return _ensure_card_segments(cev)
+                    return _enrich_ufc_event_cir(_ensure_card_segments(cev), active_cache)
 
     # Check loaded archive events, refreshing if marked UPCOMING in the past
     archive_ev = EVENTS_BY_ID.get(eid)
@@ -333,12 +338,12 @@ def compute_ufc_event_detail(event_id, cache_store=None):
         ev_date = (archive_ev.get('date') or '')[:10]
         is_stale_upcoming = archive_ev.get('status') == 'UPCOMING' and bool(ev_date) and ev_date < today_str
         if not is_stale_upcoming:
-            return _ensure_card_segments(archive_ev)
+            return _enrich_ufc_event_cir(_ensure_card_segments(archive_ev), active_cache)
         try:
             ev_dt = datetime.strptime(ev_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
             for wev in _fetch_ufc_scoreboard_window(ev_dt - timedelta(days=1), ev_dt + timedelta(days=1)):
                 if str(wev.get('id', '')) == eid:
-                    return _ensure_card_segments(wev)
+                    return _enrich_ufc_event_cir(_ensure_card_segments(wev), active_cache)
         except Exception as e:
             print(f"[UFC] Stale archive scoreboard lookup error for {eid}: {e}")
 
@@ -352,7 +357,7 @@ def compute_ufc_event_detail(event_id, cache_store=None):
         header = d.get('header', {}) or {}
         header_comps = header.get('competitions') or []
         if not header_comps:
-            return _ensure_card_segments(archive_ev) if archive_ev else None
+            return _enrich_ufc_event_cir(_ensure_card_segments(archive_ev), active_cache) if archive_ev else None
         comps = header_comps[0]
         status_type = comps.get('status', {}).get('type', {})
         status_name = status_type.get('name', '')
@@ -387,7 +392,7 @@ def compute_ufc_event_detail(event_id, cache_store=None):
 
         main_card, prelims, prelims_announced = _split_card_segments(fight_card)
         comp_date = comps.get('date', '')
-        return {
+        event_obj = {
             'id': eid,
             'name': header.get('eventName', header.get('season', {}).get('name', 'UFC Event')),
             'date': comp_date.split('T')[0] if comp_date else '',
@@ -401,9 +406,224 @@ def compute_ufc_event_detail(event_id, cache_store=None):
             'prelims': prelims,
             'prelimsAnnounced': prelims_announced,
         }
+        return _enrich_ufc_event_cir(event_obj, active_cache)
     except Exception as e:
         print(f"[UFC] Event detail fetch error: {e}")
-        return _ensure_card_segments(archive_ev) if archive_ev else None
+        return _enrich_ufc_event_cir(_ensure_card_segments(archive_ev), active_cache) if archive_ev else None
+
+
+def _is_manual_ufc_cir_engine(bout_id):
+    """Return True if bout_id is tracked by a manually ingested (non-ESPN UFC) engine."""
+    engine = cir_registry.get_engine(str(bout_id))
+    return engine is not None and getattr(engine, '_cir_source', None) != 'espn_ufc'
+
+
+def _attach_event_status_to_bout(bout, event_status):
+    if not isinstance(bout, dict):
+        return None
+    if event_status and not bout.get('status'):
+        bout_copy = dict(bout)
+        bout_copy['status'] = event_status
+        return bout_copy
+    return bout
+
+
+def _find_ufc_bout_data(bout_id, cache_store=None):
+    """Locate UFC bout metadata across cached scoreboard events, archive EVENTS, and FIGHTS."""
+    bid = str(bout_id)
+    event_fallback = None
+
+    def _scan_event_list(events_list):
+        nonlocal event_fallback
+        if not isinstance(events_list, list):
+            return None
+        for ev in events_list:
+            if not isinstance(ev, dict):
+                continue
+            ev_status = ev.get('status')
+            bouts = ev.get('bouts') or ev.get('fightCard') or []
+            if not isinstance(bouts, list):
+                continue
+            for bout in bouts:
+                if isinstance(bout, dict) and str(bout.get('id', '')) == bid:
+                    return _attach_event_status_to_bout(bout, ev_status)
+            if event_fallback is None and str(ev.get('id', '')) == bid and bouts:
+                event_fallback = _attach_event_status_to_bout(bouts[0], ev_status)
+        return None
+
+    if cache_store is not None:
+        for cache_key in ('ufc:calendar_events', 'ufc:events'):
+            found = _scan_event_list(cache_store.get(cache_key))
+            if found is not None:
+                return found
+        cached_event = cache_store.get(f'ufc:event_{bid}')
+        if isinstance(cached_event, dict):
+            bouts = cached_event.get('bouts') or cached_event.get('fightCard') or []
+            if bouts and event_fallback is None:
+                event_fallback = _attach_event_status_to_bout(bouts[0], cached_event.get('status'))
+
+    found = _scan_event_list(EVENTS)
+    if found is not None:
+        return found
+
+    archive_ev = EVENTS_BY_ID.get(bid)
+    if isinstance(archive_ev, dict):
+        bouts = archive_ev.get('bouts') or archive_ev.get('fightCard') or []
+        if bouts and event_fallback is None:
+            event_fallback = _attach_event_status_to_bout(bouts[0], archive_ev.get('status'))
+
+    if event_fallback is not None:
+        return event_fallback
+
+    archive_fight = FIGHTS_BY_ID.get(bid)
+    if isinstance(archive_fight, dict):
+        return _attach_event_status_to_bout(archive_fight, 'COMPLETED')
+
+    return None
+
+
+def _is_ufc_bout_final(bout_data):
+    """Return True when a UFC bout has a winner or COMPLETED/FINAL status."""
+    if not isinstance(bout_data, dict):
+        return False
+    f1 = bout_data.get('fighter1') or bout_data.get('red_corner') or {}
+    f2 = bout_data.get('fighter2') or bout_data.get('blue_corner') or {}
+    fighters_list = bout_data.get('fighters') or []
+    has_winner = bool(
+        (isinstance(f1, dict) and f1.get('winner'))
+        or (isinstance(f2, dict) and f2.get('winner'))
+        or any(isinstance(f, dict) and f.get('winner') for f in fighters_list)
+    )
+    if has_winner:
+        return True
+    status_val = str(bout_data.get('status') or '').strip().upper()
+    return status_val in ('COMPLETED', 'FINAL')
+
+
+def compute_ufc_cir_snapshot(bout_id, cache, bout_data=None):
+    """Compute or retrieve a CIR RATING_SNAPSHOT for a UFC bout."""
+    if not isinstance(bout_id, str) or not bout_id.strip():
+        raise ValueError("bout_id must be a non-empty string")
+    bout_id = bout_id.strip()
+
+    final_cache_key = f'ufc:cir_final_v1_{bout_id}'
+    if cache is not None:
+        cached_final = cache.get(final_cache_key)
+        if cached_final is not None:
+            return cached_final
+
+    live_cache_key = f'ufc:cir_live_v1_{bout_id}'
+
+    if bout_data is None:
+        if cache is not None:
+            fresh_live = _get_fresh_cached(cache, live_cache_key)
+            if fresh_live is not None:
+                return fresh_live
+
+        if _is_manual_ufc_cir_engine(bout_id):
+            manual_snapshot = cir_registry.get_snapshot(bout_id)
+            if manual_snapshot is not None:
+                return manual_snapshot
+
+        bout_data = _find_ufc_bout_data(bout_id, cache)
+        if bout_data is None:
+            stale_live = cache.get(live_cache_key) if cache is not None else None
+            if stale_live is not None:
+                return stale_live
+            return None
+
+    if not isinstance(bout_data, dict):
+        raise ValueError(f"Invalid UFC bout data for {bout_id}")
+
+    prev_snapshot = cache.get(live_cache_key) if cache is not None else None
+    if prev_snapshot is None and not _is_manual_ufc_cir_engine(bout_id):
+        existing_engine = cir_registry.get_engine(bout_id)
+        if existing_engine is not None:
+            prev_snapshot = existing_engine.get_snapshot()
+
+    snapshot = hydrate_ufc_bout_from_data(bout_id, bout_data, registry=cir_registry)
+
+    engine = cir_registry.get_engine(bout_id)
+    if engine is not None:
+        engine._cir_source = 'espn_ufc'
+
+    _apply_cir_snapshot_deltas(prev_snapshot, snapshot)
+
+    if _is_ufc_bout_final(bout_data):
+        if cache is not None:
+            cache.set(final_cache_key, snapshot, ttl=3600, swr_ttl=86400)
+            cir_registry.evict_match(bout_id)
+    elif cache is not None:
+        cache.set(live_cache_key, snapshot, ttl=15, swr_ttl=120)
+
+    return snapshot
+
+
+def _enrich_ufc_event_cir(event_obj, cache_store=None):
+    """Attach optional CIR rating fields to bouts that have fighter stats or winners."""
+    if not isinstance(event_obj, dict):
+        return event_obj
+    try:
+        ev_copy = dict(event_obj)
+        ev_status = ev_copy.get('status')
+        raw_bouts = ev_copy.get('bouts') or ev_copy.get('fightCard') or []
+        if not isinstance(raw_bouts, list) or not raw_bouts:
+            return event_obj
+
+        enriched_bouts = []
+        for idx, bout in enumerate(raw_bouts):
+            if not isinstance(bout, dict):
+                enriched_bouts.append(bout)
+                continue
+            f1 = bout.get('fighter1') or {}
+            f2 = bout.get('fighter2') or {}
+            has_signal = bool(
+                (isinstance(f1, dict) and (f1.get('stats') or f1.get('winner')))
+                or (isinstance(f2, dict) and (f2.get('stats') or f2.get('winner')))
+                or bout.get('stats')
+                or bout.get('events')
+                or bout.get('plays')
+            )
+            bout_id = str(bout.get('id') or f"{ev_copy.get('id', 'ev')}-bout-{idx}")
+            if not has_signal or not bout_id:
+                enriched_bouts.append(bout)
+                continue
+
+            bout_payload = _attach_event_status_to_bout(bout, ev_status)
+            snap = compute_ufc_cir_snapshot(bout_id, cache_store, bout_data=bout_payload)
+            players = snap.get('players') if isinstance(snap, dict) else None
+            if not players:
+                enriched_bouts.append(bout)
+                continue
+
+            bout_copy = dict(bout)
+            for corner_key, fallback_suffix in (('fighter1', 'red'), ('fighter2', 'blue')):
+                corner = bout_copy.get(corner_key)
+                if not isinstance(corner, dict):
+                    continue
+                fid = str(corner.get('id') or f"{bout_id}:{fallback_suffix}")
+                p_cir = players.get(fid)
+                if p_cir:
+                    corner_copy = dict(corner)
+                    corner_copy['cirRating'] = p_cir['rating']
+                    corner_copy['ratingDelta'] = p_cir.get('delta', 0.0)
+                    corner_copy['zScore'] = p_cir.get('z_score', 0.0)
+                    corner_copy['isProvisional'] = p_cir.get('is_provisional', True)
+                    corner_copy['hasParticipated'] = p_cir.get('has_participated', False)
+                    corner_copy['breakdown'] = p_cir.get('breakdown', {'positive': [], 'negative': []})
+                    bout_copy[corner_key] = corner_copy
+            enriched_bouts.append(bout_copy)
+
+        main_card, prelims, prelims_announced = _split_card_segments(enriched_bouts)
+        ev_copy['bouts'] = enriched_bouts
+        ev_copy['fightCard'] = enriched_bouts
+        ev_copy['mainCard'] = main_card
+        ev_copy['prelims'] = prelims
+        ev_copy['prelimsAnnounced'] = prelims_announced
+        return ev_copy
+    except Exception as cir_err:
+        print(f"[CIR-UFC] Notice: event CIR enrichment failed: {cir_err}")
+        return event_obj
 
 
 UFC_COM_RANKINGS_URL = "https://www.ufc.com/rankings"
@@ -1459,6 +1679,23 @@ def register_routes(app, cache):
 
     app.add_url_rule('/api/ufc/fights/<fight_id>', 'ufc_get_fight', handle_get_fight, methods=['GET'])
     app.add_url_rule('/api/fights/<fight_id>', 'get_fight', handle_get_fight, methods=['GET'])
+
+    @app.route('/api/ufc/bouts/<bout_id>/ratings')
+    def ufc_bout_ratings(bout_id):
+        if not SAFE_SLUG_REGEX.match(bout_id or ''):
+            return jsonify({'error': 'Invalid bout ID'}), 400
+        try:
+            snapshot = compute_ufc_cir_snapshot(bout_id, cache)
+            if snapshot is None:
+                return jsonify({'error': 'Ratings snapshot not found', 'bout_id': bout_id}), 404
+            return jsonify(snapshot), 200
+        except ProviderUnavailableError:
+            return jsonify({'error': 'UFC ratings temporarily unavailable', 'bout_id': bout_id}), 503
+        except ValueError:
+            return jsonify({'error': 'Ratings snapshot not found', 'bout_id': bout_id}), 404
+        except Exception as e:
+            print(f"ERROR ufc bout ratings {bout_id}:", e)
+            return jsonify({'error': 'Ratings snapshot not found', 'bout_id': bout_id}), 404
 
     # -----------------------------------------------------------------------
     # 4. STATS & ANALYTICS ENDPOINTS

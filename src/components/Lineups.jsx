@@ -1,23 +1,26 @@
+import { RatingBadge } from '../features/ratings';
 import './Lineups.css';
 
+function selectOnCourtFive(roster) {
+  if (!Array.isArray(roster)) return [];
+  const onPitch = roster.filter((p) => p.isOnPitch || p.is_on_pitch);
+  if (onPitch.length > 0) {
+    return onPitch.slice(0, 5);
+  }
+  return roster.slice(0, 5);
+}
+
 function Lineups({ homeTeamName, awayTeamName, homeRoster = [], awayRoster = [], homeColor, awayColor, onSelectPlayer }) {
-  // Take first 5 or starters
-  const homeFive = Array.isArray(homeRoster) ? homeRoster.slice(0, 5) : [];
-  const awayFive = Array.isArray(awayRoster) ? awayRoster.slice(0, 5) : [];
+  // Prefer players marked on-pitch (up to 5), else fall back to first 5
+  const homeFive = selectOnCourtFive(homeRoster);
+  const awayFive = selectOnCourtFive(awayRoster);
 
   const renderCard = (p, teamName, color) => {
-    const rating = typeof p.rating === 'number' ? p.rating : null;
-    let ratingClass = 'rating-mid';
-    if (rating !== null) {
-      if (rating >= 8.0) ratingClass = 'rating-high';
-      else if (rating < 6.8) ratingClass = 'rating-low';
-    }
-
     const pm = typeof p.pm === 'number' ? p.pm : null;
 
     return (
       <div
-        key={p.name}
+        key={p.id || p.name}
         className="oncourt-player-card"
         onClick={() => onSelectPlayer && onSelectPlayer(p, teamName)}
       >
@@ -35,9 +38,7 @@ function Lineups({ homeTeamName, awayTeamName, homeRoster = [], awayRoster = [],
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span className="oncourt-player-name">{p.name}</span>
-              {rating !== null && (
-                <span className={`rating-badge ${ratingClass}`}>{rating.toFixed(1)}</span>
-              )}
+              <RatingBadge ratingData={p} playerName={p.name} sport="basketball" size="sm" />
             </div>
             <span className="oncourt-player-meta">
               {p.pos || 'F'} {p.pf !== undefined ? `• ${p.pf}F` : ''} {p.min ? `• ${p.min}` : ''}

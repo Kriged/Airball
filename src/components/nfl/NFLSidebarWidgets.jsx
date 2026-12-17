@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as teamLogoUtils from '../../utils/useTeamLogos';
+import { RatingBadge, mergePlayerRating } from '../../features/ratings';
 import './NFLSidebarWidgets.css';
 
 const optimizeLogoUrl =
@@ -48,6 +49,7 @@ function normalizeGamePerformer(item, fallbackCategory) {
   const tdsVal = item.tds ?? item.td ?? null;
 
   return {
+    id: item.id ?? item.playerId ?? item.player_id ?? null,
     name,
     team: item.team || item.teamAbbr || '',
     pos: item.pos || item.position || catMeta.defaultPos,
@@ -57,6 +59,14 @@ function normalizeGamePerformer(item, fallbackCategory) {
     tds: tdsVal,
     summary: item.summary || item.statsLine || '',
     color: item.color || '',
+    cirRating: item.cirRating ?? null,
+    delta: item.delta ?? item.ratingDelta ?? null,
+    ratingDelta: item.ratingDelta ?? null,
+    zScore: item.zScore ?? item.z_score ?? null,
+    isProvisional: item.isProvisional ?? item.is_provisional,
+    hasParticipated: item.hasParticipated ?? item.has_participated,
+    minutesPlayed: item.minutesPlayed ?? item.minutes_played,
+    breakdown: item.breakdown,
   };
 }
 
@@ -112,6 +122,7 @@ function buildSeasonLeaderRows(seasonLeaders) {
     list.slice(0, 2).forEach((leader) => {
       if (!leader?.name) return;
       rows.push({
+        id: leader.id ?? leader.playerId ?? leader.player_id ?? null,
         name: leader.name,
         team: leader.team || '',
         pos: leader.pos || catMeta.defaultPos,
@@ -121,6 +132,14 @@ function buildSeasonLeaderRows(seasonLeaders) {
         tds: null,
         summary: leader.rank ? `#${leader.rank} NFL ${key}` : `NFL ${key} Leader`,
         color: leader.color || '',
+        cirRating: leader.cirRating ?? null,
+        delta: leader.delta ?? leader.ratingDelta ?? null,
+        ratingDelta: leader.ratingDelta ?? null,
+        zScore: leader.zScore ?? leader.z_score ?? null,
+        isProvisional: leader.isProvisional ?? leader.is_provisional,
+        hasParticipated: leader.hasParticipated ?? leader.has_participated,
+        minutesPlayed: leader.minutesPlayed ?? leader.minutes_played,
+        breakdown: leader.breakdown,
       });
     });
   });
@@ -128,7 +147,13 @@ function buildSeasonLeaderRows(seasonLeaders) {
   return rows.slice(0, 6);
 }
 
-export function NFLTopPerformers({ performers, seasonLeaders, game }) {
+export function NFLTopPerformers({
+  performers,
+  seasonLeaders,
+  game,
+  liveRatings = {},
+  lastDeltas = {},
+}) {
   const isUpcoming = game?.status === 'UPCOMING';
   const rawGamePerformers = performers ?? game?.topPerformers;
   const gameRows = isUpcoming ? [] : extractGamePerformers(rawGamePerformers);
@@ -162,6 +187,12 @@ export function NFLTopPerformers({ performers, seasonLeaders, game }) {
                   : '— YDS';
             const hasTds = typeof p.tds === 'number' && p.tds > 0;
             const metaParts = [p.team, p.pos].filter(Boolean);
+            const liveEntry = p.id != null ? liveRatings?.[p.id] : null;
+            const hasCir =
+              (p.cirRating !== undefined && p.cirRating !== null) || Boolean(liveEntry);
+            const ratingData = hasCir
+              ? mergePlayerRating({ ...p, rating: undefined }, liveRatings)
+              : null;
 
             return (
               <div
@@ -182,6 +213,15 @@ export function NFLTopPerformers({ performers, seasonLeaders, game }) {
                   <div className="nfl-performer-info">
                     <div className="nfl-performer-name-row">
                       <span className="nfl-performer-name">{p.name}</span>
+                      {hasCir && (
+                        <RatingBadge
+                          ratingData={ratingData}
+                          playerName={p.name}
+                          lastDelta={p.id != null ? lastDeltas?.[p.id] : undefined}
+                          sport="nfl"
+                          size="sm"
+                        />
+                      )}
                       <span className={`nfl-cat-badge ${p.badgeCls}`}>{p.badge}</span>
                     </div>
                     <div className="nfl-performer-meta">
