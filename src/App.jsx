@@ -5,6 +5,7 @@ import { TimezoneProvider } from './context/TimezoneContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
+import LoadingState from './components/LoadingState';
 
 // Lazy-loaded NBA Pages
 const Home = lazy(() => import('./pages/nba/NBAHome'));
@@ -20,6 +21,14 @@ const NFLGameDetail = lazy(() => import('./pages/nfl/NFLGameDetail'));
 const NFLTeamDetail = lazy(() => import('./pages/nfl/NFLTeamDetail'));
 const NFLStandings = lazy(() => import('./pages/nfl/NFLStandings'));
 
+// Lazy-loaded Football Pages
+const FootballHome = lazy(() => import('./pages/football/FootballHome'));
+const FootballGames = lazy(() => import('./pages/football/FootballGames'));
+const FootballGameDetail = lazy(() => import('./pages/football/FootballGameDetail'));
+const FootballDomestic = lazy(() => import('./pages/football/FootballDomestic'));
+const FootballEurope = lazy(() => import('./pages/football/FootballEurope'));
+const FootballTeamDetail = lazy(() => import('./pages/football/FootballTeamDetail'));
+
 // Lazy-loaded UFC Pages
 const UFCHome = lazy(() => import('./pages/ufc/UFCHome'));
 const UFCCompare = lazy(() => import('./pages/ufc/UFCCompare'));
@@ -33,11 +42,9 @@ import './pages/Pages.css';
 function RouteFallback() {
   return (
     <main className="page-layout">
-      <section className="page-content" style={{ paddingTop: 'calc(var(--nav-height) + 72px)' }}>
+      <section className="page-content" style={{ paddingTop: 'calc(var(--nav-height) + 40px)' }}>
         <div className="container">
-          <div className="empty-state">
-            <p className="empty-state-text">Loading view...</p>
-          </div>
+          <LoadingState variant="route-bar" label="Loading view..." />
         </div>
       </section>
     </main>
@@ -81,6 +88,14 @@ function AppRoutes() {
           <Route path="/nfl/stats" element={<Navigate to="/nfl/standings" replace />} />
           <Route path="/nfl/seasons" element={<Navigate to="/nfl/standings" replace />} />
           <Route path="/nfl/teams/:teamAbbr" element={<NFLTeamDetail />} />
+
+          {/* === Football Routes === */}
+          <Route path="/football" element={<FootballHome />} />
+          <Route path="/football/games" element={<FootballGames />} />
+          <Route path="/football/games/:gameId" element={<FootballGameDetail />} />
+          <Route path="/football/domestic" element={<FootballDomestic />} />
+          <Route path="/football/europe" element={<FootballEurope />} />
+          <Route path="/football/teams/:teamSlug" element={<FootballTeamDetail />} />
 
           {/* === UFC Routes === */}
           <Route path="/ufc" element={<UFCHome />} />

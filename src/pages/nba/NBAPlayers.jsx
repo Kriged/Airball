@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import PageLayout from '../../components/PageLayout';
 import PlayerModal from '../../components/PlayerModal';
+import LoadingState, { LoadingSpinner } from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 
 const PLAYERS_CACHE_KEY = 'players';
@@ -15,6 +16,7 @@ function Players() {
   });
   const [loading, setLoading] = useState(() => !getCached(PLAYERS_CACHE_KEY, 300000));
   const [search, setSearch] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
   const [activePos, setActivePos] = useState('All');
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const searchTimeoutRef = useRef(null);
@@ -56,21 +58,28 @@ function Players() {
     const trimmed = search.trim();
     if (trimmed.length < 2) return;
 
+    let cancelled = false;
     searchTimeoutRef.current = setTimeout(() => {
       cachedResponseFetch(`/api/players?search=${encodeURIComponent(trimmed)}`)
-        .then((res) => res.ok ? res.json() : [])
+        .then((res) => (res.ok ? res.json() : []))
         .then((searchResults) => {
-          if (!Array.isArray(searchResults) || searchResults.length === 0) return;
-          setPlayers((prev) => {
-            const existingIds = new Set(prev.map((p) => p.id));
-            const newPlayers = searchResults.filter((p) => !existingIds.has(p.id));
-            return newPlayers.length > 0 ? [...newPlayers, ...prev] : prev;
-          });
+          if (cancelled) return;
+          if (Array.isArray(searchResults) && searchResults.length > 0) {
+            setPlayers((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              const newPlayers = searchResults.filter((p) => !existingIds.has(p.id));
+              return newPlayers.length > 0 ? [...newPlayers, ...prev] : prev;
+            });
+          }
+          setIsSearching(false);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) setIsSearching(false);
+        });
     }, 350);
 
     return () => {
+      cancelled = true;
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
   }, [search]);
@@ -101,8 +110,15 @@ function Players() {
           type="text"
           placeholder="Search players by name or team..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setSearch(value);
+            setIsSearching(value.trim().length >= 2);
+          }}
         />
+        {isSearching && (
+          <LoadingSpinner size={14} label="Searching players..." />
+        )}
       </div>
 
       {/* Position Filters */}
@@ -121,10 +137,7 @@ function Players() {
 
       {/* Table */}
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏀</div>
-          <p className="empty-state-text">Loading active NBA player statistics...</p>
-        </div>
+        <LoadingState variant="table" count={8} label="Loading active NBA player statistics..." />
       ) : filtered.length > 0 ? (
         <div className="data-table-wrapper" id="players-table">
           <table className="data-table">

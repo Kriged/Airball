@@ -17,7 +17,8 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
 
   if (!player) return null;
 
-  const isNFL = sport === 'nfl' || player.passingYards !== undefined || player.touchdowns !== undefined;
+  const isFootball = sport === 'football';
+  const isNFL = !isFootball && (sport === 'nfl' || player.passingYards !== undefined || player.touchdowns !== undefined);
 
   const initials = player.name
     ? player.name
@@ -29,6 +30,17 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
 
   const hasRating = typeof player.rating === 'number';
   const rating = hasRating ? player.rating : null;
+  const footballRating = typeof player.rating === 'number'
+    ? player.rating
+    : (typeof player.cirRating === 'number' ? player.cirRating : null);
+
+  const isOnPitch = Boolean(player.is_on_pitch ?? player.isOnPitch);
+  const rawXg = player.xG ?? player.xg;
+  const formattedXg = typeof rawXg === 'number' ? rawXg.toFixed(2) : (rawXg ?? '—');
+  const isGK = String(player.pos || player.position || '').toUpperCase() === 'GK';
+  const hasSaves = player.saves !== undefined && player.saves !== null;
+  const showSaves = isGK && hasSaves;
+  const footballMinutes = player.min ?? player.minutes ?? player.minutes_played ?? player.minutesPlayed ?? '—';
 
   const hasPM = typeof player.pm === 'number';
   const plusMinus = hasPM ? player.pm : null;
@@ -61,7 +73,7 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
             <div className="player-title-block">
               <h3 id="player-modal-title">{player.name}</h3>
               <div className="player-title-meta">
-                {teamName || player.team || (isNFL ? 'NFL' : 'Player')} • #{player.num || player.number || player.jersey_number || '—'} • {player.pos || player.position || '—'}
+                {teamName || player.team || (isFootball ? 'Football' : isNFL ? 'NFL' : 'Player')} • #{player.num || player.number || player.jersey_number || '—'} • {player.pos || player.position || '—'}
               </div>
             </div>
           </div>
@@ -74,7 +86,47 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
         </div>
 
         {/* Top 3 Impact Metrics */}
-        {isNFL ? (
+        {isFootball ? (
+          <div className="player-metrics-grid">
+            <div className="player-metric-card">
+              <span className="player-metric-label">CIR Rating</span>
+              {footballRating !== null ? (
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <RatingBadge
+                    ratingData={player}
+                    rating={footballRating}
+                    playerName={player.name}
+                    sport="football"
+                    size="lg"
+                    interactive={false}
+                  />
+                </div>
+              ) : (
+                <span className="player-metric-value" style={{ color: 'var(--court-text-muted)' }}>—</span>
+              )}
+            </div>
+
+            <div className="player-metric-card">
+              <span className="player-metric-label">Goals</span>
+              <span
+                className="player-metric-value"
+                style={{ color: (player.goals ?? 0) > 0 ? '#b0e4cc' : 'var(--court-text-muted)' }}
+              >
+                {player.goals ?? '—'}
+              </span>
+            </div>
+
+            <div className="player-metric-card">
+              <span className="player-metric-label">Assists</span>
+              <span
+                className="player-metric-value"
+                style={{ color: (player.assists ?? 0) > 0 ? '#b0e4cc' : 'var(--court-text-muted)' }}
+              >
+                {player.assists ?? '—'}
+              </span>
+            </div>
+          </div>
+        ) : isNFL ? (
           <div className="player-metrics-grid">
             <div className="player-metric-card">
               <span className="player-metric-label">Pass Yards</span>
@@ -136,7 +188,29 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
         )}
 
         {/* Performance Splits */}
-        {isNFL ? (
+        {isFootball ? (
+          <div className="player-splits-box">
+            <span className="player-splits-title">Match Performance Splits</span>
+            <div className="player-splits-grid">
+              <div>
+                <span className="player-split-lbl">xG</span>
+                <span className="player-split-val">{formattedXg}</span>
+              </div>
+              <div>
+                <span className="player-split-lbl">Key Passes</span>
+                <span className="player-split-val">{player.keyPasses ?? player.key_passes ?? '—'}</span>
+              </div>
+              <div>
+                <span className="player-split-lbl">Shots</span>
+                <span className="player-split-val">{player.shots ?? '—'}</span>
+              </div>
+              <div>
+                <span className="player-split-lbl">{showSaves ? 'Saves' : 'MIN'}</span>
+                <span className="player-split-val">{showSaves ? player.saves : footballMinutes}</span>
+              </div>
+            </div>
+          </div>
+        ) : isNFL ? (
           <div className="player-splits-box">
             <span className="player-splits-title">Season Performance Splits</span>
             <div className="player-splits-grid">
@@ -194,7 +268,7 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
                     {positiveEvents.map((ev, idx) => (
                       <li key={`modal-pos-${idx}-${ev?.minute ?? 'm'}`} className="cir-tooltip-event-row">
                         <span className="cir-event-minute num-tabular">
-                          {formatMinute(ev?.minute, 'basketball') || '—'}
+                          {formatMinute(ev?.minute, isFootball ? 'football' : 'basketball') || '—'}
                         </span>
                         <span className="cir-event-label">
                           {ev?.label || ev?.event_type || 'Positive play'}
@@ -215,7 +289,7 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
                     {negativeEvents.map((ev, idx) => (
                       <li key={`modal-neg-${idx}-${ev?.minute ?? 'm'}`} className="cir-tooltip-event-row">
                         <span className="cir-event-minute num-tabular">
-                          {formatMinute(ev?.minute, 'basketball') || '—'}
+                          {formatMinute(ev?.minute, isFootball ? 'football' : 'basketball') || '—'}
                         </span>
                         <span className="cir-event-label">
                           {ev?.label || ev?.event_type || 'Negative play'}
@@ -250,11 +324,13 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
                 </span>
               </div>
               <div>
-                <span className="player-split-lbl">{isNFL ? 'Group / Status' : 'Draft'}</span>
+                <span className="player-split-lbl">{isFootball ? 'Nationality' : isNFL ? 'Group / Status' : 'Draft'}</span>
                 <span className="player-split-val" style={{ fontSize: '0.82rem' }}>
-                  {isNFL
-                    ? `${player.group || 'Offense'} • ${player.status || 'Active'}`
-                    : (player.draft_year ? `${player.draft_year} R${player.draft_round || 1} #${player.draft_number || '—'}` : 'Undrafted')}
+                  {isFootball
+                    ? (player.nationality || player.country || '—')
+                    : isNFL
+                      ? `${player.group || 'Offense'} • ${player.status || 'Active'}`
+                      : (player.draft_year ? `${player.draft_year} R${player.draft_round || 1} #${player.draft_number || '—'}` : 'Undrafted')}
                 </span>
               </div>
             </div>
@@ -263,7 +339,23 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
 
         {/* Footer */}
         <div className="player-modal-footer">
-          {isNFL ? (
+          {isFootball ? (
+            <>
+              <span>
+                Position: {player.pos || player.position || 'Football'}{hasSaves ? ` • Saves: ${player.saves}` : ''}
+              </span>
+              <span
+                className="player-active-pill"
+                style={{
+                  background: '#091413',
+                  color: '#b0e4cc',
+                  borderColor: '#285a48',
+                }}
+              >
+                {isOnPitch ? 'On-Pitch Active' : 'Football Squad'}
+              </span>
+            </>
+          ) : isNFL ? (
             <>
               <span>
                 Position Group: {player.group || 'Active'} • {player.pos || 'NFL'}

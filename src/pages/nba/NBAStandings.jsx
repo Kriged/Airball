@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 
@@ -72,10 +73,7 @@ function Standings() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>📋</div>
-          <p className="empty-state-text">Loading NBA conference standings...</p>
-        </div>
+        <LoadingState variant="table" count={10} label="Loading NBA conference standings..." />
       ) : (
         <>
           <div className="data-table-wrapper" id="standings-table">

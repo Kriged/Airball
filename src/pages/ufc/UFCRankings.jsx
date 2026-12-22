@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached, getSportCacheKey } from '../../utils/cache';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
 import './UFC.css';
@@ -328,12 +329,7 @@ function UFCRankings() {
     >
       <div className="ufc-rankings-shell">
         {loading ? (
-          <div className="empty-state">
-            <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>
-              🥊
-            </div>
-            <p className="empty-state-text">Loading UFC rankings...</p>
-          </div>
+          <LoadingState variant="table" count={10} label="Loading UFC rankings..." />
         ) : hasData ? (
           <>
             {/* Top Controls Bar */}

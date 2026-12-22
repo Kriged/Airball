@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import NBADateStrip from '../../components/nba/NBADateStrip';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { useTimezone } from '../../context/useTimezone';
 import { useTeamLogos } from '../../utils/useTeamLogos';
@@ -204,10 +205,11 @@ function Games() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏀</div>
-          <p className="empty-state-text">Loading NBA schedules and results...</p>
-        </div>
+        <LoadingState
+          variant="games-grid"
+          count={6}
+          label="Loading NBA schedules and results..."
+        />
       ) : error ? (
         <div className="empty-state" role="alert">
           <div className="empty-state-icon" aria-hidden="true">⚠️</div>

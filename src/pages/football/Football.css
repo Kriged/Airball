@@ -1,0 +1,1870 @@
+/* ===== FOOTBALL DESIGN SYSTEM & MATCH CENTER STYLES ===== */
+/* Dark solid palette aligned with NFL/NBA + subtle pitch-green tokens.
+   Strictly NO gradients and NO glowing box-shadows. */
+
+:root {
+  --sport-football-bg: #091413;
+  --sport-football-surface: #285a48;
+  --sport-football-accent: #408a71;
+  --sport-football-highlight: #b0e4cc;
+}
+
+/* --- Shared Page Shell --- */
+.fb-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #000000;
+  color: #e5e5e5;
+}
+
+.fb-main {
+  padding: 20px 0 48px;
+}
+
+.fb-card {
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-xl, 18px);
+  min-width: 0;
+}
+
+.fb-card-padded {
+  padding: 18px 20px;
+}
+
+.fb-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #1a1a1a;
+  min-width: 0;
+}
+
+.fb-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #e5e5e5;
+}
+
+.fb-card-sublabel {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #737373;
+  white-space: nowrap;
+}
+
+.fb-card-sublabel.is-live {
+  color: var(--sport-football-highlight);
+}
+
+/* --- Live Pulse Indicator (Solid, no glow) --- */
+.fb-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sport-football-highlight);
+  flex-shrink: 0;
+  animation: fbPulse 1.4s ease-in-out infinite;
+}
+
+.fb-live-dot.is-red {
+  background: #ff453a;
+}
+
+@keyframes fbPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* --- Football Crest --- */
+.fb-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #0f0f0f;
+  border: 1.5px solid #242424;
+  color: #e5e5e5;
+  font-family: var(--font-mono);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  position: relative;
+  overflow: hidden;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.fb-crest::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--fb-crest-accent, #408a71);
+}
+
+.fb-crest--sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  font-size: 0.62rem;
+}
+
+.fb-crest--sm::after {
+  height: 2px;
+}
+
+.fb-crest--md {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+}
+
+.fb-crest--lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  font-size: 1.02rem;
+}
+
+.fb-crest-img {
+  width: 74%;
+  height: 74%;
+  object-fit: contain;
+}
+
+.fb-crest-abbr {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 1px;
+}
+
+/* --- League Switcher Bar --- */
+.fb-league-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fb-league-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-md, 10px);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-league-btn:hover {
+  background: #141414;
+  border-color: #2a2a2a;
+  color: #e5e5e5;
+}
+
+.fb-league-btn.is-active {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-league-btn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fb-league-color, #408a71);
+  flex-shrink: 0;
+}
+
+.fb-league-btn-abbr {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #737373;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #141414;
+  border: 1px solid #242424;
+}
+
+.fb-league-btn.is-active .fb-league-btn-abbr {
+  background: var(--sport-football-surface);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+/* --- Date Strip (Matches NFLDateStrip structure) --- */
+.fb-date-strip-shell {
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-lg, 14px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.fb-date-strip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fb-date-strip-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fb-date-strip-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #a3a3a3;
+}
+
+.fb-date-strip-tz {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: #141414;
+  border: 1px solid #242424;
+  color: #e5e5e5;
+}
+
+.fb-date-strip-window {
+  font-size: 0.7rem;
+  color: #737373;
+}
+
+.fb-date-today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #a3a3a3;
+  background: #141414;
+  border: 1px solid #242424;
+  border-radius: 9999px;
+  padding: 4px 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-date-today-pill:hover,
+.fb-date-today-pill.is-active {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-date-today-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sport-football-highlight);
+}
+
+.fb-date-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fb-date-nav-btn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  border: 1px solid #242424;
+  color: #a3a3a3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.fb-date-nav-btn:hover {
+  color: #ffffff;
+  border-color: var(--sport-football-accent);
+  background: #1a1a1a;
+}
+
+.fb-date-strip-track {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  padding: 2px 1px;
+}
+
+.fb-date-strip-track::-webkit-scrollbar {
+  display: none;
+}
+
+.fb-date-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 70px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 8px);
+  background: #0d0d0d;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-date-chip:hover {
+  background: #141414;
+  border-color: #2a2a2a;
+  color: #e5e5e5;
+}
+
+.fb-date-chip.is-today:not(.is-selected) {
+  border-color: var(--sport-football-surface);
+  color: #e5e5e5;
+}
+
+.fb-date-chip.is-selected {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-date-chip-weekday {
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+.fb-date-chip-day {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.fb-date-chip-count {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: #737373;
+}
+
+.fb-date-chip.is-selected .fb-date-chip-count {
+  color: var(--sport-football-highlight);
+  opacity: 0.8;
+}
+
+.fb-date-strip-skeletons {
+  display: flex;
+  gap: 6px;
+}
+
+.fb-date-chip-skeleton {
+  width: 70px;
+  height: 48px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
+  animation-delay: calc(var(--skel-i, 0) * calc(-1 * var(--loading-stagger-step, 55ms)));
+}
+
+.fb-date-strip-empty {
+  font-size: 0.78rem;
+  color: #737373;
+  padding: 6px 8px;
+}
+
+/* --- Football Home Scoreboard Shell (Two Rows + 5 League Buttons) --- */
+.fb-scoreboard-shell {
+  background: #050505;
+  border-bottom: 1px solid #1a1a1a;
+  padding: 16px 0 18px;
+}
+
+.fb-scoreboard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 18px;
+  align-items: start;
+}
+
+.fb-scoreboard-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fb-games-row {
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-lg, 14px);
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.fb-games-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.fb-games-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #e5e5e5;
+}
+
+.fb-games-row-count {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: #141414;
+  border: 1px solid #242424;
+  color: #a3a3a3;
+}
+
+.fb-games-row-count.is-live {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-games-row-sub {
+  font-size: 0.68rem;
+  color: #737373;
+  white-space: nowrap;
+}
+
+.fb-games-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #242424 transparent;
+}
+
+.fb-games-strip::-webkit-scrollbar {
+  height: 5px;
+}
+
+.fb-games-strip::-webkit-scrollbar-thumb {
+  background: #242424;
+  border-radius: 9999px;
+}
+
+.fb-games-empty {
+  padding: 14px 12px;
+  font-size: 0.8rem;
+  color: #737373;
+  background: #050505;
+  border: 1px solid #141414;
+  border-radius: var(--radius-md, 10px);
+}
+
+/* Match Card inside Scoreboard Rows */
+.fb-match-card {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 10px);
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  color: #e5e5e5;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fb-match-card:hover {
+  background: #141414;
+  border-color: #2a2a2a;
+}
+
+.fb-match-card.is-active {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+}
+
+.fb-match-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #737373;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fb-match-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+.fb-match-card-status.is-live {
+  color: var(--sport-football-highlight);
+}
+
+.fb-match-card-status.is-upcoming {
+  color: #a3a3a3;
+}
+
+.fb-match-card-status.is-final {
+  color: #737373;
+}
+
+.fb-match-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fb-match-card-team {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #d4d4d4;
+}
+
+.fb-match-card-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-match-card-score {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #a3a3a3;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.fb-match-card-score.is-winner {
+  color: #ffffff;
+}
+
+/* Vertical League Selector Rail (Right side of Scoreboard on Desktop) */
+.fb-league-rail {
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-lg, 14px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fb-league-rail-label {
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #737373;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.fb-league-rail .fb-league-bar {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.fb-league-rail .fb-league-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* --- Scorebug Hero --- */
+.fb-scorebug {
+  position: relative;
+  overflow: hidden;
+  padding: 20px;
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-xl, 18px);
+}
+
+.fb-scorebug-watermark {
+  position: absolute;
+  right: -30px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 340px;
+  height: 220px;
+  opacity: 0.045;
+  pointer-events: none;
+}
+
+.fb-scorebug-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #1a1a1a;
+  position: relative;
+  z-index: 1;
+}
+
+.fb-scorebug-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fb-comp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  border: 1px solid #242424;
+  color: #e5e5e5;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fb-matchday-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm, 6px);
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+}
+
+.fb-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid #242424;
+  background: #141414;
+  color: #a3a3a3;
+}
+
+.fb-status-pill.is-live {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-status-pill.is-final {
+  background: #0f0f0f;
+  border-color: #242424;
+  color: #a3a3a3;
+}
+
+.fb-status-pill.is-upcoming {
+  background: #0f0f0f;
+  border-color: #242424;
+  color: #d4d4d4;
+}
+
+.fb-scorebug-detail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  border: 1px solid #242424;
+  color: #d4d4d4;
+  font-size: 0.7rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-scorebug-detail-link:hover {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+/* Matchup Row (Home LEFT, Away RIGHT) */
+.fb-scorebug-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin: 14px 0 16px;
+  position: relative;
+  z-index: 1;
+}
+
+.fb-team-side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.fb-team-side.is-home {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.fb-team-side.is-away {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.fb-team-info {
+  min-width: 0;
+}
+
+.fb-team-link {
+  display: inline-block;
+  font-size: 1.18rem;
+  font-weight: 900;
+  color: #e5e5e5;
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.fb-team-link:hover {
+  color: var(--sport-football-highlight);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fb-team-meta {
+  font-size: 0.72rem;
+  color: #737373;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+}
+
+.fb-score-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.fb-score-digits {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #e5e5e5;
+}
+
+.fb-score-digit.is-winner {
+  color: #ffffff;
+}
+
+.fb-score-digit.is-muted {
+  color: #525252;
+}
+
+.fb-score-sep {
+  color: #525252;
+  font-size: 1.6rem;
+}
+
+.fb-score-digits.is-flash .fb-score-digit {
+  color: var(--sport-football-highlight);
+}
+
+.fb-lead-chip {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #141414;
+  border: 1px solid #242424;
+  color: #a3a3a3;
+}
+
+.fb-lead-chip.is-leading {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-surface);
+  color: var(--sport-football-highlight);
+}
+
+/* Goal Scorers Summary Bar */
+.fb-scorers-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+  position: relative;
+  z-index: 1;
+}
+
+.fb-scorers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.72rem;
+  color: #a3a3a3;
+}
+
+.fb-scorers-list.is-away {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.fb-scorer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fb-scorer-min {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--sport-football-highlight);
+}
+
+.fb-scorers-center-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #525252;
+  padding-top: 2px;
+}
+
+/* Venue & Quick Stats Strip */
+.fb-scorebug-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid #1a1a1a;
+  position: relative;
+  z-index: 1;
+}
+
+.fb-venue-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: #737373;
+}
+
+.fb-venue-meta strong {
+  color: #a3a3a3;
+  font-weight: 600;
+}
+
+.fb-quick-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fb-quick-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: #e5e5e5;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-quick-stat-label {
+  font-family: var(--font-primary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #737373;
+}
+
+/* --- Segmented Match Center Tabs --- */
+.fb-tabs-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.fb-tabs-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.fb-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-md, 10px);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #737373;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-tab-btn:hover {
+  color: #e5e5e5;
+  background: #141414;
+}
+
+.fb-tab-btn.is-active {
+  color: var(--sport-football-highlight);
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+}
+
+/* --- Workspace Grid (8 / 4) --- */
+.fb-workspace-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+
+@media (min-width: 1024px) {
+  .fb-workspace-grid {
+    grid-template-columns: 8fr 4fr;
+    align-items: start;
+  }
+}
+
+.fb-workspace-left,
+.fb-workspace-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* --- Match Stats Comparison Bars (Solid colors, no gradients) --- */
+.fb-stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fb-stat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fb-stat-values {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.fb-stat-val {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: #a3a3a3;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-stat-val.is-home {
+  text-align: left;
+}
+
+.fb-stat-val.is-away {
+  text-align: right;
+}
+
+.fb-stat-val.is-leader {
+  color: #ffffff;
+}
+
+.fb-stat-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #737373;
+  text-align: center;
+}
+
+.fb-stat-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  height: 7px;
+}
+
+.fb-stat-bar-track {
+  background: #141414;
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+}
+
+.fb-stat-bar-track.is-home {
+  justify-content: flex-end;
+}
+
+.fb-stat-bar-track.is-away {
+  justify-content: flex-start;
+}
+
+.fb-stat-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.25s ease;
+}
+
+.fb-stat-bar-fill.is-home {
+  background: var(--sport-football-accent);
+}
+
+.fb-stat-bar-fill.is-home.is-leader {
+  background: var(--sport-football-highlight);
+}
+
+.fb-stat-bar-fill.is-away {
+  background: #525252;
+}
+
+.fb-stat-bar-fill.is-away.is-leader {
+  background: #d4d4d4;
+}
+
+.fb-stats-teams-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #1a1a1a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #e5e5e5;
+}
+
+.fb-stats-team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- Lineups & CIR Ratings --- */
+.fb-lineup-toggle {
+  display: inline-flex;
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.fb-lineup-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm, 6px);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #737373;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-lineup-toggle-btn:hover {
+  color: #e5e5e5;
+}
+
+.fb-lineup-toggle-btn.is-active {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-lineup-formation {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #737373;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #141414;
+  border: 1px solid #242424;
+}
+
+.fb-lineup-section-title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #737373;
+  padding: 8px 12px;
+  background: #050505;
+  border-top: 1px solid #1a1a1a;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.fb-lineup-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fb-lineup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #141414;
+  color: #e5e5e5;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.fb-lineup-row:hover {
+  background: #141414;
+}
+
+.fb-lineup-row:last-child {
+  border-bottom: none;
+}
+
+.fb-lineup-player-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fb-jersey-num {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #737373;
+  min-width: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-pos-badge {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #242424;
+  background: #141414;
+  color: #a3a3a3;
+  min-width: 34px;
+  text-align: center;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.fb-pos-badge.pos-gk {
+  color: #ffb800;
+  border-color: #4d3a0c;
+  background: #1a1405;
+}
+
+.fb-pos-badge.pos-def {
+  color: #38bdf8;
+  border-color: #1c4a63;
+  background: #0b1922;
+}
+
+.fb-pos-badge.pos-mid {
+  color: var(--sport-football-highlight);
+  border-color: var(--sport-football-surface);
+  background: var(--sport-football-bg);
+}
+
+.fb-pos-badge.pos-fwd {
+  color: #fb923c;
+  border-color: #542d10;
+  background: #1f1208;
+}
+
+.fb-lineup-name-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.fb-lineup-name {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #e5e5e5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-lineup-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.fb-event-tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #141414;
+  border: 1px solid #242424;
+  color: #d4d4d4;
+}
+
+.fb-event-tag.is-goal {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-event-tag.is-assist {
+  color: #38bdf8;
+  border-color: #1c4a63;
+  background: #0b1922;
+}
+
+.fb-event-tag.is-yellow {
+  color: #ffb800;
+  border-color: #4d3a0c;
+  background: #1a1405;
+}
+
+.fb-event-tag.is-red {
+  color: #ff453a;
+  border-color: #591612;
+  background: #1b0908;
+}
+
+.fb-lineup-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.fb-lineup-mins {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #737373;
+  min-width: 30px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Events Timeline --- */
+.fb-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fb-event-row {
+  display: grid;
+  grid-template-columns: 48px 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+}
+
+.fb-event-row.is-goal {
+  border-color: var(--sport-football-surface);
+  background: #070e0d;
+}
+
+.fb-event-min {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #a3a3a3;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm, 6px);
+  background: #141414;
+  border: 1px solid #242424;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-event-row.is-goal .fb-event-min {
+  background: var(--sport-football-bg);
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-event-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #141414;
+  border: 1px solid #242424;
+  flex-shrink: 0;
+}
+
+.fb-card-rect {
+  display: inline-block;
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+.fb-card-rect.is-yellow {
+  background: #ffb800;
+}
+
+.fb-card-rect.is-red {
+  background: #ff453a;
+}
+
+.fb-event-body {
+  min-width: 0;
+}
+
+.fb-event-player {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  flex-wrap: wrap;
+}
+
+.fb-event-team-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #737373;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fb-event-desc {
+  font-size: 0.76rem;
+  color: #a3a3a3;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.fb-event-score {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--sport-football-highlight);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--sport-football-bg);
+  border: 1px solid var(--sport-football-accent);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Sidebar Widgets --- */
+.fb-performers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fb-performer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 10px);
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  color: #e5e5e5;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fb-performer-row:hover {
+  background: #141414;
+  border-color: var(--sport-football-surface);
+}
+
+.fb-performer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fb-performer-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.fb-performer-name {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-performer-meta {
+  font-size: 0.7rem;
+  color: #737373;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-performer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fb-performer-ga {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #a3a3a3;
+  white-space: nowrap;
+}
+
+/* Mini League Table */
+.fb-mini-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fb-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fb-mini-table th {
+  padding: 6px 5px 8px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #737373;
+  border-bottom: 1px solid #1a1a1a;
+  text-align: center;
+}
+
+.fb-mini-table th.is-left,
+.fb-mini-table td.is-left {
+  text-align: left;
+}
+
+.fb-mini-table td {
+  padding: 8px 5px;
+  color: #a3a3a3;
+  border-bottom: 1px solid #141414;
+  text-align: center;
+}
+
+.fb-mini-table tr:last-child td {
+  border-bottom: none;
+}
+
+.fb-mini-table-team-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e5e5e5;
+  transition: color 0.15s ease;
+}
+
+.fb-mini-table-team-link:hover {
+  color: var(--sport-football-highlight);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fb-mini-table-pts {
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.fb-mini-table-pos {
+  font-weight: 800;
+  color: #737373;
+}
+
+.fb-mini-table-pos.is-top {
+  color: var(--sport-football-highlight);
+}
+
+.fb-mini-table-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #1a1a1a;
+  text-align: right;
+}
+
+.fb-view-all-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--sport-football-highlight);
+}
+
+.fb-view-all-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Anti-Spoiler Delay Card */
+.fb-delay-card {
+  padding: 16px 18px;
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-xl, 18px);
+}
+
+.fb-delay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.fb-delay-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e5e5e5;
+}
+
+.fb-delay-value {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--sport-football-highlight);
+}
+
+.fb-delay-desc {
+  color: #737373;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+
+.fb-delay-slider {
+  width: 100%;
+  accent-color: var(--sport-football-accent);
+  cursor: pointer;
+}
+
+/* --- Empty / Loading / Error States --- */
+.fb-empty-state {
+  padding: 36px 20px;
+  text-align: center;
+  color: #737373;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.fb-empty-state h3 {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #e5e5e5;
+  margin-bottom: 6px;
+}
+
+.fb-retry-btn {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-md, 10px);
+  background: var(--sport-football-bg);
+  border: 1px solid var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fb-retry-btn:hover {
+  background: var(--sport-football-surface);
+}
+
+.fb-skeleton-block {
+  background: var(--loading-surface, #1c1c1c);
+  border: 1px solid #1a1a1a;
+  border-radius: var(--radius-md, 10px);
+  height: 72px;
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
+  animation-delay: calc(var(--skel-i, 0) * calc(-1 * var(--loading-stagger-step, 55ms)));
+}
+
+/* --- Game Detail Page Header --- */
+.fb-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-bottom: 14px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm, 6px);
+  background: #0a0a0a;
+  border: 1px solid #1a1a1a;
+  color: #a3a3a3;
+  font-size: 0.78rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fb-detail-back:hover {
+  background: #141414;
+  border-color: var(--sport-football-accent);
+  color: var(--sport-football-highlight);
+}
+
+.fb-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* --- Responsive Breakpoints --- */
+@media (max-width: 1024px) {
+  .fb-scoreboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .fb-league-rail {
+    order: -1;
+  }
+
+  .fb-league-rail .fb-league-bar {
+    flex-direction: row;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .fb-league-rail .fb-league-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fb-league-rail .fb-league-btn {
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .fb-scorebug {
+    padding: 14px;
+  }
+
+  .fb-scorebug-matchup {
+    gap: 10px;
+  }
+
+  .fb-team-side {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .fb-team-side.is-home {
+    align-items: flex-start;
+  }
+
+  .fb-team-side.is-away {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+
+  .fb-team-link {
+    font-size: 0.96rem;
+  }
+
+  .fb-match-card {
+    flex: 0 0 185px;
+  }
+
+  .fb-event-row {
+    grid-template-columns: 44px 26px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .fb-event-score {
+    grid-column: 3;
+    justify-self: start;
+  }
+}
+
+/* --- Explicit Reduced-Motion Overrides (beat index.css 0.01ms collapse) --- */
+@media (prefers-reduced-motion: reduce) {
+  .fb-date-chip-skeleton,
+  .fb-skeleton-block {
+    animation: none !important;
+    opacity: var(--loading-opacity-reduced, 0.78) !important;
+  }
+
+  .fb-live-dot {
+    animation: none;
+    opacity: 1;
+  }
+}

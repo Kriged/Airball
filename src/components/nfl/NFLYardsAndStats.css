@@ -432,15 +432,6 @@
 }
 
 /* Loading Skeleton */
-@keyframes nflYsPulse {
-  0%, 100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.85;
-  }
-}
-
 .nfl-ys-skeleton-card {
   gap: 12px;
 }
@@ -455,8 +446,8 @@
 .nfl-ys-skeleton-bar {
   display: block;
   border-radius: var(--radius-sm);
-  background: #141414;
-  animation: nflYsPulse 1.4s ease-in-out infinite;
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 .nfl-ys-skeleton-xs {
@@ -531,5 +522,13 @@
 
   .nfl-ys-season-card {
     padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nfl-ys-skeleton-line,
+  .nfl-ys-skeleton-bar {
+    animation: none !important;
+    opacity: var(--loading-opacity-reduced, 0.78) !important;
   }
 }

@@ -189,7 +189,15 @@
   width: 66px;
   height: 44px;
   border-radius: var(--radius-sm, 8px);
-  background: #141414;
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nba-date-chip-skeleton {
+    animation: none !important;
+    opacity: var(--loading-opacity-reduced, 0.78) !important;
+  }
 }
 
 .nba-date-strip-empty {

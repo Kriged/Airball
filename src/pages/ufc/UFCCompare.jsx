@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import LoadingState, { LoadingSpinner } from '../../components/LoadingState';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
 import { cachedResponseFetch } from '../../utils/cache';
 import './UFC.css';
@@ -40,6 +41,7 @@ function UFCCompare() {
   const [comparison, setComparison] = useState(null);
   const [loadedPair, setLoadedPair] = useState(null);
   const [allFighters, setAllFighters] = useState([]);
+  const [fightersLoading, setFightersLoading] = useState(true);
 
   const currentPair = `${fighter1Id}::${fighter2Id}`;
   const loading = loadedPair !== currentPair;
@@ -53,8 +55,11 @@ function UFCCompare() {
         if (cancelled) return;
         const list = Array.isArray(d) ? d : (d.data || []);
         setAllFighters(list);
+        setFightersLoading(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setFightersLoading(false);
+      });
     return () => { cancelled = true; };
   }, []);
 
@@ -135,8 +140,11 @@ function UFCCompare() {
       {/* Fighter Selectors */}
       <div className="ufc-filter-row ufc-compare-selectors" style={{ alignItems: 'center', gap: '16px', background: '#0a0a0a', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid #1a1a1a', marginBottom: '24px' }}>
         <div style={{ flex: 1 }}>
-          <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
-            Fighter 1
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
+            <span>Fighter 1</span>
+            {fightersLoading && allFighters.length === 0 && (
+              <LoadingSpinner size={14} label="Loading fighters..." />
+            )}
           </label>
           <select
             className="ufc-select"
@@ -161,8 +169,11 @@ function UFCCompare() {
         </div>
 
         <div style={{ flex: 1 }}>
-          <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
-            Fighter 2
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
+            <span>Fighter 2</span>
+            {fightersLoading && allFighters.length === 0 && (
+              <LoadingSpinner size={14} />
+            )}
           </label>
           <select
             className="ufc-select"
@@ -184,10 +195,7 @@ function UFCCompare() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🥊</div>
-          <p className="empty-state-text">Comparing fighters...</p>
-        </div>
+        <LoadingState variant="compare" count={6} label="Comparing fighters..." />
       ) : comparison && f1 && f2 ? (
         <div className="ufc-compare-container">
           {/* Side-by-Side Cards */}

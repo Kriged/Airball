@@ -6,6 +6,7 @@ import ShotChart from '../../components/ShotChart';
 import Lineups from '../../components/Lineups';
 import FourFactors from '../../components/FourFactors';
 import PlayerModal from '../../components/PlayerModal';
+import LoadingState from '../../components/LoadingState';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import {
   useLiveRatings,
@@ -116,10 +117,10 @@ function GameDetail() {
     return (
       <main className="gd-page">
         <div className="container">
-          <div className="empty-state">
-            <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏀</div>
-            <p className="empty-state-text">Loading game details &amp; match center...</p>
-          </div>
+          <LoadingState
+            variant="detail"
+            label="Loading game details & match center..."
+          />
         </div>
       </main>
     );

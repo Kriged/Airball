@@ -1,4 +1,5 @@
 import * as teamLogoUtils from '../../utils/useTeamLogos';
+import { LoadingSpinner } from '../LoadingState';
 import NFLDriveTracker from '../NFLDriveTracker';
 import './NFLYardsAndStats.css';
 
@@ -342,9 +343,25 @@ function NFLYardsAndStats({ game, teamStats, teamSeasonInfo, teamLogos, detailLo
 
         {!hasSeasonData ? (
           <div className="nfl-ys-empty-preview">
-            {detailLoading
-              ? 'Loading team season profiles and efficiency metrics...'
-              : 'Team box score and season comparison metrics will appear once available.'}
+            {detailLoading ? (
+              <span
+                role="status"
+                aria-busy="true"
+                aria-live="polite"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  color: 'var(--text-secondary, #a3a3a3)',
+                }}
+              >
+                <LoadingSpinner size={16} />
+                <span>Loading team season profiles and efficiency metrics...</span>
+              </span>
+            ) : (
+              'Team box score and season comparison metrics will appear once available.'
+            )}
           </div>
         ) : (
           <>

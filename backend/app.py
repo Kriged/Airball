@@ -16,6 +16,7 @@ from backend.adapters.thesportsdb import register_routes as register_tsdb
 from backend.adapters.espn_nba import _is_manual_cir_engine, compute_nba_cir_snapshot
 from backend.adapters.espn_nfl import _is_manual_nfl_cir_engine, compute_nfl_cir_snapshot
 from backend.adapters.espn_ufc import _is_manual_ufc_cir_engine, compute_ufc_cir_snapshot
+from backend.adapters.mock_football import _is_manual_football_cir_engine, compute_football_cir_snapshot
 from backend.cir_engine.registry import cir_registry
 
 app = Flask(__name__)
@@ -64,6 +65,8 @@ EDGE_TTL_RULES = {
     "/ratings": (15, 120),
     "/games/": (30, 300),
     "/standings": (1800, 86400),
+    "/domestic": (1800, 86400),
+    "/europe": (1800, 86400),
     "/stats/": (1800, 86400),
     "/rankings": (3600, 86400),
     "/teams": (43200, 86400),
@@ -116,7 +119,7 @@ def add_vercel_edge_cache_headers(response):
 def health_check():
     return jsonify({
         'status': 'ok',
-        'sports': ['nba', 'nfl', 'ufc'],
+        'sports': ['nba', 'nfl', 'ufc', 'football'],
         'timestamp': datetime.datetime.now(datetime.timezone.utc).isoformat()
     })
 
@@ -141,6 +144,8 @@ def match_ratings(match_id):
         "american_football": (_is_manual_nfl_cir_engine, compute_nfl_cir_snapshot, "NFL"),
         "ufc": (_is_manual_ufc_cir_engine, compute_ufc_cir_snapshot, "UFC"),
         "mma": (_is_manual_ufc_cir_engine, compute_ufc_cir_snapshot, "UFC"),
+        "football": (_is_manual_football_cir_engine, compute_football_cir_snapshot, "Football"),
+        "soccer": (_is_manual_football_cir_engine, compute_football_cir_snapshot, "Football"),
     }
     snapshot = None
     handler = sport_handlers.get(sport)

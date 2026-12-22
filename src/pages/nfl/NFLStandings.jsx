@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 
@@ -177,10 +178,11 @@ function NFLStandings() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>📋</div>
-          <p className="empty-state-text">Loading NFL conference standings...</p>
-        </div>
+        <LoadingState
+          variant="table"
+          count={10}
+          label="Loading NFL conference standings..."
+        />
       ) : error ? (
         <div className="empty-state" role="alert">
           <div className="empty-state-icon" aria-hidden="true">⚠️</div>

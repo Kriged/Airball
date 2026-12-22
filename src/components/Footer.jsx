@@ -7,8 +7,10 @@ function Footer() {
   const sportTypeLabel = config.name === 'NBA' 
     ? 'Basketball' 
     : config.name === 'NFL' 
-      ? 'Football' 
-      : 'Combat Sports';
+      ? 'American Football' 
+      : config.name === 'FOOTBALL'
+        ? 'Football'
+        : 'Combat Sports';
 
   return (
     <footer className="footer" id="main-footer">

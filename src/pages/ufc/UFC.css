@@ -1237,8 +1237,8 @@
   width: 56px;
   height: 26px;
   border-radius: var(--radius-sm, 6px);
-  background: var(--ufc-elevated);
-  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 .ufc-center-strip-empty {
@@ -1333,7 +1333,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--ufc-live-dot);
-  animation: ufcCenterPulse 1.2s ease-in-out infinite;
+  animation: airballPulse 1.2s ease-in-out infinite;
 }
 
 .ufc-center-event-submeta {
@@ -1708,8 +1708,8 @@
 .ufc-center-skel-line {
   height: 16px;
   border-radius: var(--radius-sm, 6px);
-  background: var(--ufc-elevated);
-  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 .ufc-center-skel-line.lg {
@@ -1724,9 +1724,9 @@
 .ufc-center-bout-skeleton {
   height: 92px;
   border-radius: var(--radius-lg, 14px);
-  background: var(--ufc-surface);
+  background: var(--loading-surface, #1c1c1c);
   border: 1px solid var(--ufc-border);
-  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 /* --- Matchup Inspector Modal --- */
@@ -2290,8 +2290,8 @@
 .ufc-center-tape-skeleton-row {
   height: 36px;
   border-radius: var(--radius-sm, 6px);
-  background: #141414;
-  animation: ufcCenterPulse 1.4s ease-in-out infinite;
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 .ufc-center-last5-skeleton-grid {
@@ -2304,30 +2304,24 @@
 .ufc-center-last5-skeleton-box {
   height: 170px;
   border-radius: var(--radius-md, 10px);
-  background: #141414;
-  animation: ufcCenterPulse 1.4s ease-in-out infinite;
-}
-
-@keyframes ufcCenterPulse {
-  0%, 100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 0.95;
-  }
+  background: var(--loading-surface, #1c1c1c);
+  animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ufc-center-strip-track {
     scroll-behavior: auto;
   }
-  .ufc-center-live-pulse,
+  .ufc-center-live-pulse {
+    animation: none;
+  }
   .ufc-center-chip-skeleton,
   .ufc-center-skel-line,
   .ufc-center-bout-skeleton,
   .ufc-center-tape-skeleton-row,
   .ufc-center-last5-skeleton-box {
-    animation: none;
+    animation: none !important;
+    opacity: var(--loading-opacity-reduced, 0.78) !important;
   }
 }
 

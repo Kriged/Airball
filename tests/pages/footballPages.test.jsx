@@ -1,0 +1,469 @@
+// @vitest-environment jsdom
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, afterEach, vi } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { SPORTS, getSportConfig } from '../../src/utils/sportConfig';
+import FootballHome from '../../src/pages/football/FootballHome';
+import FootballGames from '../../src/pages/football/FootballGames';
+import FootballDomestic from '../../src/pages/football/FootballDomestic';
+import FootballEurope from '../../src/pages/football/FootballEurope';
+import FootballTeamDetail from '../../src/pages/football/FootballTeamDetail';
+import { SportProvider } from '../../src/context/SportContext';
+import { TimezoneProvider } from '../../src/context/TimezoneContext';
+import { clearCache } from '../../src/utils/cache';
+
+afterEach(() => {
+  cleanup();
+  clearCache();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function jsonResponse(payload, ok = true, status = 200) {
+  return Promise.resolve({
+    ok,
+    status,
+    json: async () => payload,
+  });
+}
+
+function renderWithProviders(ui, initialEntries = ['/football']) {
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <SportProvider>
+        <TimezoneProvider>{ui}</TimezoneProvider>
+      </SportProvider>
+    </MemoryRouter>
+  );
+}
+
+function buildSampleHomePayload(leagueSlug = 'epl') {
+  const isLaLiga = leagueSlug === 'laliga';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+  return {
+    league: {
+      slug: leagueSlug,
+      name: isLaLiga ? 'La Liga' : 'Premier League',
+      shortName: isLaLiga ? 'La Liga' : 'EPL',
+      abbr: isLaLiga ? 'LAL' : 'EPL',
+    },
+    leagues: {
+      domestic: [
+        { slug: 'epl', name: 'Premier League', shortName: 'EPL', abbr: 'EPL' },
+        { slug: 'laliga', name: 'La Liga', shortName: 'La Liga', abbr: 'LAL' },
+        { slug: 'seriea', name: 'Serie A', shortName: 'Serie A', abbr: 'SER' },
+        { slug: 'bundesliga', name: 'Bundesliga', shortName: 'Bundesliga', abbr: 'BUN' },
+        { slug: 'ligue1', name: 'Ligue 1', shortName: 'Ligue 1', abbr: 'L1' },
+      ],
+      europe: [
+        { slug: 'ucl', name: 'Champions League', shortName: 'UCL', abbr: 'UCL' },
+        { slug: 'uel', name: 'Europa League', shortName: 'UEL', abbr: 'UEL' },
+        { slug: 'uecl', name: 'Conference League', shortName: 'UECL', abbr: 'UEC' },
+      ],
+    },
+    current: [
+      {
+        id: isLaLiga ? 'g-laliga-barca-real' : 'g-epl-ars-liv',
+        league: leagueSlug,
+        leagueName: isLaLiga ? 'La Liga' : 'Premier League',
+        matchday: 18,
+        status: 'LIVE',
+        minute: 34,
+        date: todayIso,
+        isoDate: `${todayIso}T14:00:00Z`,
+        venue: isLaLiga ? 'Camp Nou' : 'Emirates Stadium',
+        home: isLaLiga ? 'Barcelona' : 'Arsenal',
+        homeAbbr: isLaLiga ? 'BAR' : 'ARS',
+        homeSlug: isLaLiga ? 'barcelona' : 'arsenal',
+        homeScore: 2,
+        away: isLaLiga ? 'Real Madrid' : 'Liverpool',
+        awayAbbr: isLaLiga ? 'RMA' : 'LIV',
+        awaySlug: isLaLiga ? 'real-madrid' : 'liverpool',
+        awayScore: 1,
+      },
+    ],
+    upcoming: [
+      {
+        id: isLaLiga ? 'g-laliga-sev-val' : 'g-epl-mci-che',
+        league: leagueSlug,
+        leagueName: isLaLiga ? 'La Liga' : 'Premier League',
+        matchday: 18,
+        status: 'UPCOMING',
+        date: tomorrowIso,
+        isoDate: `${tomorrowIso}T16:30:00Z`,
+        venue: isLaLiga ? 'Ramon Sanchez Pizjuan' : 'Etihad Stadium',
+        home: isLaLiga ? 'Sevilla' : 'Manchester City',
+        homeAbbr: isLaLiga ? 'SEV' : 'MCI',
+        homeSlug: isLaLiga ? 'sevilla' : 'man-city',
+        away: isLaLiga ? 'Valencia' : 'Chelsea',
+        awayAbbr: isLaLiga ? 'VAL' : 'CHE',
+        awaySlug: isLaLiga ? 'valencia' : 'chelsea',
+      },
+    ],
+    recent: [],
+    miniStandings: [
+      {
+        rank: 1,
+        teamSlug: isLaLiga ? 'barcelona' : 'arsenal',
+        team: isLaLiga ? 'Barcelona' : 'Arsenal',
+        shortName: isLaLiga ? 'Barcelona' : 'Arsenal',
+        abbr: isLaLiga ? 'BAR' : 'ARS',
+        mp: 17,
+        gd: 19,
+        pts: 44,
+      },
+    ],
+    topPerformers: [
+      {
+        id: isLaLiga ? 'p-barca-yamal' : 'p-arsenal-odegaard',
+        name: isLaLiga ? 'Lamine Yamal' : 'Martin Odegaard',
+        position: isLaLiga ? 'FWD' : 'MID',
+        teamSlug: isLaLiga ? 'barcelona' : 'arsenal',
+        teamName: isLaLiga ? 'Barcelona' : 'Arsenal',
+        rating: 8.6,
+        delta: 0.4,
+        has_participated: true,
+        minutes_played: 34,
+        breakdown: { positive: [], negative: [] },
+      },
+    ],
+  };
+}
+
+describe('Football sportConfig', () => {
+  it('defines football with strictly Games, Domestic, Europe navItems and NO Standings tab', () => {
+    expect(SPORTS.football).toBeDefined();
+    const cfg = getSportConfig('football');
+    expect(cfg.slug).toBe('football');
+    expect(cfg.hasStandings).toBe(false);
+    expect(cfg.hasTeams).toBe(true);
+    const labels = cfg.navItems.map((item) => item.label);
+    const paths = cfg.navItems.map((item) => item.path);
+    expect(labels).toEqual(['Games', 'Domestic', 'Europe']);
+    expect(paths).toEqual(['games', 'domestic', 'europe']);
+    expect(labels).not.toContain('Standings');
+  });
+});
+
+describe('FootballHome', () => {
+  it('defaults to EPL, renders Current & Upcoming rows simultaneously, all 5 league buttons, CIR RatingBadge, and refetches on league switch', async () => {
+    const fetchMock = vi.fn((url) => {
+      const s = String(url);
+      if (s.includes('/api/football/home?league=laliga')) {
+        return jsonResponse(buildSampleHomePayload('laliga'));
+      }
+      if (s.includes('/api/football/home')) {
+        return jsonResponse(buildSampleHomePayload('epl'));
+      }
+      if (s.includes('/api/football/games/')) {
+        return jsonResponse({
+          ...buildSampleHomePayload('epl').current[0],
+          stats: { possession: { home: 52, away: 48 } },
+          lineups: { home: { starters: [], bench: [] }, away: { starters: [], bench: [] } },
+          events: [],
+        });
+      }
+      if (s.includes('/ratings')) {
+        return jsonResponse({
+          match_id: 'g-epl-ars-liv',
+          sport: 'football',
+          players: {
+            'p-arsenal-odegaard': {
+              rating: 8.6,
+              delta: 0.4,
+              has_participated: true,
+              minutes_played: 34,
+              breakdown: { positive: [], negative: [] },
+            },
+          },
+        });
+      }
+      return jsonResponse({});
+    });
+    globalThis.fetch = fetchMock;
+
+    renderWithProviders(<FootballHome />, ['/football']);
+
+    await waitFor(() => {
+      expect(screen.getByText('Martin Odegaard')).toBeDefined();
+    });
+
+    // Defaults to EPL
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/football/home?league=epl',
+      expect.anything()
+    );
+    expect(document.getElementById('fb-league-epl').getAttribute('aria-selected')).toBe('true');
+
+    // BOTH Current Games and Upcoming Games rows rendered simultaneously
+    expect(screen.getByRole('generic', { name: 'Current games' })).toBeDefined();
+    expect(screen.getByRole('generic', { name: 'Upcoming games' })).toBeDefined();
+    expect(screen.getByText('Current Games')).toBeDefined();
+    expect(screen.getByText('Upcoming Games')).toBeDefined();
+    expect(document.getElementById('fb-match-card-g-epl-ars-liv')).not.toBeNull();
+    expect(document.getElementById('fb-match-card-g-epl-mci-che')).not.toBeNull();
+
+    // All 5 league buttons present
+    for (const label of ['EPL', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1']) {
+      expect(screen.getByRole('tab', { name: new RegExp(label, 'i') })).toBeDefined();
+    }
+
+    // CIR RatingBadge rendered with rating value
+    const badge = document.querySelector('.cir-badge');
+    expect(badge).not.toBeNull();
+    expect(badge.textContent).toContain('8.6');
+
+    // Switching to La Liga refetches /api/football/home?league=laliga
+    fireEvent.click(document.getElementById('fb-league-laliga'));
+    await waitFor(() => {
+      expect(screen.getByText('Lamine Yamal')).toBeDefined();
+    });
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u).includes('/api/football/home?league=laliga'))
+    ).toBe(true);
+    expect(document.getElementById('fb-league-laliga').getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('FootballGames', () => {
+  it('renders 5 league buttons, FootballDateStrip, status filters, and match cards linking to /football/games/:id', async () => {
+    localStorage.setItem('app_user_timezone', 'UTC');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    globalThis.fetch = vi.fn(() =>
+      jsonResponse([
+        {
+          id: 'g-epl-arsenal-liverpool',
+          league: 'epl',
+          status: 'LIVE',
+          minute: 34,
+          date: todayIso,
+          isoDate: `${todayIso}T14:00:00Z`,
+          venue: 'Emirates Stadium',
+          matchday: 18,
+          home: 'Arsenal',
+          homeAbbr: 'ARS',
+          homeScore: 2,
+          away: 'Liverpool',
+          awayAbbr: 'LIV',
+          awayScore: 1,
+        },
+        {
+          id: 'g-epl-city-chelsea',
+          league: 'epl',
+          status: 'UPCOMING',
+          date: todayIso,
+          isoDate: `${todayIso}T18:30:00Z`,
+          venue: 'Etihad Stadium',
+          matchday: 18,
+          home: 'Manchester City',
+          homeAbbr: 'MCI',
+          away: 'Chelsea',
+          awayAbbr: 'CHE',
+        },
+      ])
+    );
+
+    const { container } = renderWithProviders(<FootballGames />, ['/football/games']);
+
+    await waitFor(() => {
+      expect(document.getElementById('football-game-g-epl-arsenal-liverpool')).not.toBeNull();
+    });
+
+    // 5 domestic league buttons + 3 European competition buttons
+    for (const slug of ['epl', 'laliga', 'seriea', 'bundesliga', 'ligue1', 'ucl', 'uel', 'uecl']) {
+      expect(document.getElementById(`football-games-league-${slug}`)).not.toBeNull();
+    }
+
+    // FootballDateStrip
+    expect(document.getElementById('fb-date-strip')).not.toBeNull();
+
+    // Status filters
+    const filters = document.getElementById('football-game-status-filters');
+    for (const label of ['All Games', 'Live', 'Upcoming', 'Final']) {
+      expect(within(filters).getByRole('button', { name: label })).toBeDefined();
+    }
+
+    // Match card links to /football/games/:id
+    const card = document.getElementById('football-game-g-epl-arsenal-liverpool');
+    expect(card.getAttribute('href')).toBe('/football/games/g-epl-arsenal-liverpool');
+
+    // Status filtering works
+    fireEvent.click(within(filters).getByRole('button', { name: 'Upcoming' }));
+    expect(document.getElementById('football-game-g-epl-arsenal-liverpool')).toBeNull();
+    expect(document.getElementById('football-game-g-epl-city-chelsea')).not.toBeNull();
+    expect(container.querySelector('#football-games-list a').getAttribute('href')).toBe(
+      '/football/games/g-epl-city-chelsea'
+    );
+  });
+});
+
+describe('FootballDomestic', () => {
+  it('renders 5 top-tier leagues, defaults to Premier League, and renders clickable team links to /football/teams/:slug', async () => {
+    globalThis.fetch = vi.fn(() =>
+      jsonResponse({
+        league: { slug: 'epl', name: 'Premier League' },
+        zones: [{ key: 'ucl', label: 'Champions League', color: '#2563EB', from: 1, to: 4 }],
+        standings: [
+          {
+            rank: 1,
+            teamSlug: 'arsenal',
+            team: 'Arsenal',
+            abbr: 'ARS',
+            mp: 17,
+            w: 14,
+            d: 2,
+            l: 1,
+            gf: 36,
+            ga: 17,
+            gd: 19,
+            pts: 44,
+            form: ['W', 'W', 'D', 'W', 'W'],
+            zone: 'ucl',
+          },
+        ],
+      })
+    );
+
+    renderWithProviders(<FootballDomestic />, ['/football/domestic']);
+
+    await waitFor(() => {
+      expect(document.getElementById('football-domestic-table')).not.toBeNull();
+    });
+
+    for (const label of ['Premier League', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1']) {
+      expect(screen.getByRole('tab', { name: new RegExp(label, 'i') })).toBeDefined();
+    }
+    expect(document.getElementById('football-domestic-league-epl').getAttribute('aria-selected')).toBe('true');
+
+    const arsenalLink = screen.getByRole('link', { name: /Arsenal/i });
+    expect(arsenalLink.getAttribute('href')).toBe('/football/teams/arsenal');
+  });
+});
+
+describe('FootballEurope', () => {
+  it('renders 3 UEFA competitions, defaults to UCL, and renders clickable team links to /football/teams/:slug', async () => {
+    globalThis.fetch = vi.fn(() =>
+      jsonResponse({
+        league: { slug: 'ucl', name: 'Champions League' },
+        zones: [{ key: 'r16', label: 'Round of 16', color: '#2563EB', from: 1, to: 8 }],
+        standings: [
+          {
+            rank: 1,
+            teamSlug: 'real-madrid',
+            team: 'Real Madrid',
+            abbr: 'RMA',
+            mp: 6,
+            w: 5,
+            d: 1,
+            l: 0,
+            gf: 16,
+            ga: 5,
+            gd: 11,
+            pts: 16,
+            form: ['W', 'W', 'W', 'D', 'W'],
+            zone: 'r16',
+          },
+        ],
+      })
+    );
+
+    renderWithProviders(<FootballEurope />, ['/football/europe']);
+
+    await waitFor(() => {
+      expect(document.getElementById('football-europe-table')).not.toBeNull();
+    });
+
+    for (const label of ['Champions League', 'Europa League', 'Conference League']) {
+      expect(screen.getByRole('tab', { name: new RegExp(label, 'i') })).toBeDefined();
+    }
+    expect(document.getElementById('football-europe-comp-ucl').getAttribute('aria-selected')).toBe('true');
+
+    const rmaLink = screen.getByRole('link', { name: /Real Madrid/i });
+    expect(rmaLink.getAttribute('href')).toBe('/football/teams/real-madrid');
+  });
+});
+
+describe('FootballTeamDetail', () => {
+  it('renders coming soon preview notice, Squad & Ratings tab with CIR RatingBadge, and Fixtures tab', async () => {
+    globalThis.fetch = vi.fn(() =>
+      jsonResponse({
+        team: {
+          slug: 'arsenal',
+          name: 'Arsenal',
+          abbr: 'ARS',
+          league: 'epl',
+          leagueName: 'Premier League',
+          country: 'ENG',
+          stadium: 'Emirates Stadium',
+          manager: 'Mikel Arteta',
+          color: '#EF0107',
+        },
+        standings: { rank: 1, mp: 17, w: 14, d: 2, l: 1, gf: 36, ga: 17, gd: 19, pts: 44 },
+        europeStandings: { league: 'ucl', rank: 3, pts: 13 },
+        squad: [
+          {
+            id: 'p-arsenal-saka',
+            name: 'Bukayo Saka',
+            number: 7,
+            position: 'FWD',
+            age: 25,
+            appearances: 17,
+            goals: 9,
+            assists: 7,
+            xG: 7.4,
+            rating: 8.2,
+          },
+        ],
+        schedule: [
+          {
+            id: 'g-epl-arsenal-liverpool',
+            status: 'LIVE',
+            date: '2026-12-22',
+            isoDate: '2026-12-22T14:00:00Z',
+            home: 'Arsenal',
+            homeSlug: 'arsenal',
+            homeAbbr: 'ARS',
+            homeScore: 2,
+            away: 'Liverpool',
+            awaySlug: 'liverpool',
+            awayAbbr: 'LIV',
+            awayScore: 1,
+            venue: 'Emirates Stadium',
+          },
+        ],
+      })
+    );
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/football/teams/:teamSlug" element={<FootballTeamDetail />} />
+      </Routes>,
+      ['/football/teams/arsenal']
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Arsenal' })).toBeDefined();
+    });
+
+    // Coming soon preview notice
+    expect(screen.getByText(/coming soon/i)).toBeDefined();
+
+    // Squad & Ratings tab with CIR RatingBadge
+    expect(document.getElementById('football-squad-table')).not.toBeNull();
+    expect(screen.getByText('Bukayo Saka')).toBeDefined();
+    const badge = document.querySelector('#football-squad-table .cir-badge');
+    expect(badge).not.toBeNull();
+    expect(badge.textContent).toContain('8.2');
+
+    // Fixtures tab
+    fireEvent.click(document.getElementById('football-tab-fixtures'));
+    expect(document.getElementById('football-fixtures-panel')).not.toBeNull();
+    const gameLink = document.getElementById('football-team-game-g-epl-arsenal-liverpool');
+    expect(gameLink).not.toBeNull();
+    expect(gameLink.getAttribute('href')).toBe('/football/games/g-epl-arsenal-liverpool');
+  });
+});

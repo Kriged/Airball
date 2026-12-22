@@ -8,12 +8,14 @@ from backend.adapters.espn_nfl import register_routes as register_nfl
 from backend.adapters.espn_ufc import register_routes as register_ufc
 from backend.adapters.balldontlie import register_routes as register_bdl
 from backend.adapters.apisports_nfl import register_routes as register_apisports_nfl
+from backend.adapters.mock_football import register_routes as register_football
 
 
 SPORT_ADAPTERS = {
     'nba': register_nba,
     'nfl': register_nfl,
     'ufc': register_ufc,
+    'football': register_football,
     'balldontlie': register_bdl,
     'apisports_nfl': register_apisports_nfl,
 }

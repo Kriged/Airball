@@ -11,6 +11,7 @@ import FourFactors from '../../components/FourFactors';
 import TopPerformers from '../../components/TopPerformers';
 import MiniStandings from '../../components/MiniStandings';
 import PlayerModal from '../../components/PlayerModal';
+import LoadingState, { LoadingSpinner } from '../../components/LoadingState';
 import { useTimezone } from '../../context/useTimezone';
 import {
   useLiveRatings,
@@ -75,6 +76,7 @@ function Home() {
   const [pbpFilter, setPbpFilter] = useState('ALL');
   const [boxScoreTeam, setBoxScoreTeam] = useState('HOME');
   const [liveStandings, setLiveStandings] = useState(null);
+  const [standingsLoading, setStandingsLoading] = useState(true);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [playerModalTeam, setPlayerModalTeam] = useState('');
   const [scoreFlashing, setScoreFlashing] = useState(false);
@@ -82,6 +84,7 @@ function Home() {
 
   // Play-by-play state scoped by gameId so stale plays never render across switches
   const [pbpState, setPbpState] = useState({ gameId: null, items: [] });
+  const [detailLoadedGameId, setDetailLoadedGameId] = useState(null);
   const [livePollTick, setLivePollTick] = useState(0);
 
   // Team logos from TheSportsDB (fetched once per session)
@@ -130,7 +133,7 @@ function Home() {
   }, [dateFilter, getDateString, timezone]);
 
   // Fetch games using sport-aware polling hook (15s live / 60s idle)
-  useSportPolling(
+  const { loading: gamesPollingLoading } = useSportPolling(
     fetchGames,
     {
       sport: 'nba',
@@ -185,7 +188,10 @@ function Home() {
       .then((d) => {
         if (!cancelled && d) setLiveStandings(d);
       })
-      .catch(() => { });
+      .catch(() => { })
+      .finally(() => {
+        if (!cancelled) setStandingsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -244,6 +250,7 @@ function Home() {
           prev.map((g) => (g.id === requestedGameId ? { ...g, ...updates } : g))
         );
       }
+      setDetailLoadedGameId(requestedGameId);
     });
 
     return () => {
@@ -336,6 +343,8 @@ function Home() {
   }, [activeGameIdentity, activeHomeScore, activeAwayScore, activeStatus]);
 
   // Filter games for carousel
+  const isGamesInitialLoading = gamesPollingLoading && games.length === 0;
+  const isGameDetailLoading = Boolean(activeGameId) && detailLoadedGameId !== activeGameId;
   const filteredGames = games.filter((g) => {
     if (quickFilter === 'LIVE') return g.status === 'LIVE';
     if (quickFilter === 'EAST') return g.awayConference === 'EAST' || g.homeConference === 'EAST';
@@ -512,7 +521,14 @@ function Home() {
           </div>
 
           <div className="scoreboard-list">
-            {filteredGames.length > 0 ? (
+            {isGamesInitialLoading ? (
+              <LoadingState
+                variant="card-strip"
+                count={4}
+                showLabel={false}
+                label="Loading NBA games..."
+              />
+            ) : filteredGames.length > 0 ? (
               filteredGames.map((g) => {
                 const isActive = g.id === activeGameId;
                 const isGameLive = g.status === 'LIVE';
@@ -607,6 +623,13 @@ function Home() {
                 awayLogo={activeGame.awayLogo || teamLogos[activeGame.awayAbbr]}
                 homeLogo={activeGame.homeLogo || teamLogos[activeGame.homeAbbr]}
               />
+            ) : isGamesInitialLoading ? (
+              <div style={{ marginBottom: 20 }}>
+                <LoadingState
+                  variant="detail"
+                  label="Loading NBA match center..."
+                />
+              </div>
             ) : (
               <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', marginBottom: 20 }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: 8 }}>Airball Match Center</h2>
@@ -682,13 +705,17 @@ function Home() {
 
             {/* TAB 1: SHOT CHART */}
             {activeTab === 'tabShotChart' && activeGame && (
-              <ShotChart
-                homeName={activeGame.home}
-                awayName={activeGame.away}
-                homeAbbr={activeGame.homeAbbr}
-                awayAbbr={activeGame.awayAbbr}
-                shots={activeGame.shots || []}
-              />
+              (activeGame.shots?.length || 0) === 0 && isGameDetailLoading ? (
+                <LoadingState variant="inline" label="Loading shot chart..." />
+              ) : (
+                <ShotChart
+                  homeName={activeGame.home}
+                  awayName={activeGame.away}
+                  homeAbbr={activeGame.homeAbbr}
+                  awayAbbr={activeGame.awayAbbr}
+                  shots={activeGame.shots || []}
+                />
+              )
             )}
 
             {/* TAB 2: BOX SCORE */}
@@ -746,6 +773,8 @@ function Home() {
                       </tbody>
                     </table>
                   </div>
+                ) : isGameDetailLoading ? (
+                  <LoadingState variant="table" count={6} label="Loading box score..." />
                 ) : (
                   <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', marginTop: 12, borderRadius: 'var(--radius-lg)' }}>
                     <div style={{ fontSize: '2rem', marginBottom: 12 }}>📊</div>
@@ -780,8 +809,21 @@ function Home() {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span className="live-pulse-dot" style={{ width: 6, height: 6, background: '#00E676' }} />
-                    <span style={{ color: '#00E676', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>Live Feed</span>
+                    {isGameDetailLoading && pbpList.length === 0 ? (
+                      <span
+                        role="status"
+                        aria-live="polite"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 600 }}
+                      >
+                        <LoadingSpinner size={13} />
+                        <span>Syncing feed...</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="live-pulse-dot" style={{ width: 6, height: 6, background: '#00E676' }} />
+                        <span style={{ color: '#00E676', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>Live Feed</span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -894,7 +936,7 @@ function Home() {
             <TopPerformers performers={topPerformers} onSelectPlayer={handlePlayerClick} />
 
             {/* Conference Standings Mini Widget */}
-            <MiniStandings liveStandings={liveStandings} teamLogos={teamLogos} />
+            <MiniStandings liveStandings={liveStandings} teamLogos={teamLogos} loading={standingsLoading} />
 
             {/* Stream Sync / Anti-Spoiler Delay Banner */}
             <div className="glass-highlight anti-spoiler-quick-card">

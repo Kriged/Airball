@@ -1,0 +1,416 @@
+/* ===== AIRBALL SHARED LOADING SYSTEM =====
+ * Solid colors only — strictly no shimmer gradients, no glows, no box-shadows.
+ * GPU compositor-only properties (opacity, transform) with calm 1.6s cadence
+ * matching DESIGN.md. Includes explicit reduced-motion overrides that beat the
+ * global 0.01ms collapse in index.css.
+ */
+
+:root {
+  --loading-surface: #1c1c1c;
+  --loading-card-bg: #0a0a0a;
+  --loading-card-border: #1a1a1a;
+  --loading-duration: 1.6s;
+  --loading-opacity-min: 0.48;
+  --loading-opacity-max: 0.96;
+  --loading-opacity-reduced: 0.78;
+  --loading-stagger-step: 55ms;
+  --loading-spinner-size: 18px;
+  --loading-spinner-stroke: 1.75px;
+  --loading-spinner-track: #242424;
+  --loading-rail-height: 2px;
+  --loading-rail-track: #141414;
+  --loading-rail-color: #e5e5e5;
+}
+
+@keyframes airballPulse {
+  0%, 100% { opacity: var(--loading-opacity-min); }
+  50% { opacity: var(--loading-opacity-max); }
+}
+
+@keyframes airballSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes airballBarSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(334%); }
+}
+
+/* Shared pulse primitive (also reusable by sport-specific skeleton CSS) */
+.airball-skel,
+.airball-skel-block {
+  background: var(--loading-surface);
+  animation: airballPulse var(--loading-duration) ease-in-out infinite;
+  animation-delay: calc(var(--skel-i, 0) * calc(-1 * var(--loading-stagger-step)));
+}
+
+.airball-skel-block {
+  display: block;
+  border-radius: var(--radius-sm, 6px);
+}
+
+.airball-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Container & Label --- */
+.airball-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.airball-loading.is-football {
+  --loading-rail-color: var(--sport-football-accent, #408a71);
+}
+
+.airball-loading-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-secondary, #a3a3a3);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  text-align: center;
+  padding: 4px 0 0;
+}
+
+/* --- Hairline Circular Spinner (replaces broken spinning emojis) --- */
+.airball-spinner {
+  display: inline-block;
+  width: var(--loading-spinner-size);
+  height: var(--loading-spinner-size);
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: var(--loading-spinner-stroke) solid var(--loading-spinner-track);
+  border-top-color: currentColor;
+  animation: airballSpin 0.8s linear infinite;
+}
+
+/* --- Top-Edge 2px Sliding Progress Rail --- */
+.airball-rail {
+  position: relative;
+  width: 100%;
+  height: var(--loading-rail-height);
+  overflow: hidden;
+  background: var(--loading-rail-track);
+  border-radius: 9999px;
+}
+
+.airball-rail.is-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 600;
+  border-radius: 0;
+}
+
+.airball-rail.is-football {
+  --loading-rail-color: var(--sport-football-accent, #408a71);
+}
+
+.airball-rail-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 30%;
+  background: var(--loading-rail-color);
+  border-radius: inherit;
+  transform: translateX(-100%);
+  animation: airballBarSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* --- Inline Variant --- */
+.airball-loading--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 14px;
+  color: var(--text-secondary, #a3a3a3);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+/* --- Games Grid Variant --- */
+.airball-skel-games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+}
+
+.airball-skel-game-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 14px 16px;
+}
+
+.airball-skel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.airball-skel-team {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.airball-skel-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.airball-skel-avatar.is-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+}
+
+.airball-skel-avatar.is-md {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.airball-skel-divider {
+  height: 1px;
+  background: var(--loading-card-border);
+  width: 100%;
+}
+
+/* --- Card Strip Variant (Home Carousels) --- */
+.airball-skel-card-strip {
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.airball-skel-strip-card {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-md, 10px);
+  padding: 12px 14px;
+}
+
+/* --- Table Variant (Standings / Rosters / Schedules / Rankings) --- */
+.airball-skel-table {
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-lg, 14px);
+  overflow: hidden;
+}
+
+.airball-skel-table-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.8fr) repeat(4, minmax(36px, 0.45fr));
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #141414;
+}
+
+.airball-skel-table-row:last-child {
+  border-bottom: none;
+}
+
+.airball-skel-table-row.is-head {
+  background: #050505;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+/* --- Detail Variant (Hero Scoreboard + 2 Panels) --- */
+.airball-skel-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.airball-skel-hero {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 18px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-xl, 18px);
+  padding: 24px 20px;
+}
+
+.airball-skel-hero-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.airball-skel-hero-side.is-right {
+  justify-content: flex-end;
+}
+
+.airball-skel-hero-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.airball-skel-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.airball-skel-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 18px;
+}
+
+/* --- Team Detail Variant --- */
+.airball-skel-team-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.airball-skel-team-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-xl, 18px);
+  padding: 20px;
+}
+
+.airball-skel-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.airball-skel-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-md, 10px);
+  padding: 14px 16px;
+}
+
+/* --- Compare Variant (Head-to-head Tale of the Tape) --- */
+.airball-skel-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--loading-card-bg);
+  border: 1px solid var(--loading-card-border);
+  border-radius: var(--radius-xl, 18px);
+  padding: 20px;
+}
+
+.airball-skel-compare-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--loading-card-border);
+}
+
+.airball-skel-tape-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --- Route Fallback Variant --- */
+.airball-skel-route {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 8px;
+}
+
+/* --- Responsive --- */
+@media (max-width: 720px) {
+  .airball-skel-panels {
+    grid-template-columns: 1fr;
+  }
+
+  .airball-skel-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .airball-skel-table-row {
+    grid-template-columns: 24px minmax(0, 1.8fr) repeat(2, minmax(36px, 0.5fr));
+  }
+
+  .airball-skel-table-col-extra {
+    display: none;
+  }
+
+  .airball-skel-hero {
+    gap: 10px;
+    padding: 18px 14px;
+  }
+}
+
+/* --- Explicit Reduced-Motion Overrides (beat index.css 0.01ms collapse) --- */
+@media (prefers-reduced-motion: reduce) {
+  .airball-skel,
+  .airball-skel-block {
+    animation: none !important;
+    opacity: var(--loading-opacity-reduced) !important;
+  }
+
+  .airball-spinner {
+    animation: none !important;
+    border-right-color: currentColor;
+    opacity: 0.85;
+  }
+
+  .airball-rail-bar {
+    animation: none !important;
+    width: 100% !important;
+    transform: none !important;
+    opacity: 0.45;
+  }
+}

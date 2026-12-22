@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import NFLDateStrip from '../../components/nfl/NFLDateStrip';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 import { parseGameDateTime, getDateInTimezone } from '../../utils/timezone';
@@ -339,10 +340,11 @@ function NFLGames() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏈</div>
-          <p className="empty-state-text">Loading NFL schedules and results...</p>
-        </div>
+        <LoadingState
+          variant="games-grid"
+          count={6}
+          label="Loading NFL schedules and results..."
+        />
       ) : error ? (
         <div className="empty-state" role="alert">
           <div className="empty-state-icon" aria-hidden="true">⚠️</div>

@@ -80,6 +80,43 @@ export const SPORTS = {
     },
   },
 
+  football: {
+    slug: 'football',
+    name: 'FOOTBALL',
+    fullName: 'World Football',
+    icon: '⚽',
+    accentColor: '#b0e4cc',
+    accentGlow: 'transparent',
+    secondaryColor: '#408a71',
+    gradientFrom: '#091413',
+    gradientTo: '#091413',
+    eventLabel: 'Games',
+    athleteLabel: 'Players',
+    navItems: [
+      { label: 'Games', path: 'games', icon: '📅' },
+      { label: 'Domestic', path: 'domestic', icon: '🏆' },
+      { label: 'Europe', path: 'europe', icon: '⭐' },
+    ],
+    hasTeams: true,
+    hasStandings: false,
+    hasRankings: false,
+    hasAudio: false,
+    eventType: 'game',
+    positions: ['All', 'GK', 'DEF', 'MID', 'FWD'],
+    statCategories: ['Goals', 'Assists', 'xG', 'Key Passes', 'Tackles', 'Saves'],
+    subtitles: {
+      home: 'Live World Football Scores, Tables & Analytics',
+      games: 'Daily fixtures, live match centers, and finished results across top competitions',
+      domestic: 'Top 5 European domestic leagues — standings, fixtures, and form',
+      europe: 'UEFA Champions League, Europa League, and Conference League coverage',
+    },
+    pageAccents: {
+      games: '#091413',
+      domestic: '#091413',
+      europe: '#091413',
+    },
+  },
+
   ufc: {
     slug: 'ufc',
     name: 'UFC',

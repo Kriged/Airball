@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as teamLogoUtils from '../../utils/useTeamLogos';
 import { RatingBadge, mergePlayerRating } from '../../features/ratings';
+import LoadingState from '../LoadingState';
 import './NFLSidebarWidgets.css';
 
 const optimizeLogoUrl =
@@ -153,6 +154,7 @@ export function NFLTopPerformers({
   game,
   liveRatings = {},
   lastDeltas = {},
+  loading = false,
 }) {
   const isUpcoming = game?.status === 'UPCOMING';
   const rawGamePerformers = performers ?? game?.topPerformers;
@@ -245,6 +247,13 @@ export function NFLTopPerformers({
             );
           })}
         </div>
+      ) : loading ? (
+        <LoadingState
+          variant="table"
+          count={4}
+          showLabel={false}
+          label="Loading season leaders..."
+        />
       ) : (
         <div className="nfl-widget-empty">
           Top performers will appear once game or season statistics load.
@@ -254,7 +263,7 @@ export function NFLTopPerformers({
   );
 }
 
-export function NFLMiniStandings({ standings, teamLogos }) {
+export function NFLMiniStandings({ standings, teamLogos, loading = false }) {
   const [activeConf, setActiveConf] = useState('AFC');
 
   const rawList = Array.isArray(standings?.[activeConf]) ? standings[activeConf] : [];
@@ -340,6 +349,13 @@ export function NFLMiniStandings({ standings, teamLogos }) {
             </tbody>
           </table>
         </div>
+      ) : loading ? (
+        <LoadingState
+          variant="table"
+          count={4}
+          showLabel={false}
+          label="Loading conference standings..."
+        />
       ) : (
         <div className="nfl-widget-empty">
           Conference standings will populate as games are played.

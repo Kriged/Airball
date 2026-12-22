@@ -6,6 +6,7 @@ import { NFLYardsAndStats, NFLBoxScore, NFLScoringDrives } from '../../component
 import { useTimezone } from '../../context/useTimezone';
 import { cachedResponseFetch } from '../../utils/cache';
 import { useLiveRatings } from '../../features/ratings';
+import LoadingState from '../../components/LoadingState';
 import './NFL.css';
 
 const { useTeamLogos } = teamLogoUtils;
@@ -131,10 +132,7 @@ function NFLGameDetail() {
     return (
       <main className="page-layout">
         <section className="page-content"><div className="container">
-          <div className="empty-state">
-            <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏈</div>
-            <p className="empty-state-text">Loading game details...</p>
-          </div>
+          <LoadingState variant="detail" label="Loading game details..." />
         </div></section>
       </main>
     );

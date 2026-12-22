@@ -13,6 +13,7 @@ import {
   NFLMiniStandings,
 } from '../../components/nfl';
 import { useLiveRatings } from '../../features/ratings';
+import LoadingState from '../../components/LoadingState';
 import './NFL.css';
 
 const { useTeamLogos } = teamLogoUtils;
@@ -225,7 +226,9 @@ function NFLHome() {
   const [loadingDetailGameId, setLoadingDetailGameId] = useState(null);
   const [seasonInfoByGameId, setSeasonInfoByGameId] = useState({});
   const [standings, setStandings] = useState(null);
+  const [standingsLoading, setStandingsLoading] = useState(true);
   const [seasonLeaders, setSeasonLeaders] = useState(null);
+  const [leadersLoading, setLeadersLoading] = useState(true);
   const [scoreFlashing, setScoreFlashing] = useState(false);
   const [livePollTick, setLivePollTick] = useState(0);
   const [streamDelay, setStreamDelay] = useStreamDelay();
@@ -360,7 +363,7 @@ function NFLHome() {
     });
   }, []);
 
-  useSportPolling(fetchMatchCenter, {
+  const { loading: gamesPollingLoading } = useSportPolling(fetchMatchCenter, {
     sport: 'nfl',
     isLive: hasLiveGame,
     retryOnEmpty: true,
@@ -431,13 +434,19 @@ function NFLHome() {
       .then((d) => {
         if (!cancelled && d) setStandings(d);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setStandingsLoading(false);
+      });
 
     cachedFetch('/api/nfl/stats/leaders')
       .then((d) => {
         if (!cancelled && d) setSeasonLeaders(d);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLeadersLoading(false);
+      });
 
     return () => {
       cancelled = true;
@@ -621,6 +630,9 @@ function NFLHome() {
       away: activeAwayScore,
     };
   }, [activeGameIdentity, activeHomeScore, activeAwayScore, activeStatus]);
+
+  const hasAnyGames = recentGames.length > 0 || upcomingGames.length > 0;
+  const gamesLoading = gamesPollingLoading && !hasAnyGames;
 
   const liveCountInBlock = useMemo(
     () => blockGames.filter((g) => g.status === 'LIVE').length,
@@ -819,6 +831,13 @@ function NFLHome() {
                   </button>
                 );
               })
+            ) : gamesLoading ? (
+              <LoadingState
+                variant="card-strip"
+                count={4}
+                showLabel={false}
+                label="Loading NFL games..."
+              />
             ) : (
               <div style={{ padding: '24px 16px', color: 'var(--court-text-muted)', fontSize: '0.85rem' }}>
                 No NFL matches found for this filter. Switch between Recent and Upcoming Matches or clear conference filters.
@@ -838,6 +857,12 @@ function NFLHome() {
                 game={mergedActiveGame}
                 teamLogos={teamLogos}
                 scoreFlashing={scoreFlashing}
+              />
+            ) : gamesLoading ? (
+              <LoadingState
+                variant="detail"
+                showLabel={false}
+                label="Loading NFL match center..."
               />
             ) : (
               <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', marginBottom: 8 }}>
@@ -956,9 +981,14 @@ function NFLHome() {
               game={mergedActiveGame}
               liveRatings={liveRatings}
               lastDeltas={lastDeltas}
+              loading={leadersLoading}
             />
 
-            <NFLMiniStandings standings={standings} teamLogos={teamLogos} />
+            <NFLMiniStandings
+              standings={standings}
+              teamLogos={teamLogos}
+              loading={standingsLoading}
+            />
 
             {/* Stream Sync / Anti-Spoiler Delay Card */}
             <div className="glass-highlight anti-spoiler-quick-card">

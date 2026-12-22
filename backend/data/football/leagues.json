@@ -1,0 +1,334 @@
+{
+  "domestic": [
+    {
+      "slug": "epl",
+      "name": "Premier League",
+      "shortName": "EPL",
+      "abbr": "EPL",
+      "country": "ENG",
+      "color": "#3D195B",
+      "secondaryColor": "#00FF85",
+      "season": "2026-27",
+      "tier": "domestic",
+      "zones": [
+        {
+          "key": "ucl",
+          "label": "Champions League",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 4
+        },
+        {
+          "key": "uel",
+          "label": "Europa League",
+          "color": "#EA580C",
+          "from": 5,
+          "to": 5
+        },
+        {
+          "key": "uecl",
+          "label": "Conference League",
+          "color": "#16A34A",
+          "from": 6,
+          "to": 6
+        },
+        {
+          "key": "relegation",
+          "label": "Relegation",
+          "color": "#DC2626",
+          "from": 18,
+          "to": 20
+        }
+      ]
+    },
+    {
+      "slug": "laliga",
+      "name": "La Liga",
+      "shortName": "La Liga",
+      "abbr": "LAL",
+      "country": "ESP",
+      "color": "#EE8707",
+      "secondaryColor": "#1E293B",
+      "season": "2026-27",
+      "tier": "domestic",
+      "zones": [
+        {
+          "key": "ucl",
+          "label": "Champions League",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 4
+        },
+        {
+          "key": "uel",
+          "label": "Europa League",
+          "color": "#EA580C",
+          "from": 5,
+          "to": 5
+        },
+        {
+          "key": "uecl",
+          "label": "Conference League",
+          "color": "#16A34A",
+          "from": 6,
+          "to": 6
+        },
+        {
+          "key": "relegation",
+          "label": "Relegation",
+          "color": "#DC2626",
+          "from": 18,
+          "to": 20
+        }
+      ]
+    },
+    {
+      "slug": "seriea",
+      "name": "Serie A",
+      "shortName": "Serie A",
+      "abbr": "SEA",
+      "country": "ITA",
+      "color": "#024494",
+      "secondaryColor": "#008FD7",
+      "season": "2026-27",
+      "tier": "domestic",
+      "zones": [
+        {
+          "key": "ucl",
+          "label": "Champions League",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 4
+        },
+        {
+          "key": "uel",
+          "label": "Europa League",
+          "color": "#EA580C",
+          "from": 5,
+          "to": 5
+        },
+        {
+          "key": "uecl",
+          "label": "Conference League",
+          "color": "#16A34A",
+          "from": 6,
+          "to": 6
+        },
+        {
+          "key": "relegation",
+          "label": "Relegation",
+          "color": "#DC2626",
+          "from": 18,
+          "to": 20
+        }
+      ]
+    },
+    {
+      "slug": "bundesliga",
+      "name": "Bundesliga",
+      "shortName": "Bundesliga",
+      "abbr": "BUN",
+      "country": "GER",
+      "color": "#D20515",
+      "secondaryColor": "#111827",
+      "season": "2026-27",
+      "tier": "domestic",
+      "zones": [
+        {
+          "key": "ucl",
+          "label": "Champions League",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 4
+        },
+        {
+          "key": "uel",
+          "label": "Europa League",
+          "color": "#EA580C",
+          "from": 5,
+          "to": 5
+        },
+        {
+          "key": "uecl",
+          "label": "Conference League",
+          "color": "#16A34A",
+          "from": 6,
+          "to": 6
+        },
+        {
+          "key": "relegation_playoff",
+          "label": "Relegation Playoff",
+          "color": "#F59E0B",
+          "from": 16,
+          "to": 16
+        },
+        {
+          "key": "relegation",
+          "label": "Relegation",
+          "color": "#DC2626",
+          "from": 17,
+          "to": 18
+        }
+      ]
+    },
+    {
+      "slug": "ligue1",
+      "name": "Ligue 1",
+      "shortName": "Ligue 1",
+      "abbr": "L1",
+      "country": "FRA",
+      "color": "#091C3E",
+      "secondaryColor": "#DAE025",
+      "season": "2026-27",
+      "tier": "domestic",
+      "zones": [
+        {
+          "key": "ucl",
+          "label": "Champions League",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 3
+        },
+        {
+          "key": "ucl_qual",
+          "label": "UCL Qualifiers",
+          "color": "#60A5FA",
+          "from": 4,
+          "to": 4
+        },
+        {
+          "key": "uel",
+          "label": "Europa League",
+          "color": "#EA580C",
+          "from": 5,
+          "to": 5
+        },
+        {
+          "key": "uecl",
+          "label": "Conference League",
+          "color": "#16A34A",
+          "from": 6,
+          "to": 6
+        },
+        {
+          "key": "relegation_playoff",
+          "label": "Relegation Playoff",
+          "color": "#F59E0B",
+          "from": 16,
+          "to": 16
+        },
+        {
+          "key": "relegation",
+          "label": "Relegation",
+          "color": "#DC2626",
+          "from": 17,
+          "to": 18
+        }
+      ]
+    }
+  ],
+  "europe": [
+    {
+      "slug": "ucl",
+      "name": "Champions League",
+      "shortName": "UCL",
+      "abbr": "UCL",
+      "country": "UEFA",
+      "color": "#001489",
+      "secondaryColor": "#00A3E0",
+      "season": "2026-27",
+      "tier": "europe",
+      "zones": [
+        {
+          "key": "r16",
+          "label": "Round of 16",
+          "color": "#2563EB",
+          "from": 1,
+          "to": 8
+        },
+        {
+          "key": "playoff",
+          "label": "Knockout Playoff",
+          "color": "#F59E0B",
+          "from": 9,
+          "to": 16
+        },
+        {
+          "key": "eliminated",
+          "label": "Eliminated",
+          "color": "#DC2626",
+          "from": 17,
+          "to": 18
+        }
+      ]
+    },
+    {
+      "slug": "uel",
+      "name": "Europa League",
+      "shortName": "UEL",
+      "abbr": "UEL",
+      "country": "UEFA",
+      "color": "#FF6900",
+      "secondaryColor": "#111827",
+      "season": "2026-27",
+      "tier": "europe",
+      "zones": [
+        {
+          "key": "r16",
+          "label": "Round of 16",
+          "color": "#EA580C",
+          "from": 1,
+          "to": 8
+        },
+        {
+          "key": "playoff",
+          "label": "Knockout Playoff",
+          "color": "#F59E0B",
+          "from": 9,
+          "to": 16
+        },
+        {
+          "key": "eliminated",
+          "label": "Eliminated",
+          "color": "#DC2626",
+          "from": 17,
+          "to": 18
+        }
+      ]
+    },
+    {
+      "slug": "uecl",
+      "name": "Conference League",
+      "shortName": "UECL",
+      "abbr": "UEC",
+      "country": "UEFA",
+      "color": "#00A651",
+      "secondaryColor": "#111827",
+      "season": "2026-27",
+      "tier": "europe",
+      "zones": [
+        {
+          "key": "r16",
+          "label": "Round of 16",
+          "color": "#16A34A",
+          "from": 1,
+          "to": 8
+        },
+        {
+          "key": "playoff",
+          "label": "Knockout Playoff",
+          "color": "#F59E0B",
+          "from": 9,
+          "to": 16
+        },
+        {
+          "key": "eliminated",
+          "label": "Eliminated",
+          "color": "#DC2626",
+          "from": 17,
+          "to": 18
+        }
+      ]
+    }
+  ]
+}

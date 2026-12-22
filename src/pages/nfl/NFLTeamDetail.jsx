@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import { useTimezone } from '../../context/useTimezone';
 import { cachedResponseFetch } from '../../utils/cache';
+import LoadingState from '../../components/LoadingState';
 import '../nba/TeamDetail.css';
 
 function normalizeNflAbbr(value) {
@@ -159,10 +160,7 @@ function NFLTeamDetailContent({ abbr }) {
       <main className="page-layout">
         <div className="page-content" style={{ paddingTop: 'calc(var(--nav-height) + 60px)' }}>
           <div className="container">
-            <div className="empty-state">
-              <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏈</div>
-              <p className="empty-state-text">Loading team data...</p>
-            </div>
+            <LoadingState variant="team-detail" label="Loading team data..." />
           </div>
         </div>
       </main>
@@ -397,10 +395,7 @@ function NFLTeamDetailContent({ abbr }) {
               )}
 
               {loadingSchedule && schedule.length === 0 ? (
-                <div className="empty-state">
-                  <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏈</div>
-                  <p className="empty-state-text">Loading team schedule...</p>
-                </div>
+                <LoadingState variant="table" count={6} label="Loading team schedule..." />
               ) : filteredSchedule.length > 0 ? (
                 <div className="td-games-list">
                   {filteredSchedule.map((game) => {
@@ -489,10 +484,7 @@ function NFLTeamDetailContent({ abbr }) {
           {activeTab === 'roster' && (
             <div className="td-roster animate-fade-in" id="roster-panel">
               {loadingRoster ? (
-                <div className="empty-state">
-                  <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏈</div>
-                  <p className="empty-state-text">Loading team roster and season stats...</p>
-                </div>
+                <LoadingState variant="table" count={8} label="Loading team roster and season stats..." />
               ) : rosterError && roster.length === 0 ? (
                 <div className="empty-state">
                   <div className="empty-state-icon">❌</div>

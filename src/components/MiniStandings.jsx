@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import LoadingState from './LoadingState';
 import './MiniStandings.css';
 
-function MiniStandings({ liveStandings, teamLogos }) {
+function MiniStandings({ liveStandings, teamLogos, loading = false }) {
   const [activeConf, setActiveConf] = useState('WEST');
 
   const rawList = liveStandings
@@ -39,7 +40,9 @@ function MiniStandings({ liveStandings, teamLogos }) {
         </div>
       </div>
 
-      {list.length > 0 ? (
+      {loading && list.length === 0 ? (
+        <LoadingState variant="table" count={5} showLabel={false} label="Loading standings..." />
+      ) : list.length > 0 ? (
         <table className="mini-standings-table">
           <thead>
             <tr>

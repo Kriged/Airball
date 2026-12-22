@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch } from '../../utils/cache';
 
 function Seasons() {
@@ -51,10 +52,7 @@ function Seasons() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>🏆</div>
-          <p className="empty-state-text">Loading NBA historical seasons...</p>
-        </div>
+        <LoadingState variant="games-grid" count={6} label="Loading NBA historical seasons..." />
       ) : filtered.length > 0 ? (
         <div className="seasons-timeline" id="seasons-list">
           {filtered.map((season, index) => (

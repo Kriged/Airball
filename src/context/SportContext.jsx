@@ -19,7 +19,7 @@ export function SportProvider({ children }) {
 
     // Fallback: detect from pathname prefix
     const segments = location.pathname.split('/').filter(Boolean);
-    if (segments[0] && ['nba', 'nfl', 'ufc'].includes(segments[0].toLowerCase())) {
+    if (segments[0] && ['nba', 'nfl', 'football', 'ufc'].includes(segments[0].toLowerCase())) {
       return segments[0].toLowerCase();
     }
 

@@ -1,0 +1,639 @@
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { cachedFetch, getCached, setCached, getSportCacheKey } from '../../utils/cache';
+import { useSportPolling } from '../../utils/polling';
+import { useStreamDelay } from '../../utils/streamDelay';
+import { useTimezone } from '../../context/useTimezone';
+import PlayerModal from '../../components/PlayerModal';
+import LoadingState from '../../components/LoadingState';
+import { useLiveRatings } from '../../features/ratings';
+import {
+  FootballCrest,
+  FootballLeagueBar,
+  FootballScorebugHero,
+  FootballMatchStats,
+  FootballLineups,
+  FootballEventsTimeline,
+  FootballTopPerformers,
+  FootballMiniTable,
+} from '../../components/football';
+import './Football.css';
+
+const SPORT = 'football';
+
+const DEFAULT_LEAGUES = [
+  { slug: 'epl', label: 'EPL', shortName: 'EPL', name: 'Premier League', abbr: 'EPL', color: '#408a71' },
+  { slug: 'laliga', label: 'La Liga', shortName: 'La Liga', name: 'La Liga', abbr: 'LAL', color: '#f59e0b' },
+  { slug: 'seriea', label: 'Serie A', shortName: 'Serie A', name: 'Serie A', abbr: 'SER', color: '#38bdf8' },
+  { slug: 'bundesliga', label: 'Bundesliga', shortName: 'Bundesliga', name: 'Bundesliga', abbr: 'BUN', color: '#ef4444' },
+  { slug: 'ligue1', label: 'Ligue 1', shortName: 'Ligue 1', name: 'Ligue 1', abbr: 'L1', color: '#a78bfa' },
+];
+
+function isLiveStatus(status) {
+  const s = String(status || '').toUpperCase();
+  return s === 'LIVE' || s === 'HT' || s === 'HALFTIME' || s === 'IN_PROGRESS' || s === 'IN PROGRESS';
+}
+
+function isUpcomingStatus(status) {
+  const s = String(status || '').toUpperCase();
+  return s === 'UPCOMING' || s === 'SCHEDULED' || s === 'PRE' || s === 'TIMED';
+}
+
+function normalizeHomePayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return {
+      leagues: DEFAULT_LEAGUES,
+      currentGames: [],
+      upcomingGames: [],
+      topPerformers: [],
+      miniTable: [],
+      leagueName: '',
+    };
+  }
+
+  const rawCurrent =
+    Array.isArray(payload.currentGames) ? payload.currentGames
+      : Array.isArray(payload.live) ? payload.live
+        : Array.isArray(payload.current) ? payload.current
+          : Array.isArray(payload.recent) ? payload.recent
+            : [];
+
+  const rawUpcoming =
+    Array.isArray(payload.upcomingGames) ? payload.upcomingGames
+      : Array.isArray(payload.upcoming) ? payload.upcoming
+        : [];
+
+  let currentGames = rawCurrent;
+  let upcomingGames = rawUpcoming;
+
+  if (currentGames.length === 0 && upcomingGames.length === 0 && Array.isArray(payload.games)) {
+    currentGames = payload.games.filter((g) => isLiveStatus(g?.status));
+    upcomingGames = payload.games.filter((g) => isUpcomingStatus(g?.status));
+    if (currentGames.length === 0) {
+      currentGames = payload.games.filter((g) => !isUpcomingStatus(g?.status));
+    }
+  }
+
+  const rawTable = payload.miniStandings ?? payload.miniTable ?? payload.table ?? payload.standings;
+  let miniTable = [];
+  if (Array.isArray(rawTable)) {
+    miniTable = rawTable;
+  } else if (rawTable && typeof rawTable === 'object') {
+    miniTable = Array.isArray(rawTable.rows)
+      ? rawTable.rows
+      : Array.isArray(rawTable.table)
+        ? rawTable.table
+        : [];
+  }
+
+  const rawPerformers = payload.topPerformers ?? payload.performers ?? [];
+  const topPerformers = Array.isArray(rawPerformers) ? rawPerformers : [];
+
+  const rawDomesticLeagues = Array.isArray(payload.leagues)
+    ? payload.leagues
+    : Array.isArray(payload.leagues?.domestic)
+      ? payload.leagues.domestic
+      : [];
+  const leagues = rawDomesticLeagues.length > 0
+    ? rawDomesticLeagues.map((l) => ({
+        ...l,
+        label: l.label || l.shortName || l.name || l.slug,
+      }))
+    : DEFAULT_LEAGUES;
+
+  const leagueName =
+    (typeof payload.league === 'object' ? payload.league?.name : payload.leagueName) || '';
+
+  return {
+    leagues,
+    currentGames,
+    upcomingGames,
+    topPerformers,
+    miniTable,
+    leagueName,
+  };
+}
+
+function getTeamProps(game, side) {
+  const obj = game?.[`${side}Team`];
+  const name =
+    (typeof obj === 'string' ? obj : obj?.name) ||
+    game?.[`${side}Name`] ||
+    game?.[side] ||
+    (side === 'home' ? 'Home' : 'Away');
+  const abbr =
+    obj?.abbr ||
+    obj?.shortName ||
+    game?.[`${side}Abbr`] ||
+    String(name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
+  const color = obj?.color || game?.[`${side}Color`] || '';
+  const logo = obj?.logo || game?.[`${side}Logo`] || '';
+  const score = game?.[`${side}Score`] ?? obj?.score;
+  return { name, abbr, color, logo, score };
+}
+
+function formatCardStatus(game, formatTime) {
+  const s = String(game?.status || '').toUpperCase();
+  if (s === 'HT' || s === 'HALFTIME') return { text: 'HT', cls: 'is-live', live: true };
+  if (isLiveStatus(s)) {
+    const min = game?.minute ?? game?.clock ?? game?.time;
+    const text =
+      min !== undefined && min !== null && min !== ''
+        ? String(min).endsWith("'") || String(min).includes(':')
+          ? String(min)
+          : `${min}'`
+        : 'LIVE';
+    return { text, cls: 'is-live', live: true };
+  }
+  if (isUpcomingStatus(s)) {
+    return {
+      text: formatTime?.(game, { includeDay: true }) || game?.kickoffLabel || 'Upcoming',
+      cls: 'is-upcoming',
+      live: false,
+    };
+  }
+  return { text: 'FT', cls: 'is-final', live: false };
+}
+
+function MatchCard({ game, isActive, onSelect, formatTime }) {
+  const home = getTeamProps(game, 'home');
+  const away = getTeamProps(game, 'away');
+  const status = formatCardStatus(game, formatTime);
+  const upcoming = isUpcomingStatus(game?.status);
+
+  const numHome = Number(home.score);
+  const numAway = Number(away.score);
+  const homeWins = !upcoming && Number.isFinite(numHome) && Number.isFinite(numAway) && numHome > numAway;
+  const awayWins = !upcoming && Number.isFinite(numHome) && Number.isFinite(numAway) && numAway > numHome;
+
+  return (
+    <button
+      type="button"
+      id={`fb-match-card-${game.id}`}
+      className={`fb-match-card ${isActive ? 'is-active' : ''}`}
+      onClick={() => onSelect(game.id)}
+      aria-pressed={isActive}
+    >
+      <div className="fb-match-card-top">
+        <span>{game.matchday ? `MD ${String(game.matchday).replace(/\D/g, '') || game.matchday}` : (game.leagueName || 'Match')}</span>
+        <span className={`fb-match-card-status ${status.cls}`}>
+          {status.live && <span className="fb-live-dot" aria-hidden="true" />}
+          <span>{status.text}</span>
+        </span>
+      </div>
+
+      {/* Home Row (Left/Top football convention) */}
+      <div className="fb-match-card-row">
+        <span className="fb-match-card-team">
+          <FootballCrest abbr={home.abbr} name={home.name} color={home.color} logo={home.logo} size="sm" />
+          <span className="fb-match-card-name">{home.name}</span>
+        </span>
+        <span className={`fb-match-card-score ${homeWins ? 'is-winner' : ''}`}>
+          {upcoming ? '—' : (home.score ?? 0)}
+        </span>
+      </div>
+
+      {/* Away Row */}
+      <div className="fb-match-card-row">
+        <span className="fb-match-card-team">
+          <FootballCrest abbr={away.abbr} name={away.name} color={away.color} logo={away.logo} size="sm" />
+          <span className="fb-match-card-name">{away.name}</span>
+        </span>
+        <span className={`fb-match-card-score ${awayWins ? 'is-winner' : ''}`}>
+          {upcoming ? '—' : (away.score ?? 0)}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function FootballHome() {
+  const { formatTime } = useTimezone();
+  const [activeLeague, setActiveLeague] = useState('epl');
+  const [homeData, setHomeData] = useState(() => {
+    const cached = getCached(getSportCacheKey(SPORT, 'home_epl'), 30000);
+    return normalizeHomePayload(cached?.data);
+  });
+  const [loading, setLoading] = useState(() => !getCached(getSportCacheKey(SPORT, 'home_epl'), 30000));
+  const [error, setError] = useState(null);
+  const [selectedGameId, setSelectedGameId] = useState(() => {
+    const cached = getCached(getSportCacheKey(SPORT, 'home_epl'), 30000);
+    const norm = normalizeHomePayload(cached?.data);
+    return norm.currentGames[0]?.id || norm.upcomingGames[0]?.id || null;
+  });
+  const [activeTab, setActiveTab] = useState('overview');
+  const [gameDetailsById, setGameDetailsById] = useState({});
+  const [loadingDetailId, setLoadingDetailId] = useState(null);
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [streamDelay, setStreamDelay] = useStreamDelay();
+
+  const applyHomeResponse = useCallback((leagueSlug, payload, { preserveSelection = true } = {}) => {
+    const normalized = normalizeHomePayload(payload);
+    setCached(getSportCacheKey(SPORT, `home_${leagueSlug}`), payload);
+    setHomeData(normalized);
+    setError(null);
+    setLoading(false);
+
+    const allGames = [...normalized.currentGames, ...normalized.upcomingGames];
+    setSelectedGameId((prev) => {
+      if (preserveSelection && prev && allGames.some((g) => g.id === prev)) {
+        return prev;
+      }
+      return normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null;
+    });
+  }, []);
+
+  const fetchLeagueHome = useCallback(async () => {
+    const data = await cachedFetch(`/api/football/home?league=${encodeURIComponent(activeLeague)}`);
+    return { leagueSlug: activeLeague, data };
+  }, [activeLeague]);
+
+  const handlePollData = useCallback((result) => {
+    if (!result || result.leagueSlug !== activeLeague) return;
+    applyHomeResponse(result.leagueSlug, result.data, { preserveSelection: true });
+  }, [activeLeague, applyHomeResponse]);
+
+  const hasLiveInLeague = useMemo(
+    () => homeData.currentGames.some((g) => isLiveStatus(g?.status)),
+    [homeData.currentGames]
+  );
+
+  const { refetch } = useSportPolling(fetchLeagueHome, {
+    sport: SPORT,
+    isLive: hasLiveInLeague,
+    delaySeconds: streamDelay,
+    onData: handlePollData,
+  });
+
+  const handleLeagueSelect = useCallback((nextSlug) => {
+    if (nextSlug === activeLeague) return;
+    setActiveLeague(nextSlug);
+    setError(null);
+    const cached = getCached(getSportCacheKey(SPORT, `home_${nextSlug}`), 30000);
+    if (cached?.data) {
+      const normalized = normalizeHomePayload(cached.data);
+      setHomeData(normalized);
+      setSelectedGameId(normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setSelectedGameId(null);
+    }
+
+    cachedFetch(`/api/football/home?league=${encodeURIComponent(nextSlug)}`)
+      .then((data) => {
+        applyHomeResponse(nextSlug, data, { preserveSelection: false });
+      })
+      .catch((err) => {
+        setError(err?.message || 'Unable to load league fixtures');
+        setLoading(false);
+      });
+  }, [activeLeague, applyHomeResponse]);
+
+  const allGames = useMemo(
+    () => [...homeData.currentGames, ...homeData.upcomingGames],
+    [homeData.currentGames, homeData.upcomingGames]
+  );
+
+  const summaryGame = useMemo(
+    () => allGames.find((g) => g.id === selectedGameId) || homeData.currentGames[0] || homeData.upcomingGames[0] || null,
+    [allGames, selectedGameId, homeData.currentGames, homeData.upcomingGames]
+  );
+
+  const activeGameId = summaryGame?.id ?? null;
+
+  // Fetch full detail for selected match (async state updates only)
+  useEffect(() => {
+    if (!activeGameId) return undefined;
+    let cancelled = false;
+    const requestedId = activeGameId;
+
+    const timer = setTimeout(() => {
+      if (!cancelled) setLoadingDetailId(requestedId);
+    }, 0);
+
+    cachedFetch(`/api/football/games/${encodeURIComponent(requestedId)}`)
+      .then((detail) => {
+        if (cancelled || !detail || typeof detail !== 'object') return;
+        setGameDetailsById((prev) => ({
+          ...prev,
+          [requestedId]: detail.game ? { ...detail.game, ...detail } : detail,
+        }));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDetailId((prev) => (prev === requestedId ? null : prev));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeGameId]);
+
+  const activeDetail = activeGameId ? gameDetailsById[activeGameId] : null;
+  const activeGame = useMemo(() => {
+    if (!summaryGame) return null;
+    if (!activeDetail) return summaryGame;
+    return {
+      ...summaryGame,
+      ...activeDetail,
+      stats: activeDetail.stats ?? activeDetail.teamStats ?? summaryGame.stats,
+      lineups: activeDetail.lineups ?? summaryGame.lineups,
+      events: activeDetail.events ?? activeDetail.timeline ?? summaryGame.events,
+      topPerformers: activeDetail.topPerformers ?? activeDetail.performers ?? summaryGame.topPerformers,
+    };
+  }, [summaryGame, activeDetail]);
+
+  const activeIsLive = isLiveStatus(activeGame?.status);
+
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(activeGameId, {
+    sport: 'football',
+    isLive: activeIsLive,
+    enabled: Boolean(activeGameId),
+  });
+
+  const activeLeagueMeta = useMemo(
+    () => homeData.leagues.find((l) => l.slug === activeLeague) || DEFAULT_LEAGUES[0],
+    [homeData.leagues, activeLeague]
+  );
+
+  const activeLeagueTitle = homeData.leagueName || activeLeagueMeta?.name || activeLeagueMeta?.label || 'Premier League';
+
+  const sidebarPerformers = useMemo(() => {
+    const matchPerformers = activeGame?.topPerformers || activeGame?.performers;
+    if (Array.isArray(matchPerformers) && matchPerformers.length > 0 && !isUpcomingStatus(activeGame?.status)) {
+      return matchPerformers;
+    }
+    return homeData.topPerformers;
+  }, [activeGame, homeData.topPerformers]);
+
+  const handleSelectPlayer = useCallback((player, teamName) => {
+    setSelectedPlayer({ player, teamName });
+  }, []);
+
+  const liveCount = homeData.currentGames.filter((g) => isLiveStatus(g?.status)).length;
+
+  return (
+    <main className="fb-page">
+      {/* Top Scoreboard Shell: TWO visible rows (Current + Upcoming) beside 5 League buttons */}
+      <section className="fb-scoreboard-shell" aria-label="Football live and upcoming fixtures">
+        <div className="container">
+          <div className="fb-scoreboard-layout">
+            {/* Main Area: TWO stacked rows */}
+            <div className="fb-scoreboard-rows">
+              {/* Row 1: Current Games */}
+              <div className="fb-games-row" aria-label="Current games">
+                <div className="fb-games-row-header">
+                  <div className="fb-games-row-title">
+                    {liveCount > 0 && <span className="fb-live-dot" aria-hidden="true" />}
+                    <span>Current Games</span>
+                    <span className={`fb-games-row-count ${liveCount > 0 ? 'is-live' : ''}`}>
+                      {homeData.currentGames.length}
+                    </span>
+                  </div>
+                  <span className="fb-games-row-sub">{activeLeagueTitle}</span>
+                </div>
+
+                {loading && homeData.currentGames.length === 0 ? (
+                  <div className="fb-games-strip" aria-hidden="true">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="fb-skeleton-block"
+                        style={{ flex: '0 0 210px', height: 96, '--skel-i': idx }}
+                      />
+                    ))}
+                  </div>
+                ) : homeData.currentGames.length > 0 ? (
+                  <div className="fb-games-strip">
+                    {homeData.currentGames.map((game) => (
+                      <MatchCard
+                        key={game.id}
+                        game={game}
+                        isActive={game.id === activeGameId}
+                        onSelect={setSelectedGameId}
+                        formatTime={formatTime}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="fb-games-empty">
+                    No live or active {activeLeagueTitle} matches right now. Select an upcoming fixture below.
+                  </div>
+                )}
+              </div>
+
+              {/* Row 2: Upcoming Games */}
+              <div className="fb-games-row" aria-label="Upcoming games">
+                <div className="fb-games-row-header">
+                  <div className="fb-games-row-title">
+                    <span>Upcoming Games</span>
+                    <span className="fb-games-row-count">{homeData.upcomingGames.length}</span>
+                  </div>
+                  <span className="fb-games-row-sub">Scheduled</span>
+                </div>
+
+                {loading && homeData.upcomingGames.length === 0 ? (
+                  <div className="fb-games-strip" aria-hidden="true">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="fb-skeleton-block"
+                        style={{ flex: '0 0 210px', height: 96, '--skel-i': idx }}
+                      />
+                    ))}
+                  </div>
+                ) : homeData.upcomingGames.length > 0 ? (
+                  <div className="fb-games-strip">
+                    {homeData.upcomingGames.map((game) => (
+                      <MatchCard
+                        key={game.id}
+                        game={game}
+                        isActive={game.id === activeGameId}
+                        onSelect={setSelectedGameId}
+                        formatTime={formatTime}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="fb-games-empty">
+                    No upcoming {activeLeagueTitle} fixtures available.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Rail: 5 League Buttons (Defaults to EPL) */}
+            <aside className="fb-league-rail" aria-label="Football leagues">
+              <div className="fb-league-rail-label">Leagues</div>
+              <FootballLeagueBar
+                leagues={DEFAULT_LEAGUES}
+                activeLeague={activeLeague}
+                onSelect={handleLeagueSelect}
+                idPrefix="fb-league"
+                ariaLabel="Switch football league"
+              />
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      {/* Match Center 8/4 Grid */}
+      <section className="fb-main container">
+        {error && allGames.length === 0 ? (
+          <div className="fb-card fb-empty-state">
+            <h3>Could Not Load {activeLeagueTitle}</h3>
+            <p>{error}</p>
+            <button type="button" className="fb-retry-btn" onClick={() => refetch()}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="fb-workspace-grid">
+            {/* Left 8 Columns */}
+            <div className="fb-workspace-left">
+              {activeGame ? (
+                <FootballScorebugHero
+                  game={activeGame}
+                  showDetailLink={Boolean(activeGameId)}
+                />
+              ) : loading ? (
+                <LoadingState
+                  variant="detail"
+                  tone="football"
+                  label="Loading fixtures and live telemetry…"
+                />
+              ) : (
+                <div className="fb-card fb-empty-state">
+                  <h3>{activeLeagueTitle} Match Center</h3>
+                  <p>
+                    Select any match above to inspect live stats, lineups, CIR ratings, and match events.
+                  </p>
+                </div>
+              )}
+
+              {/* Segmented Tabs */}
+              <div className="fb-tabs-nav" role="tablist" aria-label="Match Center views">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'overview'}
+                  className={`fb-tab-btn ${activeTab === 'overview' ? 'is-active' : ''}`}
+                  id="fb-tab-overview"
+                  onClick={() => setActiveTab('overview')}
+                >
+                  Overview &amp; Stats
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'lineups'}
+                  className={`fb-tab-btn ${activeTab === 'lineups' ? 'is-active' : ''}`}
+                  id="fb-tab-lineups"
+                  onClick={() => setActiveTab('lineups')}
+                >
+                  Lineups &amp; Ratings
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'events'}
+                  className={`fb-tab-btn ${activeTab === 'events' ? 'is-active' : ''}`}
+                  id="fb-tab-events"
+                  onClick={() => setActiveTab('events')}
+                >
+                  Match Events
+                  {activeIsLive && <span className="fb-live-dot" aria-hidden="true" />}
+                </button>
+              </div>
+
+              {activeGame && activeTab === 'overview' && (
+                <FootballMatchStats
+                  game={activeGame}
+                  stats={activeGame.stats}
+                  loading={loadingDetailId === activeGameId}
+                />
+              )}
+
+              {activeGame && activeTab === 'lineups' && (
+                <FootballLineups
+                  game={activeGame}
+                  lineups={activeGame.lineups}
+                  liveRatings={liveRatings}
+                  lastDeltas={lastDeltas}
+                  onSelectPlayer={handleSelectPlayer}
+                  loading={loadingDetailId === activeGameId}
+                />
+              )}
+
+              {activeGame && activeTab === 'events' && (
+                <FootballEventsTimeline
+                  game={activeGame}
+                  events={activeGame.events}
+                  loading={loadingDetailId === activeGameId}
+                />
+              )}
+            </div>
+
+            {/* Right 4 Columns */}
+            <aside className="fb-workspace-right" aria-label="Match Center sidebar">
+              <FootballTopPerformers
+                performers={sidebarPerformers}
+                liveRatings={liveRatings}
+                lastDeltas={lastDeltas}
+                onSelectPlayer={handleSelectPlayer}
+                sublabel={activeIsLive ? 'LIVE RATINGS' : 'TOP RATED'}
+                loading={loading && sidebarPerformers.length === 0}
+              />
+
+              <FootballMiniTable
+                table={homeData.miniTable}
+                leagueName={activeLeagueTitle}
+                loading={loading && homeData.miniTable.length === 0}
+              />
+
+              {/* Anti-Spoiler Delay Card */}
+              <div className="fb-delay-card">
+                <div className="fb-delay-header">
+                  <span className="fb-delay-title">
+                    <span className="fb-live-dot" aria-hidden="true" />
+                    <span>Anti-Spoiler Delay</span>
+                  </span>
+                  <span className="fb-delay-value">
+                    {streamDelay === 0 ? '0s (Live)' : `+${streamDelay}s Delay`}
+                  </span>
+                </div>
+                <p className="fb-delay-desc">
+                  Buffer live scores and events to match your TV or streaming broadcast delay.
+                </p>
+                <input
+                  type="range"
+                  min="0"
+                  max="60"
+                  step="5"
+                  value={streamDelay}
+                  aria-label="Anti-Spoiler Delay in seconds"
+                  onChange={(e) => setStreamDelay(Number(e.target.value))}
+                  className="fb-delay-slider"
+                />
+              </div>
+            </aside>
+          </div>
+        )}
+      </section>
+
+      {selectedPlayer && (
+        <PlayerModal
+          player={selectedPlayer.player}
+          teamName={selectedPlayer.teamName}
+          sport="football"
+          onClose={() => setSelectedPlayer(null)}
+        />
+      )}
+    </main>
+  );
+}
+
+export default FootballHome;

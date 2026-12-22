@@ -17,6 +17,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 export const POLL_INTERVALS = {
   nba: { live: 15000, retry: 45000, idle: 900000 },
   nfl: { live: 20000, retry: 45000, idle: 900000 },
+  football: { live: 15000, retry: 45000, idle: 300000 },
   ufc: { live: 10000, retry: 30000, idle: 300000 }, // UFC rounds are short
 };
 
@@ -44,7 +45,7 @@ function isEmptyResult(result) {
 /**
  * @param {() => Promise<any>} fetchFn  - async function that returns the data
  * @param {object} options
- * @param {string}  options.sport       - 'nba' | 'nfl' | 'ufc'
+ * @param {string}  options.sport       - 'nba' | 'nfl' | 'football' | 'ufc'
  * @param {boolean} [options.isLive]    - true when a game is currently live
  * @param {boolean} [options.disabled]  - set true to pause polling entirely
  * @param {(data: any) => void} [options.onData] - optional callback fired with each

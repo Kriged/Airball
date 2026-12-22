@@ -5,6 +5,7 @@ import { SPORTS, SPORT_SLUGS } from '../utils/sportConfig';
 import { useStreamDelay } from '../utils/streamDelay';
 import SettingsModal from './SettingsModal';
 import TimezoneSelector from './TimezoneSelector';
+import FootballLogo from './FootballLogo';
 import './Navbar.css';
 
 const DEPRECATED_PATHS = {
@@ -91,6 +92,33 @@ function buildSearchItems(activeSport) {
     nflTeams.forEach(t => items.push({ label: t.label, path: `/nfl/teams/${t.abbr}`, keywords: [t.label.toLowerCase().split(' ').pop(), t.abbr.toLowerCase()] }));
   }
 
+  // Football clubs (Top 5 European Leagues)
+  if (activeSport === 'football') {
+    const footballClubs = [
+      { label: 'Arsenal', slug: 'arsenal', keywords: ['arsenal', 'gunners', 'premier league', 'epl'] },
+      { label: 'Manchester City', slug: 'manchester-city', keywords: ['manchester city', 'man city', 'city', 'premier league', 'epl'] },
+      { label: 'Liverpool', slug: 'liverpool', keywords: ['liverpool', 'reds', 'premier league', 'epl'] },
+      { label: 'Chelsea', slug: 'chelsea', keywords: ['chelsea', 'blues', 'premier league', 'epl'] },
+      { label: 'Manchester United', slug: 'manchester-united', keywords: ['manchester united', 'man united', 'man utd', 'united', 'premier league', 'epl'] },
+      { label: 'Tottenham', slug: 'tottenham', keywords: ['tottenham', 'spurs', 'hotspur', 'premier league', 'epl'] },
+      { label: 'Real Madrid', slug: 'real-madrid', keywords: ['real madrid', 'real', 'madrid', 'la liga'] },
+      { label: 'Barcelona', slug: 'barcelona', keywords: ['barcelona', 'barca', 'la liga'] },
+      { label: 'Atletico Madrid', slug: 'atletico-madrid', keywords: ['atletico madrid', 'atletico', 'la liga'] },
+      { label: 'Inter Milan', slug: 'inter-milan', keywords: ['inter milan', 'inter', 'serie a'] },
+      { label: 'AC Milan', slug: 'ac-milan', keywords: ['ac milan', 'milan', 'serie a'] },
+      { label: 'Juventus', slug: 'juventus', keywords: ['juventus', 'juve', 'serie a'] },
+      { label: 'Napoli', slug: 'napoli', keywords: ['napoli', 'serie a'] },
+      { label: 'Bayern Munich', slug: 'bayern-munich', keywords: ['bayern munich', 'bayern', 'bundesliga'] },
+      { label: 'Borussia Dortmund', slug: 'borussia-dortmund', keywords: ['borussia dortmund', 'dortmund', 'bvb', 'bundesliga'] },
+      { label: 'Bayer Leverkusen', slug: 'bayer-leverkusen', keywords: ['bayer leverkusen', 'leverkusen', 'bundesliga'] },
+      { label: 'PSG', slug: 'psg', keywords: ['psg', 'paris saint-germain', 'paris', 'ligue 1'] },
+      { label: 'Monaco', slug: 'monaco', keywords: ['monaco', 'as monaco', 'ligue 1'] },
+      { label: 'Marseille', slug: 'marseille', keywords: ['marseille', 'om', 'ligue 1'] },
+      { label: 'Lyon', slug: 'lyon', keywords: ['lyon', 'ol', 'ligue 1'] },
+    ];
+    footballClubs.forEach(c => items.push({ label: c.label, path: `/football/teams/${c.slug}`, keywords: c.keywords }));
+  }
+
   return items;
 }
 
@@ -172,19 +200,32 @@ function Navbar() {
           </Link>
 
           {/* Sport Selector */}
-          <div className="sport-selector" id="sport-selector" aria-label="Choose a sport">
+          <div className="sport-selector" id="sport-selector" role="group" aria-label="Choose a sport">
+            <span
+              className="sport-selector-thumb"
+              aria-hidden="true"
+              style={{
+                '--active-index': Math.max(0, SPORT_SLUGS.indexOf(activeSport)),
+                '--sport-count': SPORT_SLUGS.length,
+              }}
+            />
             {SPORT_SLUGS.map(slug => {
               const cfg = SPORTS[slug];
+              const isActive = activeSport === slug;
               return (
                 <Link
                   key={slug}
                   to={`/${slug}`}
-                  className={`sport-pill ${activeSport === slug ? 'active' : ''}`}
+                  className={`sport-pill ${isActive ? 'active' : ''}`}
                   style={{ '--pill-color': cfg.accentColor }}
                   id={`sport-${slug}`}
+                  title={cfg.name}
+                  aria-label={cfg.name}
+                  aria-current={isActive ? 'true' : undefined}
                 >
-                  <span className="sport-pill-icon">{cfg.icon}</span>
-                  <span className="sport-pill-label">{cfg.name}</span>
+                  <span className="sport-pill-icon" aria-hidden="true">
+                    {slug === 'football' ? <FootballLogo /> : cfg.icon}
+                  </span>
                 </Link>
               );
             })}
@@ -213,9 +254,11 @@ function Navbar() {
               <input
                 type="text" className="nav-search-input"
                 placeholder={
-                  activeSport === 'nba' || activeSport === 'nfl'
-                    ? `Search ${sportConfig.name} teams, games, standings...`
-                    : `Search ${sportConfig.hasTeams ? 'teams, ' : ''}${sportConfig.athleteLabel?.toLowerCase() || 'athletes'}...`
+                  activeSport === 'football'
+                    ? 'Search clubs, leagues, games...'
+                    : activeSport === 'nba' || activeSport === 'nfl'
+                      ? `Search ${sportConfig.name} teams, games, standings...`
+                      : `Search ${sportConfig.hasTeams ? 'teams, ' : ''}${sportConfig.athleteLabel?.toLowerCase() || 'athletes'}...`
                 }
                 value={query} onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => setIsFocused(true)}
@@ -341,7 +384,9 @@ function Navbar() {
                       onClick={() => setMobileMenuOpen(false)}
                       style={{ '--pill-color': cfg.accentColor }}
                     >
-                      <span className="mobile-sport-icon">{cfg.icon}</span>
+                      <span className="mobile-sport-icon" aria-hidden="true">
+                        {slug === 'football' ? <FootballLogo /> : cfg.icon}
+                      </span>
                       <span className="mobile-sport-name">{cfg.name}</span>
                       {isActive && <span className="mobile-sport-active-dot" />}
                     </Link>

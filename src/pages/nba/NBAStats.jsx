@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import PageLayout from '../../components/PageLayout';
+import LoadingState from '../../components/LoadingState';
 import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
 
 const STATS_CACHE_KEY = 'stats_leaders';
@@ -66,10 +67,7 @@ function Stats() {
       </div>
 
       {loading ? (
-        <div className="empty-state">
-          <div className="empty-state-icon spinner" style={{ animation: 'spin 2s linear infinite' }}>📊</div>
-          <p className="empty-state-text">Loading NBA statistical leaders...</p>
-        </div>
+        <LoadingState variant="table" count={8} label="Loading NBA statistical leaders..." />
       ) : leaders.length > 0 ? (
         <div className="leaderboard" id="stats-leaderboard">
           {leaders.map((player) => (
