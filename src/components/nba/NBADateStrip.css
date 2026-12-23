@@ -1,7 +1,7 @@
 /* Compact sliding-window date rail for NBA Games */
 .nba-date-strip-shell {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg, 14px);
   padding: 12px 14px;
   display: flex;
@@ -29,7 +29,7 @@
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #a3a3a3;
+  color: var(--theme-text-secondary);
 }
 
 .nba-date-strip-tz {
@@ -38,14 +38,14 @@
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 9999px;
-  background: #141414;
-  border: 1px solid #242424;
-  color: #e5e5e5;
+  background: var(--theme-secondary-bg);
+  border: 1px solid var(--theme-secondary-border);
+  color: var(--theme-text);
 }
 
 .nba-date-strip-window {
   font-size: 0.7rem;
-  color: #737373;
+  color: var(--theme-text-muted);
 }
 
 .nba-date-strip-actions {
@@ -60,9 +60,9 @@
   gap: 6px;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #a3a3a3;
-  background: #141414;
-  border: 1px solid #242424;
+  color: var(--theme-text-secondary);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: 9999px;
   padding: 4px 11px;
   cursor: pointer;
@@ -71,16 +71,16 @@
 
 .nba-date-today-pill:hover,
 .nba-date-today-pill.is-active {
-  background: #1a1a1a;
-  border-color: #3a3a3a;
-  color: #ffffff;
+  background: var(--theme-accent-bg);
+  border-color: var(--theme-accent-border);
+  color: var(--theme-text-strong);
 }
 
 .nba-date-today-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #e5e5e5;
+  background: var(--theme-accent);
 }
 
 .nba-date-strip-row {
@@ -94,9 +94,9 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm, 6px);
-  background: #141414;
-  border: 1px solid #242424;
-  color: #a3a3a3;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -105,9 +105,9 @@
 }
 
 .nba-date-nav-btn:hover {
-  color: #ffffff;
-  border-color: #3a3a3a;
-  background: #1a1a1a;
+  color: var(--theme-text-strong);
+  border-color: var(--theme-border-hover);
+  background: var(--theme-hover);
 }
 
 .nba-date-strip-track {
@@ -137,33 +137,33 @@
   min-width: 66px;
   padding: 7px 10px;
   border-radius: var(--radius-sm, 8px);
-  background: #0d0d0d;
-  border: 1px solid #1a1a1a;
-  color: #a3a3a3;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-secondary);
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .nba-date-chip.is-completed {
-  color: #737373;
+  color: var(--theme-text-muted);
 }
 
 .nba-date-chip:hover {
-  background: #141414;
-  border-color: #2a2a2a;
-  color: #e5e5e5;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+  color: var(--theme-text);
 }
 
 .nba-date-chip.is-today:not(.is-selected) {
-  border-color: #333333;
-  color: #e5e5e5;
+  border-color: var(--theme-accent-border);
+  color: var(--theme-text);
 }
 
 .nba-date-chip.is-selected {
-  background: #1a1a1a;
-  border-color: #e5e5e5;
-  color: #ffffff;
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-text);
 }
 
 .nba-date-chip-weekday {
@@ -189,7 +189,7 @@
   width: 66px;
   height: 44px;
   border-radius: var(--radius-sm, 8px);
-  background: var(--loading-surface, #1c1c1c);
+  background: var(--loading-surface, var(--theme-hover));
   animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 
@@ -202,6 +202,6 @@
 
 .nba-date-strip-empty {
   font-size: 0.78rem;
-  color: #737373;
+  color: var(--theme-text-muted);
   padding: 4px 8px;
 }

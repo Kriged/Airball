@@ -3,15 +3,15 @@
 .mini-standings-card {
   border-radius: var(--radius-xl);
   padding: 18px;
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
 }
 
 .mini-standings-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 10px;
   margin-bottom: 10px;
 }
@@ -21,7 +21,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .mini-conf-pills {
@@ -35,18 +35,19 @@
   font-weight: 700;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .mini-conf-btn:hover {
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .mini-conf-btn.active {
-  background: #1a1a1a;
-  color: #e5e5e5;
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
 }
 
 .mini-standings-table {
@@ -58,34 +59,34 @@
 }
 
 .mini-standings-table th {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-size: 0.65rem;
   text-transform: uppercase;
   padding: 4px 6px;
-  border-bottom: 1px solid #141414;
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .mini-standings-table td {
   padding: 6px;
-  color: var(--text-secondary);
+  color: var(--theme-text-secondary);
 }
 
 .mini-standings-table tr:hover {
-  background: #141414;
+  background: var(--theme-hover);
 }
 
 .mini-standings-team-cell {
   text-align: left;
   font-family: var(--font-primary);
   font-weight: 600;
-  color: #e5e5e5;
+  color: var(--theme-text);
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .mini-standings-rank {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-family: var(--font-mono);
   font-size: 0.65rem;
   width: 14px;

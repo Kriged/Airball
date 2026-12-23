@@ -6,9 +6,9 @@
  */
 
 :root {
-  --loading-surface: #1c1c1c;
-  --loading-card-bg: #0a0a0a;
-  --loading-card-border: #1a1a1a;
+  --loading-surface: var(--theme-active, #1c1c1c);
+  --loading-card-bg: var(--theme-card, #0a0a0a);
+  --loading-card-border: var(--theme-border, #1a1a1a);
   --loading-duration: 1.6s;
   --loading-opacity-min: 0.48;
   --loading-opacity-max: 0.96;
@@ -16,10 +16,10 @@
   --loading-stagger-step: 55ms;
   --loading-spinner-size: 18px;
   --loading-spinner-stroke: 1.75px;
-  --loading-spinner-track: #242424;
+  --loading-spinner-track: var(--theme-subtle, #242424);
   --loading-rail-height: 2px;
-  --loading-rail-track: #141414;
-  --loading-rail-color: #e5e5e5;
+  --loading-rail-track: var(--theme-hover, #141414);
+  --loading-rail-color: var(--theme-accent, #e5e5e5);
 }
 
 @keyframes airballPulse {
@@ -71,7 +71,7 @@
 }
 
 .airball-loading.is-football {
-  --loading-rail-color: var(--sport-football-accent, #408a71);
+  --loading-rail-color: var(--theme-accent, var(--sport-football-accent, #408a71));
 }
 
 .airball-loading-caption {
@@ -79,7 +79,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--text-secondary, #a3a3a3);
+  color: var(--theme-text-secondary, #a3a3a3);
   font-size: 0.78rem;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -120,7 +120,7 @@
 }
 
 .airball-rail.is-football {
-  --loading-rail-color: var(--sport-football-accent, #408a71);
+  --loading-rail-color: var(--theme-accent, var(--sport-football-accent, #408a71));
 }
 
 .airball-rail-bar {
@@ -142,7 +142,7 @@
   justify-content: center;
   gap: 10px;
   padding: 18px 14px;
-  color: var(--text-secondary, #a3a3a3);
+  color: var(--theme-text-secondary, #a3a3a3);
   font-size: 0.82rem;
   font-weight: 500;
 }
@@ -237,7 +237,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid #141414;
+  border-bottom: 1px solid var(--theme-hover, #141414);
 }
 
 .airball-skel-table-row:last-child {
@@ -245,7 +245,7 @@
 }
 
 .airball-skel-table-row.is-head {
-  background: #050505;
+  background: var(--theme-surface, #050505);
   padding-top: 10px;
   padding-bottom: 10px;
 }

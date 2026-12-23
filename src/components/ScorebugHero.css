@@ -2,14 +2,13 @@
 
 .scorebug-hero {
   border-radius: var(--radius-xl);
-    width: 100%;
-    min-width: 0;
+  width: 100%;
+  min-width: 0;
   padding: 20px;
   position: relative;
   overflow: hidden;
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
-    min-width: 0;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
 }
 
 .scorebug-watermark {
@@ -25,7 +24,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 12px;
   margin-bottom: 16px;
   gap: 12px;
@@ -46,45 +45,45 @@
   font-weight: 800;
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  background: #141414;
-  color: #a3a3a3;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
   letter-spacing: 0.03em;
 }
 
 .scorebug-status-badge.final {
-  background: #0f0f0f;
-  color: #737373;
-  border-color: #1a1a1a;
+  background: var(--theme-surface);
+  color: var(--theme-text-secondary);
+  border-color: var(--theme-border);
 }
 
 .scorebug-status-badge.upcoming {
-  background: #0f0f0f;
-  color: #737373;
-  border-color: #1a1a1a;
+  background: var(--theme-surface);
+  color: var(--theme-text-secondary);
+  border-color: var(--theme-border);
 }
 
 .scorebug-clock {
   font-family: var(--font-mono);
   font-size: 0.85rem;
   font-weight: 700;
-  color: #e5e5e5;
-  background: #0a0a0a;
-    overflow: hidden;
+  color: var(--theme-text-strong);
+  background: var(--theme-surface);
+  overflow: hidden;
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--theme-border);
 }
 
 .scorebug-shotclock {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #0f0f0f;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-secondary-bg);
+  border: 1px solid var(--theme-secondary-border);
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  color: #a3a3a3;
+  color: var(--theme-text);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 800;
@@ -95,17 +94,17 @@
   align-items: center;
   gap: 10px;
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .scorebug-tv-badge {
-  background: #0a0a0a;
+  background: var(--theme-surface);
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--theme-border);
   font-size: 0.7rem;
   font-weight: 600;
-  color: #737373;
+  color: var(--theme-text-secondary);
 }
 
 /* Matchup Grid */
@@ -121,7 +120,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-    min-width: 0;
+  min-width: 0;
 }
 
 .scorebug-team-side.home {
@@ -138,9 +137,9 @@
   justify-content: center;
   font-weight: 900;
   font-size: 1.35rem;
-  border: 1px solid #242424;
+  border: 1px solid var(--theme-border-hover);
   flex-shrink: 0;
-  background: #0f0f0f;
+  background: var(--theme-surface);
 }
 
 .scorebug-badge-logo {
@@ -152,13 +151,13 @@
 .scorebug-team-name {
   font-size: 1.25rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   line-height: 1.2;
 }
 
 .scorebug-team-record {
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   margin-top: 2px;
 }
 
@@ -184,18 +183,19 @@
   width: 6px;
   height: 11px;
   border-radius: 2px;
-  background: #525252;
+  background: var(--theme-accent);
 }
 
 .scorebug-to-bar.spent {
-  background: #1a1a1a;
+  background: var(--theme-border);
 }
 
 .scorebug-bonus-badge {
   padding: 1px 6px;
   border-radius: 3px;
-  background: #141414;
-  color: #737373;
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
   font-weight: 700;
   font-size: 0.65rem;
 }
@@ -204,7 +204,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #525252;
+  background: var(--theme-live);
   display: inline-block;
 }
 
@@ -224,12 +224,12 @@
   font-family: var(--font-mono);
   font-size: 2.75rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   line-height: 1;
 }
 
 .scorebug-score-sep {
-  color: #242424;
+  color: var(--theme-text-muted);
   font-weight: 300;
   font-size: 1.8rem;
 }
@@ -240,9 +240,9 @@
   font-weight: 700;
   padding: 3px 10px;
   border-radius: 9999px;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
-  color: #a3a3a3;
+  background: var(--theme-secondary-bg);
+  border: 1px solid var(--theme-secondary-border);
+  color: var(--theme-text);
   text-transform: uppercase;
 }
 
@@ -250,7 +250,7 @@
 .scorebug-linescore-wrapper {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-inline: contain;
@@ -265,7 +265,7 @@
 }
 
 .scorebug-linescore-table th {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-size: 0.65rem;
   text-transform: uppercase;
   padding: 4px 8px;
@@ -274,36 +274,36 @@
 
 .scorebug-linescore-table td {
   padding: 6px 8px;
-  color: var(--text-secondary);
+  color: var(--theme-text-secondary);
 }
 
 .scorebug-linescore-table td.team-cell {
   text-align: left;
   font-family: var(--font-primary);
   font-weight: 700;
-  color: #e5e5e5;
+  color: var(--theme-text);
   padding-left: 4px;
 }
 
 .scorebug-linescore-table td.active-q {
   font-weight: 800;
-  color: #e5e5e5;
-  background: #0f0f0f;
+  color: var(--theme-accent-soft);
+  background: var(--theme-accent-bg);
   border-radius: 4px;
 }
 
 .scorebug-linescore-table td.total-cell {
   text-align: right;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   padding-right: 4px;
 }
 
 /* Momentum / Latest Play Callout */
 .scorebug-momentum-banner {
   margin-top: 14px;
-  background: #050505;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 10px 14px;
   display: flex;
@@ -322,7 +322,7 @@
 .scorebug-momentum-tag {
   font-size: 0.7rem;
   font-weight: 800;
-  color: #737373;
+  color: var(--theme-accent-soft);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   flex-shrink: 0;
@@ -330,7 +330,7 @@
 
 .scorebug-momentum-desc {
   font-size: 0.8rem;
-  color: #e5e5e5;
+  color: var(--theme-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -340,7 +340,7 @@
 .scorebug-momentum-time {
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   flex-shrink: 0;
 }
 

@@ -347,6 +347,8 @@ function Home() {
   const isGameDetailLoading = Boolean(activeGameId) && detailLoadedGameId !== activeGameId;
   const filteredGames = games.filter((g) => {
     if (quickFilter === 'LIVE') return g.status === 'LIVE';
+    if (quickFilter === 'FINAL') return g.status === 'FINAL';
+    if (quickFilter === 'UPCOMING') return g.status === 'UPCOMING';
     if (quickFilter === 'EAST') return g.awayConference === 'EAST' || g.homeConference === 'EAST';
     if (quickFilter === 'WEST') return g.awayConference === 'WEST' || g.homeConference === 'WEST';
     return true;
@@ -365,29 +367,14 @@ function Home() {
   const starters = hasStarters ? rawRoster.filter((p) => p.starter) : rawRoster.slice(0, 5);
   const bench = hasStarters ? rawRoster.filter((p) => !p.starter) : rawRoster.slice(5);
 
-  // Derive real top performers from merged boxscore players
-  const allGamePlayers = [
-    ...mergedHomeRoster.map((p) => ({ ...p, team: activeGame.homeAbbr, color: activeGame.homeColor })),
-    ...mergedAwayRoster.map((p) => ({ ...p, team: activeGame.awayAbbr, color: activeGame.awayColor })),
-  ];
-  const hasRatedPlayers = allGamePlayers.some(
-    (p) => p.hasParticipated !== false && typeof p.rating === 'number'
-  );
-  const topPerformers = allGamePlayers
-    .filter((p) =>
-      hasRatedPlayers
-        ? (p.hasParticipated !== false && typeof p.rating === 'number') || (p.pts || 0) > 0
-        : (p.pts || 0) > 0
-    )
-    .sort((a, b) => {
-      if (hasRatedPlayers) {
-        const aRating = a.hasParticipated !== false && typeof a.rating === 'number' ? a.rating : -Infinity;
-        const bRating = b.hasParticipated !== false && typeof b.rating === 'number' ? b.rating : -Infinity;
-        if (bRating !== aRating) return bRating - aRating;
-      }
-      return (b.pts || 0) - (a.pts || 0);
-    })
-    .slice(0, 5);
+  // Derive full player pool from merged boxscore players so the basketball court
+  // picks the highest-rated player in each of the 5 positions (PG, SG, SF, PF, C)
+  const allGamePlayers = activeGame
+    ? [
+        ...mergedHomeRoster.map((p) => ({ ...p, team: activeGame.homeAbbr, color: activeGame.homeColor })),
+        ...mergedAwayRoster.map((p) => ({ ...p, team: activeGame.awayAbbr, color: activeGame.awayColor })),
+      ]
+    : [];
 
   const handlePlayerClick = (p, teamName) => {
     setSelectedPlayer(p);
@@ -485,6 +472,20 @@ function Home() {
               onClick={() => setQuickFilter('ALL')}
             >
               All ({games.length})
+            </button>
+            <button
+              className={`filter-pill ${quickFilter === 'FINAL' ? 'active' : ''}`}
+              onClick={() => setQuickFilter('FINAL')}
+              id="nba-filter-recent-results"
+            >
+              Recent Results ({games.filter((g) => g.status === 'FINAL').length})
+            </button>
+            <button
+              className={`filter-pill ${quickFilter === 'UPCOMING' ? 'active' : ''}`}
+              onClick={() => setQuickFilter('UPCOMING')}
+              id="nba-filter-upcoming-games"
+            >
+              Upcoming Games ({games.filter((g) => g.status === 'UPCOMING').length})
             </button>
             <button
               className={`filter-pill ${quickFilter === 'LIVE' ? 'active' : ''}`}
@@ -932,8 +933,8 @@ function Home() {
 
           {/* Right 4 Columns */}
           <div className="match-center-right">
-            {/* Top Performers Spotlight */}
-            <TopPerformers performers={topPerformers} onSelectPlayer={handlePlayerClick} />
+            {/* Top Performers Spotlight (5-Position Basketball Court) */}
+            <TopPerformers performers={allGamePlayers} onSelectPlayer={handlePlayerClick} />
 
             {/* Conference Standings Mini Widget */}
             <MiniStandings liveStandings={liveStandings} teamLogos={teamLogos} loading={standingsLoading} />

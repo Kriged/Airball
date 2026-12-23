@@ -107,8 +107,8 @@ html {
 
 body {
   font-family: var(--font-primary);
-  background: var(--court-bg);
-  color: var(--text-primary);
+  background: var(--theme-bg);
+  color: var(--theme-text);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -155,7 +155,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid #e5e5e5;
+  outline: 2px solid var(--theme-focus);
   outline-offset: 3px;
 }
 
@@ -184,18 +184,18 @@ ul, ol {
   font-weight: 800;
   letter-spacing: -0.02em;
   margin-bottom: 6px;
-  color: #e5e5e5;
+  color: var(--theme-accent-soft);
 }
 
 .section-subtitle {
   font-size: 1rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-weight: 400;
   margin-bottom: 36px;
 }
 
 .gradient-text {
-  color: #e5e5e5;
+  color: var(--theme-accent);
   -webkit-text-fill-color: unset;
 }
 
@@ -205,29 +205,29 @@ ul, ol {
 
 /* --- Glassmorphic Card Systems --- */
 .glass-panel {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
 }
 
 .glass-highlight {
-  background: #0f0f0f;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
 }
 
 /* --- Basketball Court Graphics --- */
 .court-line {
-  stroke: #242424;
+  stroke: var(--theme-subtle);
   stroke-width: 2;
   fill: none;
 }
 .court-floor {
-  fill: #050505;
+  fill: var(--theme-surface);
 }
 .court-paint {
-  fill: #0a0a0a;
+  fill: var(--theme-card);
 }
 .court-restricted {
-  fill: #0f0f0f;
+  fill: var(--theme-card-elevated);
 }
 
 /* Tabular numbers for clocks, ratings, and stats */
@@ -248,9 +248,9 @@ ul, ol {
   justify-content: center;
   line-height: 1.2;
 }
-.rating-high { background-color: #1a1a1a; color: #a3a3a3; }
-.rating-mid  { background-color: #141414; color: #737373; }
-.rating-low  { background-color: #0f0f0f; color: #525252; }
+.rating-high { background-color: var(--theme-accent-bg); color: var(--theme-accent-soft); }
+.rating-mid  { background-color: var(--theme-hover); color: var(--theme-text-secondary); }
+.rating-low  { background-color: var(--theme-card-elevated); color: var(--theme-text-muted); }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
@@ -258,14 +258,14 @@ ul, ol {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #000000;
+  background: var(--theme-scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1a1a1a;
+  background: var(--theme-scrollbar-thumb);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2a2a2a;
+  background: var(--theme-scrollbar-thumb-hover);
 }
 
 .table-team-logo {
@@ -278,13 +278,13 @@ ul, ol {
 
 /* Selection */
 ::selection {
-  background: #2a2a2a;
-  color: #e5e5e5;
+  background: var(--theme-selection-bg);
+  color: var(--theme-selection-text);
 }
 
 /* --- Animations --- */
 @keyframes scoreFlash {
-  0% { transform: scale(1.25); color: #d4d4d4; }
+  0% { transform: scale(1.25); color: var(--theme-accent-soft); }
   100% { transform: scale(1); color: inherit; }
 }
 

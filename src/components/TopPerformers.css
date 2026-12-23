@@ -1,103 +1,223 @@
-/* ===== TOP PERFORMERS CSS ===== */
+/* ===== TOP PERFORMERS (TACTICAL HALF-COURT) CSS ===== */
 
 .top-performers-card {
   border-radius: var(--radius-xl);
   padding: 18px;
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
 }
 
 .top-performers-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 10px;
   margin-bottom: 12px;
 }
 
 .top-performers-header h3 {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #e5e5e5;
+  letter-spacing: 0.02em;
+  color: var(--theme-text-strong);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
-.top-performers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.performer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.performer-row:hover {
-  border-color: #242424;
-  background: #0f0f0f;
-  transform: translateY(-1px);
-}
-
-.performer-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: #141414;
-  border: 2px solid #242424;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  font-weight: 900;
+.top-performers-icon {
+  color: var(--theme-accent);
   flex-shrink: 0;
 }
 
-.performer-name {
-  font-size: 0.8rem;
-  font-weight: 800;
-  color: #e5e5e5;
+.top-performers-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
 }
 
-.performer-meta {
-  font-size: 0.7rem;
-  color: var(--court-text-muted);
+.top-performers-empty {
+  padding: 20px 8px;
+  text-align: center;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+  font-style: italic;
 }
 
-.performer-stats {
-  text-align: right;
+.bball-court-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 320 / 270;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  background: linear-gradient(180deg, var(--theme-surface) 0%, var(--theme-bg-deep) 100%);
+}
+
+.bball-court-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bball-court-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  z-index: 2;
+  max-width: 96px;
+  border-radius: 10px;
+  transition: transform 0.16s ease;
+}
+
+.bball-court-node:hover {
+  transform: translate(-50%, -53%) scale(1.04);
+  z-index: 5;
+}
+
+.bball-court-node:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+  z-index: 6;
+}
+
+.bball-court-node.is-empty {
+  cursor: default;
+  pointer-events: none;
+}
+
+.bball-court-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bball-court-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--theme-card-elevated);
+  border: 2px solid var(--theme-accent);
+  color: var(--theme-text-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-mono);
-}
-
-.performer-pts {
-  font-size: 0.85rem;
+  font-size: 0.74rem;
   font-weight: 800;
-  color: #e5e5e5;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
 }
 
-.performer-sub {
-  font-size: 0.65rem;
-  color: var(--court-text-muted);
+.bball-court-node:hover .bball-court-avatar {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62);
+}
+
+.bball-court-avatar.is-empty {
+  border: 1.5px dashed var(--theme-border-hover);
+  background: var(--theme-surface);
+  color: var(--theme-text-muted);
+  font-size: 0.62rem;
+  box-shadow: none;
+}
+
+.bball-court-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.bball-court-rating {
+  position: absolute;
+  bottom: -4px;
+  right: -12px;
+  transform: scale(0.76);
+  transform-origin: center;
+}
+
+.bball-court-name {
+  background: var(--theme-glass);
+  color: var(--theme-text-strong);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.bball-court-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--theme-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--theme-glass);
+  white-space: nowrap;
+}
+
+.bball-court-pos {
+  color: var(--theme-accent-soft);
+  font-weight: 700;
+}
+
+.bball-court-sep {
+  color: var(--theme-text-muted);
 }
 
 @media (max-width: 480px) {
   .top-performers-card {
     padding: 14px;
   }
-  .performer-row {
-    padding: 8px 10px;
-    min-height: 48px;
+
+  .bball-court-node {
+    max-width: 82px;
+    gap: 2px;
+  }
+
+  .bball-court-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.66rem;
+  }
+
+  .bball-court-rating {
+    bottom: -4px;
+    right: -11px;
+    transform: scale(0.7);
+  }
+
+  .bball-court-name {
+    font-size: 0.6rem;
+    max-width: 78px;
+    padding: 1px 5px;
+  }
+
+  .bball-court-meta {
+    font-size: 0.53rem;
+    padding: 1px 4px;
   }
 }

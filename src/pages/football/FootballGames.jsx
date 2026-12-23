@@ -445,7 +445,7 @@ function FootballGames() {
 
                 <div className="game-matchup">
                   <div className="game-team" style={{ minWidth: 0 }}>
-                    <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} size="md" />
+                    <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} logo={game.homeLogo || ''} size="md" />
                     <span
                       className="game-team-name"
                       style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
@@ -506,7 +506,7 @@ function FootballGames() {
                     >
                       {awayName}
                     </span>
-                    <FootballCrest abbr={awayAbbr} name={awayName} color={awayColor} size="md" />
+                    <FootballCrest abbr={awayAbbr} name={awayName} color={awayColor} logo={game.awayLogo || ''} size="md" />
                   </div>
                 </div>
 

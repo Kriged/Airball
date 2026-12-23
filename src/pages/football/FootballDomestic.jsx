@@ -129,6 +129,8 @@ function FootballDomestic() {
           standings: Array.isArray(data.standings)
             ? data.standings
             : (Array.isArray(data) ? data : []),
+          dataSource: data.dataSource || null,
+          season: data.season || data.league?.season || null,
         };
         setDataByLeague((prev) => ({ ...prev, [activeLeague]: normalized }));
         setErrorByLeague((prev) => ({ ...prev, [activeLeague]: null }));
@@ -285,12 +287,12 @@ function FootballDomestic() {
                             className="td-team-link"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}
                           >
-                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} size="sm" />
+                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} logo={row.logo || ''} size="sm" />
                             <span>{teamName}</span>
                           </Link>
                         ) : (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} size="sm" />
+                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} logo={row.logo || ''} size="sm" />
                             <span>{teamName}</span>
                           </span>
                         )}

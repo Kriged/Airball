@@ -58,6 +58,11 @@ register_security_middleware(app)
 # Vercel's shared CDN performs stale-while-revalidate across all function
 # instances. Keep browser freshness short so a tab can still see live scores.
 EDGE_TTL_RULES = {
+    "/football/standings": (86400, 604800),
+    "/football/home": (180, 3600),
+    "/football/games/today": (180, 3600),
+    "/football/games/": (300, 86400),
+    "/football/games": (600, 86400),
     "/games/today": (45, 300),
     "/playbyplay": (15, 120),
     "/boxscore": (20, 120),

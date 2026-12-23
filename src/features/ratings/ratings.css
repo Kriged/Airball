@@ -19,9 +19,9 @@
   font-weight: 700;
   line-height: 1;
   border-radius: 6px;
-  border: 1px solid #242424;
-  background-color: #141414;
-  color: #e5e5e5;
+  border: 1px solid var(--theme-border-hover, #242424);
+  background-color: var(--theme-hover, #141414);
+  color: var(--theme-text, #e5e5e5);
   white-space: nowrap;
   user-select: none;
   transition:
@@ -61,7 +61,7 @@
 }
 
 .cir-badge--interactive:focus-visible {
-  outline: 2px solid #e5e5e5;
+  outline: 2px solid var(--theme-focus, #e5e5e5);
   outline-offset: 2px;
 }
 
@@ -101,9 +101,9 @@
 }
 
 .cir-tier-inactive {
-  background-color: #141414;
-  border-color: #242424;
-  color: #737373;
+  background-color: var(--theme-hover, #141414);
+  border-color: var(--theme-border-hover, #242424);
+  color: var(--theme-text-muted, #737373);
 }
 
 /* --- Provisional Sample Indicator --- */
@@ -163,11 +163,11 @@
   transform: translateX(-50%);
   z-index: 1000;
   width: min(320px, calc(100vw - 24px));
-  background-color: #141414;
-  border: 1px solid #242424;
+  background-color: var(--theme-card-elevated, #141414);
+  border: 1px solid var(--theme-border-hover, #242424);
   border-radius: 10px;
   padding: 12px;
-  color: #e5e5e5;
+  color: var(--theme-text, #e5e5e5);
   font-family: var(--font-primary, 'Inter', system-ui, -apple-system, sans-serif);
   font-size: 0.8125rem;
   line-height: 1.45;
@@ -186,7 +186,7 @@
   justify-content: space-between;
   gap: 10px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border, #1a1a1a);
 }
 
 .cir-tooltip-title-group {
@@ -197,7 +197,7 @@
 .cir-tooltip-title {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #e5e5e5;
+  color: var(--theme-text, #e5e5e5);
   line-height: 1.3;
   margin-bottom: 6px;
 }
@@ -208,7 +208,7 @@
   align-items: center;
   gap: 6px;
   font-size: 0.75rem;
-  color: #a3a3a3;
+  color: var(--theme-text-secondary, #a3a3a3);
 }
 
 .cir-tooltip-score-chip {
@@ -217,7 +217,7 @@
   justify-content: center;
   padding: 2px 6px;
   border-radius: 5px;
-  border: 1px solid #242424;
+  border: 1px solid var(--theme-border-hover, #242424);
   font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
   font-weight: 700;
   font-size: 0.75rem;
@@ -226,7 +226,7 @@
 
 .cir-tooltip-tier-name {
   font-weight: 600;
-  color: #d4d4d4;
+  color: var(--theme-text, #d4d4d4);
 }
 
 .cir-tooltip-delta {
@@ -243,9 +243,9 @@
 }
 
 .cir-tooltip-stat {
-  color: #a3a3a3;
-  background-color: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  color: var(--theme-text-secondary, #a3a3a3);
+  background-color: var(--theme-card, #0a0a0a);
+  border: 1px solid var(--theme-border, #1a1a1a);
   border-radius: 4px;
   padding: 1px 5px;
   font-size: 0.7rem;
@@ -259,21 +259,21 @@
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  border: 1px solid #242424;
-  background-color: #0a0a0a;
-  color: #a3a3a3;
+  border: 1px solid var(--theme-border-hover, #242424);
+  background-color: var(--theme-card, #0a0a0a);
+  color: var(--theme-text-secondary, #a3a3a3);
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .cir-tooltip-close:hover {
-  background-color: #1a1a1a;
-  color: #e5e5e5;
+  background-color: var(--theme-active, #1a1a1a);
+  color: var(--theme-text, #e5e5e5);
 }
 
 .cir-tooltip-close:focus-visible {
-  outline: 2px solid #e5e5e5;
+  outline: 2px solid var(--theme-focus, #e5e5e5);
   outline-offset: 2px;
 }
 
@@ -292,9 +292,9 @@
   margin-top: 10px;
   padding: 12px 10px;
   border-radius: 6px;
-  background-color: #0a0a0a;
-  border: 1px solid #1a1a1a;
-  color: #a3a3a3;
+  background-color: var(--theme-card, #0a0a0a);
+  border: 1px solid var(--theme-border, #1a1a1a);
+  color: var(--theme-text-secondary, #a3a3a3);
   font-size: 0.78rem;
   text-align: center;
 }
@@ -338,20 +338,20 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 6px;
-  background-color: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background-color: var(--theme-card, #0a0a0a);
+  border: 1px solid var(--theme-border, #1a1a1a);
 }
 
 .cir-event-minute {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #a3a3a3;
+  color: var(--theme-text-secondary, #a3a3a3);
   min-width: 28px;
 }
 
 .cir-event-label {
   font-size: 0.78rem;
-  color: #e5e5e5;
+  color: var(--theme-text, #e5e5e5);
   overflow-wrap: anywhere;
 }
 

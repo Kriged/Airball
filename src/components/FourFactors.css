@@ -3,8 +3,8 @@
 .four-factors-wrapper {
   border-radius: var(--radius-xl);
   padding: 22px;
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -15,12 +15,12 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .four-factors-header p {
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   margin-top: 2px;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .factor-title {
-  color: var(--text-secondary);
+  color: var(--theme-text-secondary);
   font-weight: 600;
   font-size: 0.75rem;
 }
@@ -53,21 +53,21 @@
 .factor-bar-track {
   height: 9px;
   width: 100%;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-bg-deep);
+  border: 1px solid var(--theme-border);
   border-radius: 9999px;
   overflow: hidden;
   display: flex;
 }
 
 .factor-fill-away {
-  background: #525252;
+  background: var(--theme-secondary);
   height: 100%;
   transition: width 0.4s ease-out;
 }
 
 .factor-fill-home {
-  background: #a3a3a3;
+  background: var(--theme-accent);
   height: 100%;
   margin-left: auto;
   transition: width 0.4s ease-out;
@@ -78,12 +78,12 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 12px;
   padding-top: 14px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
 }
 
 .adv-metric-card {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 12px;
   text-align: center;
@@ -92,7 +92,7 @@
 .adv-metric-lbl {
   font-size: 0.65rem;
   text-transform: uppercase;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-weight: 700;
   letter-spacing: 0.04em;
   display: block;
@@ -103,12 +103,13 @@
   font-size: 1.15rem;
   font-weight: 900;
   font-family: var(--font-mono);
+  color: var(--theme-text-strong);
   display: block;
 }
 
 .adv-metric-sub {
   font-size: 0.65rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   display: block;
   margin-top: 2px;
 }

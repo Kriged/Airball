@@ -10,8 +10,8 @@
 .nfl-ys-card {
   border-radius: var(--radius-xl);
   padding: 22px;
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -32,7 +32,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: #737373;
+  color: var(--theme-accent-soft);
   margin-bottom: 3px;
 }
 
@@ -41,7 +41,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   margin: 0;
 }
 
@@ -51,9 +51,9 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  color: var(--theme-text);
+  background: var(--theme-secondary-bg);
+  border: 1px solid var(--theme-secondary-border);
   border-radius: var(--radius-sm);
   padding: 4px 10px;
   white-space: nowrap;
@@ -83,11 +83,11 @@
 }
 
 .nfl-ys-dot.away {
-  background: #525252;
+  background: var(--theme-secondary);
 }
 
 .nfl-ys-dot.home {
-  background: #d4d4d4;
+  background: var(--theme-accent);
 }
 
 /* 3-Card Yardage Spotlight */
@@ -98,8 +98,8 @@
 }
 
 .nfl-ys-spotlight-card {
-  background: #050505;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 14px;
   display: flex;
@@ -110,8 +110,8 @@
 }
 
 .nfl-ys-spotlight-card:hover {
-  background: #0f0f0f;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
 }
 
 .nfl-ys-spotlight-label {
@@ -119,7 +119,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #737373;
+  color: var(--theme-text-muted);
   text-align: center;
 }
 
@@ -158,31 +158,31 @@
 }
 
 .nfl-ys-spotlight-side.leader .nfl-ys-spotlight-num {
-  color: #ffffff;
+  color: var(--theme-text-strong);
 }
 
 .nfl-ys-spotlight-side.leader .nfl-ys-team-tag {
-  color: #00E676;
+  color: var(--theme-win);
 }
 
 .nfl-ys-split-track {
   height: 7px;
   width: 100%;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-bg-deep);
+  border: 1px solid var(--theme-border);
   border-radius: 9999px;
   overflow: hidden;
   display: flex;
 }
 
 .nfl-ys-split-away {
-  background: #525252;
+  background: var(--theme-secondary);
   height: 100%;
   transition: width 0.4s ease-out;
 }
 
 .nfl-ys-split-home {
-  background: #a3a3a3;
+  background: var(--theme-accent);
   height: 100%;
   margin-left: auto;
   transition: width 0.4s ease-out;
@@ -194,7 +194,7 @@
   flex-direction: column;
   gap: 14px;
   padding-top: 14px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
 }
 
 .nfl-ys-stat-row {
@@ -230,12 +230,12 @@
 }
 
 .nfl-ys-row-val.better {
-  color: #ffffff;
+  color: var(--theme-text-strong);
   font-weight: 900;
 }
 
 .nfl-ys-row-name {
-  color: #737373;
+  color: var(--theme-text-muted);
   font-weight: 600;
   font-size: 0.74rem;
   text-align: center;
@@ -245,8 +245,8 @@
 .nfl-ys-bar-track {
   height: 9px;
   width: 100%;
-  background: #050505;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-bg-deep);
+  border: 1px solid var(--theme-border);
   border-radius: 9999px;
   overflow: hidden;
   display: flex;
@@ -257,13 +257,13 @@
 }
 
 .nfl-ys-bar-away {
-  background: #525252;
+  background: var(--theme-secondary);
   height: 100%;
   transition: width 0.4s ease-out;
 }
 
 .nfl-ys-bar-home {
-  background: #a3a3a3;
+  background: var(--theme-accent);
   height: 100%;
   margin-left: auto;
   transition: width 0.4s ease-out;
@@ -277,8 +277,8 @@
 }
 
 .nfl-ys-season-card {
-  background: #050505;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 18px;
   display: flex;
@@ -288,11 +288,11 @@
 }
 
 .nfl-ys-season-card.away {
-  border-top: 2px solid #404040;
+  border-top: 2px solid var(--theme-secondary);
 }
 
 .nfl-ys-season-card.home {
-  border-top: 2px solid #a3a3a3;
+  border-top: 2px solid var(--theme-accent);
 }
 
 .nfl-ys-season-top {
@@ -320,15 +320,15 @@
   width: 42px;
   height: 42px;
   border-radius: var(--radius-sm);
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border-hover);
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
   flex-shrink: 0;
 }
 
@@ -350,7 +350,7 @@
   font-family: var(--font-mono);
   font-size: 1.25rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
   line-height: 1.1;
 }
 
@@ -372,7 +372,7 @@
   display: block;
   font-size: 1.25rem;
   font-weight: 900;
-  color: #ffffff;
+  color: var(--theme-text-strong);
   line-height: 1.1;
 }
 
@@ -389,7 +389,7 @@
   gap: 10px;
   margin: 0;
   padding-top: 12px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
 }
 
 .nfl-ys-season-metrics div {
@@ -407,7 +407,7 @@
   margin: 3px 0 0;
   font-size: 0.82rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -418,7 +418,7 @@
   flex-direction: column;
   gap: 14px;
   padding-top: 14px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
 }
 
 .nfl-ys-empty-preview {
@@ -426,9 +426,9 @@
   text-align: center;
   font-size: 0.82rem;
   color: var(--court-text-muted);
-  border: 1px dashed #1a1a1a;
+  border: 1px dashed var(--theme-border);
   border-radius: var(--radius-md);
-  background: #050505;
+  background: var(--theme-surface);
 }
 
 /* Loading Skeleton */
@@ -446,7 +446,7 @@
 .nfl-ys-skeleton-bar {
   display: block;
   border-radius: var(--radius-sm);
-  background: var(--loading-surface, #1c1c1c);
+  background: var(--loading-surface, var(--theme-hover));
   animation: airballPulse var(--loading-duration, 1.6s) ease-in-out infinite;
 }
 

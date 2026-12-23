@@ -4,10 +4,10 @@
   position: relative;
   margin-top: auto;
   padding: 24px 0 calc(24px + var(--safe-area-bottom));
-  border-top: 1px solid #1a1a1a;
-  background: #050505;
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-surface);
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .footer-inner {
@@ -26,13 +26,13 @@
 
 .footer-brand-text {
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
 }
 
 .footer-spec {
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 @media (max-width: 680px) {

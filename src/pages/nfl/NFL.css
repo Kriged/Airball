@@ -12,7 +12,7 @@
 .nfl-line-score td {
   padding: 10px 14px;
   text-align: center;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   font-size: 0.85rem;
 }
 
@@ -27,13 +27,13 @@
 .nfl-line-score .team-name-cell {
   text-align: left;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .nfl-line-score .total-cell {
   font-weight: 900;
   font-size: 1rem;
-  color: #ffffff;
+  color: var(--theme-text-strong);
 }
 
 /* --- Scoring Drives Timeline --- */
@@ -48,15 +48,15 @@
   align-items: flex-start;
   gap: 14px;
   padding: 14px 18px;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
 }
 
 .scoring-play:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
 }
 
 .scoring-play-quarter {
@@ -65,9 +65,9 @@
   font-weight: 800;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  background: #141414;
-  color: #a3a3a3;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-secondary-bg);
+  color: var(--theme-text-strong);
+  border: 1px solid var(--theme-secondary-border);
   white-space: nowrap;
   min-width: 36px;
   text-align: center;
@@ -80,7 +80,7 @@
 .scoring-play-team {
   font-size: 0.72rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   margin-bottom: 4px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -96,11 +96,11 @@
   font-family: var(--font-mono);
   font-size: 0.85rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   white-space: nowrap;
   padding: 4px 10px;
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-accent-bg);
+  border: 1px solid var(--theme-accent-border);
   border-radius: var(--radius-sm);
 }
 
@@ -112,12 +112,12 @@
 .nfl-division-title {
   font-size: 0.82rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding-bottom: 8px;
   margin-bottom: 12px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border-hover);
 }
 
 /* --- NFL Game Cards with Score Emphasis --- */
@@ -125,27 +125,27 @@
   font-size: 1.5rem;
 }
 
-/* --- NFL Stats: Category-specific bar colors (Black/Charcoal style) --- */
+/* --- NFL Stats: Category-specific bar colors --- */
 .nfl-stat-bar-passing .stat-bar-fill {
-  background: #737373;
+  background: var(--theme-accent);
 }
 
 .nfl-stat-bar-rushing .stat-bar-fill {
-  background: #525252;
+  background: var(--theme-secondary);
 }
 
 .nfl-stat-bar-receiving .stat-bar-fill {
-  background: #a3a3a3;
+  background: var(--theme-accent-soft);
 }
 
 .nfl-stat-bar-defense .stat-bar-fill {
-  background: #404040;
+  background: var(--theme-text-muted);
 }
 
 /* --- NFL Home Score Cards --- */
 .nfl-score-card {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg);
   padding: 16px;
   transition: all var(--transition-base);
@@ -153,8 +153,8 @@
 }
 
 .nfl-score-card:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
   transform: translateY(-2px);
 }
 
@@ -177,7 +177,7 @@
   font-family: var(--font-mono);
   font-size: 1.1rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .nfl-team-logo {
@@ -190,11 +190,11 @@
   font-family: var(--font-mono);
   font-size: 1.6rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .nfl-score-card-score.winner {
-  color: #ffffff;
+  color: var(--theme-text-strong);
 }
 
 .nfl-score-card-vs {
@@ -207,7 +207,7 @@
   text-align: center;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
   font-size: 0.72rem;
   color: var(--court-text-muted);
 }
@@ -216,9 +216,9 @@
 .nfl-season-preview {
   margin-bottom: 36px;
   padding: 24px;
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg);
-  background: #0a0a0a;
+  background: var(--theme-card);
 }
 
 .nfl-season-preview-heading {
@@ -231,14 +231,14 @@
 
 .nfl-season-preview-heading p {
   margin: 0 0 4px;
-  color: #a3a3a3;
+  color: var(--theme-accent-soft);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
-.nfl-season-preview-heading h2 { margin: 0; font-size: 1.2rem; color: #e5e5e5; }
+.nfl-season-preview-heading h2 { margin: 0; font-size: 1.2rem; color: var(--theme-text); }
 
 .nfl-season-preview-heading > span {
   color: var(--court-text-muted);
@@ -253,13 +253,13 @@
 
 .nfl-season-team {
   padding: 18px;
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
-  background: #050505;
+  background: var(--theme-surface);
 }
 
-.nfl-season-team.home { border-top: 2px solid #525252; }
-.nfl-season-team.away { border-top: 2px solid #242424; }
+.nfl-season-team.home { border-top: 2px solid var(--theme-accent); }
+.nfl-season-team.away { border-top: 2px solid var(--theme-secondary); }
 
 .nfl-season-team-label {
   color: var(--court-text-muted);
@@ -273,7 +273,7 @@
   margin: 8px 0 2px;
   font-family: var(--font-mono);
   font-size: 1.6rem;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .nfl-season-team-name {
@@ -291,7 +291,7 @@
 }
 
 .nfl-season-record strong {
-  color: #e5e5e5;
+  color: var(--theme-text);
   font-family: var(--font-mono);
   font-size: 1.7rem;
 }
@@ -311,7 +311,7 @@
 
 .nfl-season-team dl div { min-width: 0; }
 .nfl-season-team dt { color: var(--court-text-muted); font-size: 0.66rem; }
-.nfl-season-team dd { margin: 3px 0 0; color: #e5e5e5; font-family: var(--font-mono); font-size: 0.78rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
+.nfl-season-team dd { margin: 3px 0 0; color: var(--theme-text); font-family: var(--font-mono); font-size: 0.78rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
 
 .nfl-season-preview-loading {
   padding: 28px;
@@ -328,9 +328,9 @@
 
 /* --- NFL Game Detail Hero --- */
 .nfl-game-detail-hero {
-  background: #0a0a0a;
+  background: var(--theme-card);
   padding: 36px 0 24px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .nfl-detail-matchup-grid {
@@ -351,7 +351,7 @@
 .nfl-detail-team-abbr {
   font-size: clamp(1.2rem, 3.5vw, 1.5rem);
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .nfl-detail-team-name {
@@ -366,13 +366,13 @@
   font-size: clamp(1.8rem, 6vw, 2.5rem);
   font-weight: 900;
   font-family: var(--font-mono);
-  color: #ffffff;
+  color: var(--theme-text-strong);
   margin-top: 6px;
   line-height: 1;
 }
 
 .nfl-detail-team-score.leader {
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
 }
 
 .nfl-detail-status-block {
@@ -415,8 +415,8 @@
 
 /* Sub-Nav Block Switcher & Quick Filter Bar */
 .court-subnav {
-  background: #0a0a0a;
-  border-bottom: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border-bottom: 1px solid var(--theme-border);
   padding: 8px 0;
 }
 
@@ -456,14 +456,14 @@
 }
 
 .date-btn:hover {
-  color: #e5e5e5;
-  background: #141414;
+  color: var(--theme-text);
+  background: var(--theme-hover);
 }
 
 .date-btn.active {
-  color: #e5e5e5;
-  background: #141414;
-  border: 1px solid #242424;
+  color: var(--theme-text-strong);
+  background: var(--theme-secondary-bg);
+  border: 1px solid var(--theme-secondary-border);
   font-weight: 800;
 }
 
@@ -476,7 +476,7 @@
 }
 
 .date-btn.active .date-btn-sub {
-  color: #a3a3a3;
+  color: var(--theme-text-secondary);
   opacity: 1;
 }
 
@@ -484,7 +484,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #525252;
+  background: var(--theme-live);
   animation: pulseGlow 1.2s infinite;
   flex-shrink: 0;
 }
@@ -512,20 +512,20 @@
 }
 
 .filter-pill:hover {
-  background: #141414;
-  color: #e5e5e5;
+  background: var(--theme-hover);
+  color: var(--theme-text);
 }
 
 .filter-pill.active {
-  background: #1a1a1a;
-  color: #e5e5e5;
-  border: 1px solid #242424;
+  background: var(--theme-accent-bg);
+  color: var(--theme-text-strong);
+  border: 1px solid var(--theme-accent-border);
 }
 
 /* Scoreboard Matchups Carousel Bar */
 .scoreboard-bar {
-  background: #050505;
-  border-bottom: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
   padding: 12px 0 16px;
 }
 
@@ -554,28 +554,28 @@
   border-radius: var(--radius-lg);
   cursor: pointer;
   transition: all var(--transition-base);
-  border: 1px solid #1a1a1a;
-  background: #0a0a0a;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-card);
   text-align: left;
   font-family: inherit;
 }
 
 .match-card:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
   transform: translateY(-2px);
 }
 
 .match-card.active {
-  background: #141414;
-  border-color: #2e2e2e;
+  background: var(--theme-card-elevated);
+  border-color: var(--theme-accent);
 }
 
 .match-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 6px;
   margin-bottom: 8px;
   font-size: 0.65rem;
@@ -600,7 +600,7 @@
   align-items: center;
   gap: 8px;
   font-weight: 600;
-  color: #e5e5e5;
+  color: var(--theme-text);
   min-width: 0;
 }
 
@@ -623,11 +623,11 @@
   font-family: var(--font-mono);
   font-weight: 800;
   font-size: 0.9rem;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .match-card-score.winner {
-  color: #ffffff;
+  color: var(--theme-text-strong);
   font-weight: 900;
 }
 
@@ -667,7 +667,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 4px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -694,14 +694,14 @@
 }
 
 .center-tab-btn:hover {
-  color: #e5e5e5;
-  background: #141414;
+  color: var(--theme-text);
+  background: var(--theme-hover);
 }
 
 .center-tab-btn.active {
-  color: #e5e5e5;
-  background: #0a0a0a;
-  border-color: #242424;
+  color: var(--theme-text-strong);
+  background: var(--theme-secondary-bg);
+  border-color: var(--theme-secondary-border);
 }
 
 /* Anti-Spoiler Quick Card */
@@ -709,8 +709,8 @@
   border-radius: var(--radius-xl);
   padding: 16px;
   font-size: 0.75rem;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
 }
 
 .anti-spoiler-header {
@@ -722,7 +722,7 @@
 
 .anti-spoiler-title {
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -811,7 +811,7 @@
     position: sticky;
     top: var(--nav-height);
     z-index: 20;
-    background: #000;
+    background: var(--theme-bg);
     padding: 6px 0;
   }
 

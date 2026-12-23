@@ -6,25 +6,25 @@
   overflow: hidden;
   border-radius: var(--radius-lg);
   display: block;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   transition: all var(--transition-base);
 }
 
 .game-card:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
   transform: translateY(-2px);
 }
 
 .game-date {
   padding: 10px 18px;
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-weight: 600;
   letter-spacing: 0.04em;
-  background: #080808;
-  border-bottom: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .game-matchup {
@@ -50,29 +50,29 @@
 .game-team-name {
   font-size: 0.95rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .game-score {
   font-family: var(--font-mono);
   font-size: 1.35rem;
   font-weight: 800;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   flex-shrink: 0;
 }
 
 .game-score.winner {
-  color: #ffffff;
+  color: var(--theme-text-strong);
 }
 
 .game-vs {
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-weight: 700;
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-border);
 }
 
 .game-meta {
@@ -80,8 +80,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 18px;
-  border-top: 1px solid #1a1a1a;
-  background: #080808;
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-surface);
   font-size: 0.75rem;
 }
 
@@ -96,25 +96,25 @@
 }
 
 .game-status.final {
-  color: #a3a3a3;
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  color: var(--theme-text-secondary);
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-border);
 }
 
 .game-status.live {
-  color: #ffffff;
-  background: #1a1a1a;
-  border: 1px solid #333333;
+  color: var(--theme-accent-soft);
+  background: var(--theme-accent-bg);
+  border: 1px solid var(--theme-accent-border);
 }
 
 .game-status.upcoming {
-  color: #737373;
-  background: #0f0f0f;
-  border: 1px solid #1a1a1a;
+  color: var(--theme-text-muted);
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
 }
 
 .game-arena {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .game-card-link {
@@ -122,7 +122,7 @@
 }
 
 .game-details-link {
-  color: #e5e5e5;
+  color: var(--theme-accent-soft);
   font-weight: 700;
   white-space: nowrap;
   font-family: var(--font-mono);
@@ -137,7 +137,7 @@
 }
 
 .games-last-updated {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-size: 0.72rem;
   white-space: nowrap;
 }
@@ -153,21 +153,21 @@
   align-items: center;
   justify-content: center;
   font-size: 0.8rem;
-  background: #141414;
-  color: var(--court-text-muted);
-  border: 1px solid #1a1a1a;
+  background: var(--theme-hover);
+  color: var(--theme-text-muted);
+  border: 1px solid var(--theme-border);
 }
 
 .standings-rank.playoff {
-  background: #1a1a1a;
-  color: #ffffff;
-  border: 1px solid #2e2e2e;
+  background: var(--theme-accent);
+  color: var(--theme-accent-text);
+  border: 1px solid var(--theme-accent);
 }
 
 .standings-rank.playin {
-  background: #141414;
-  color: #a3a3a3;
-  border: 1px solid #242424;
+  background: var(--theme-secondary-bg);
+  color: var(--theme-text-secondary);
+  border: 1px solid var(--theme-secondary-border);
 }
 
 .streak-badge {
@@ -179,15 +179,15 @@
 }
 
 .streak-badge.win-streak {
-  background: #141414;
-  color: #d4d4d4;
-  border: 1px solid #242424;
+  background: var(--theme-hover);
+  color: var(--theme-win);
+  border: 1px solid var(--theme-subtle);
 }
 
 .streak-badge.loss-streak {
-  background: #0f0f0f;
-  color: #737373;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card-elevated);
+  color: var(--theme-loss);
+  border: 1px solid var(--theme-border);
 }
 
 .standings-legend {
@@ -196,7 +196,7 @@
   gap: 20px;
   margin-top: 16px;
   font-size: 0.78rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .legend-item {
@@ -212,11 +212,11 @@
 }
 
 .legend-color.playoff {
-  background: #525252;
+  background: var(--theme-accent);
 }
 
 .legend-color.playin {
-  background: #242424;
+  background: var(--theme-secondary);
 }
 
 /* --- PLAYERS PAGE --- */
@@ -228,9 +228,9 @@
 }
 
 .status-badge.status-active {
-  background: #141414;
-  color: #d4d4d4;
-  border: 1px solid #242424;
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
 }
 
 /* --- STATS LEADERBOARDS --- */
@@ -244,16 +244,16 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 14px 18px;
   transition: all var(--transition-fast);
 }
 
 .leader-row:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
   transform: translateX(4px);
 }
 
@@ -272,25 +272,25 @@
   justify-content: center;
   font-size: 0.8rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .rank-badge.rank-1 {
-  background: #242424;
-  color: #ffffff;
-  border: 1px solid #3a3a3a;
+  background: var(--theme-accent);
+  color: var(--theme-accent-text);
+  border: 1px solid var(--theme-accent);
 }
 
 .rank-badge.rank-2 {
-  background: #1a1a1a;
-  color: #d4d4d4;
-  border: 1px solid #2e2e2e;
+  background: var(--theme-secondary-bg);
+  color: var(--theme-text-strong);
+  border: 1px solid var(--theme-secondary-border);
 }
 
 .rank-badge.rank-3 {
-  background: #141414;
-  color: #a3a3a3;
-  border: 1px solid #242424;
+  background: var(--theme-hover);
+  color: var(--theme-text-secondary);
+  border: 1px solid var(--theme-subtle);
 }
 
 .leader-info {
@@ -301,12 +301,12 @@
   display: block;
   font-size: 0.95rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .leader-team {
   font-size: 0.72rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .leader-bar-wrapper {
@@ -315,15 +315,15 @@
 
 .stat-bar {
   height: 8px;
-  background: #141414;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-border);
   border-radius: 9999px;
   overflow: hidden;
 }
 
 .stat-bar-fill {
   height: 100%;
-  background: #525252;
+  background: var(--theme-accent);
   border-radius: 9999px;
   transition: width 0.6s ease-out;
 }
@@ -332,7 +332,7 @@
   font-family: var(--font-mono);
   font-size: 1.15rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
   min-width: 50px;
   text-align: right;
 }
@@ -345,22 +345,22 @@
 }
 
 .season-card {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-lg);
   padding: 20px;
   transition: all var(--transition-base);
 }
 
 .season-card:hover {
-  background: #141414;
-  border-color: #242424;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
   transform: translateY(-2px);
 }
 
 .season-card.current {
-  border-color: #333333;
-  background: #0f0f0f;
+  border-color: var(--theme-accent-border);
+  background: var(--theme-card-elevated);
 }
 
 .season-year-badge {
@@ -374,7 +374,7 @@
   font-family: var(--font-mono);
   font-size: 1.2rem;
   font-weight: 900;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .season-details {
@@ -391,12 +391,12 @@
 }
 
 .season-detail-label {
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
 }
 
 .season-detail-value {
   font-weight: 700;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .season-status {
@@ -405,15 +405,15 @@
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background: #141414;
-  border: 1px solid #1a1a1a;
-  color: var(--court-text-muted);
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-muted);
 }
 
 .season-status.in-progress {
-  color: #e5e5e5;
-  background: #1a1a1a;
-  border-color: #242424;
+  color: var(--theme-accent-soft);
+  background: var(--theme-accent-bg);
+  border-color: var(--theme-accent-border);
 }
 
 @media (max-width: 480px) {
@@ -478,8 +478,8 @@
 
 /* --- Home Hero for NFL & UFC Hubs --- */
 .home-hero {
-  background: #000000;
-  border-bottom: 1px solid #1a1a1a;
+  background: var(--theme-bg-deep);
+  border-bottom: 1px solid var(--theme-border);
   padding: 36px 0 28px;
   position: relative;
   overflow: hidden;
@@ -498,7 +498,7 @@
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #a3a3a3;
+  color: var(--theme-accent-soft);
   text-transform: uppercase;
 }
 
@@ -506,7 +506,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #a3a3a3;
+  background: var(--theme-live);
   animation: pulseGlow 1.2s infinite;
 }
 
@@ -514,13 +514,13 @@
   font-size: clamp(1.8rem, 5vw, 2.8rem);
   font-weight: 900;
   letter-spacing: -0.03em;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
   line-height: 1.15;
 }
 
 .hero-subtitle {
   font-size: 0.95rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   max-width: 600px;
 }
 
@@ -558,9 +558,9 @@
   height: 36px;
   padding: 0 6px;
   border-radius: var(--radius-sm);
-  background: #141414;
-  border: 1px solid #242424;
-  color: #e5e5e5;
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-subtle);
+  color: var(--theme-text);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 800;

@@ -83,6 +83,8 @@ function FootballMatchStats({ game, stats, loading = false }) {
   const awayAbbr = game?.awayTeam?.abbr || game?.awayAbbr || awayName.slice(0, 3).toUpperCase();
   const homeColor = game?.homeTeam?.color || game?.homeColor || '';
   const awayColor = game?.awayTeam?.color || game?.awayColor || '';
+  const homeLogo = game?.homeTeam?.logo || game?.homeLogo || '';
+  const awayLogo = game?.awayTeam?.logo || game?.awayLogo || '';
 
   return (
     <section className="fb-card fb-card-padded" aria-label="Match statistics">
@@ -119,7 +121,7 @@ function FootballMatchStats({ game, stats, loading = false }) {
         <>
           <div className="fb-stats-teams-head">
             <span className="fb-stats-team-chip">
-              <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} size="sm" />
+              <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} logo={homeLogo} size="sm" />
               <span>{homeAbbr}</span>
             </span>
             <span style={{ color: '#525252', fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
@@ -127,7 +129,7 @@ function FootballMatchStats({ game, stats, loading = false }) {
             </span>
             <span className="fb-stats-team-chip">
               <span>{awayAbbr}</span>
-              <FootballCrest abbr={awayAbbr} name={awayName} color={awayColor} size="sm" />
+              <FootballCrest abbr={awayAbbr} name={awayName} color={awayColor} logo={awayLogo} size="sm" />
             </span>
           </div>
 

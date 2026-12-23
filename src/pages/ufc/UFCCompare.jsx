@@ -23,11 +23,11 @@ function FighterAvatar({ name }) {
     <img
       src={photoUrl}
       alt={name}
-      style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '1px solid #222', background: '#141414' }}
+      style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--theme-border)', background: 'var(--theme-hover)' }}
       onError={(e) => { e.currentTarget.style.display = 'none'; }}
     />
   ) : (
-    <div style={{ width: 80, height: 80, borderRadius: '50%', background: '#141414', border: '1px solid #222', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
+    <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--theme-hover)', border: '1px solid var(--theme-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
       🥊
     </div>
   );
@@ -138,7 +138,7 @@ function UFCCompare() {
       </div>
 
       {/* Fighter Selectors */}
-      <div className="ufc-filter-row ufc-compare-selectors" style={{ alignItems: 'center', gap: '16px', background: '#0a0a0a', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid #1a1a1a', marginBottom: '24px' }}>
+      <div className="ufc-filter-row ufc-compare-selectors" style={{ alignItems: 'center', gap: '16px', background: 'var(--theme-card)', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--theme-border)', marginBottom: '24px' }}>
         <div style={{ flex: 1 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
             <span>Fighter 1</span>

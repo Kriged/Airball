@@ -7,9 +7,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--court-text-primary, #ffffff);
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-strong);
   border-radius: 9999px;
   padding: 6px 12px;
   font-size: 0.78rem;
@@ -22,9 +22,9 @@
 
 .tz-pill-btn:hover,
 .tz-pill-btn.active {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.08);
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+  box-shadow: none;
 }
 
 .tz-icon {
@@ -32,7 +32,7 @@
 }
 
 .tz-abbr {
-  color: #ffffff;
+  color: var(--theme-text-strong);
   font-family: var(--font-mono, monospace);
   letter-spacing: 0.05em;
 }
@@ -40,9 +40,9 @@
 .tz-auto-tag {
   font-size: 0.65rem;
   font-weight: 600;
-  background: rgba(0, 230, 118, 0.15);
-  color: #00e676;
-  border: 1px solid rgba(0, 230, 118, 0.3);
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border: 1px solid var(--theme-accent-border);
   padding: 1px 5px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -62,12 +62,12 @@
   width: 320px;
   max-width: 90vw;
   max-height: 440px;
-  background: rgba(18, 18, 20, 0.95);
+  background: var(--theme-glass);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--theme-border-hover);
   border-radius: 12px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 1px 1px rgba(255, 255, 255, 0.08);
+  box-shadow: 0 16px 36px var(--theme-backdrop);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -88,8 +88,8 @@
 
 .tz-dropdown-header {
   padding: 14px 16px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-surface);
 }
 
 .tz-header-title-row {
@@ -102,15 +102,16 @@
 .tz-header-title {
   font-size: 0.82rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--theme-text-strong);
   letter-spacing: 0.02em;
 }
 
 .tz-current-clock {
   font-family: var(--font-mono, monospace);
   font-size: 0.72rem;
-  color: #00e676;
-  background: rgba(0, 230, 118, 0.1);
+  color: var(--theme-accent-soft);
+  background: var(--theme-accent-bg);
+  border: 1px solid var(--theme-accent-border);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -118,7 +119,7 @@
 .tz-header-sub {
   margin: 0;
   font-size: 0.72rem;
-  color: var(--court-text-muted, #a3a3a3);
+  color: var(--theme-text-muted);
   line-height: 1.35;
 }
 
@@ -136,13 +137,13 @@
 }
 
 .tz-options-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--theme-scrollbar-thumb);
   border-radius: 4px;
 }
 
 .tz-divider {
   height: 1px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--theme-border);
   margin: 4px 6px;
 }
 
@@ -158,17 +159,17 @@
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
-  color: #ffffff;
+  color: var(--theme-text);
 }
 
 .tz-option-item:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: var(--theme-hover);
+  border-color: var(--theme-border);
 }
 
 .tz-option-item.selected {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--theme-accent-bg);
+  border-color: var(--theme-accent-border);
 }
 
 .tz-opt-left {
@@ -185,8 +186,8 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.68rem;
   font-weight: 800;
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: var(--theme-card-elevated);
+  color: var(--theme-text-strong);
   padding: 3px 6px;
   border-radius: 4px;
   min-width: 38px;
@@ -194,24 +195,24 @@
 }
 
 .tz-option-item.selected .tz-opt-badge {
-  background: #ffffff;
-  color: #000000;
+  background: var(--theme-accent);
+  color: var(--theme-accent-text);
 }
 
 .tz-opt-name {
   font-size: 0.78rem;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--theme-text-strong);
 }
 
 .tz-opt-region,
 .tz-opt-meta {
   font-size: 0.68rem;
-  color: var(--court-text-muted, #8e8e93);
+  color: var(--theme-text-muted);
 }
 
 .tz-check {
-  color: #00e676;
+  color: var(--theme-accent);
   font-weight: 800;
   font-size: 0.85rem;
   margin-left: 8px;

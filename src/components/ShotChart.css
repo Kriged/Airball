@@ -27,9 +27,9 @@
 .shot-filter-pill {
   padding: 6px 12px;
   border-radius: var(--radius-sm);
-  background: #0a0a0a;
-  color: var(--court-text-muted);
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  color: var(--theme-text-muted);
+  border: 1px solid var(--theme-border);
   font-size: 0.75rem;
   font-weight: 600;
   transition: all var(--transition-fast);
@@ -37,14 +37,15 @@
 }
 
 .shot-filter-pill:hover {
-  background: #141414;
-  color: #e5e5e5;
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+  color: var(--theme-text);
 }
 
 .shot-filter-pill.active {
-  background: #1a1a1a;
-  color: #e5e5e5;
-  border-color: #242424;
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent-soft);
+  border-color: var(--theme-accent-border);
 }
 
 .shot-select-group {
@@ -54,14 +55,18 @@
 }
 
 .shot-select {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-sm);
-  color: var(--text-primary);
+  color: var(--theme-text);
   padding: 6px 10px;
   font-size: 0.75rem;
   outline: none;
   cursor: pointer;
+}
+
+.shot-select:focus-visible {
+  border-color: var(--theme-accent-border);
 }
 
 .shot-court-container {
@@ -86,7 +91,7 @@
   width: 100%;
   height: 100%;
   border-radius: var(--radius-md);
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--theme-border);
   display: block;
 }
 
@@ -106,15 +111,15 @@
 
 .shot-marker:focus-visible circle,
 .shot-marker:focus-visible line {
-  filter: drop-shadow(0 0 3px #ffffff);
+  filter: drop-shadow(0 0 3px var(--theme-text-strong));
 }
 
 .shot-tooltip {
   position: absolute;
   pointer-events: none;
   z-index: 40;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border-hover);
   border-radius: var(--radius-md);
   padding: 8px 12px;
   font-size: 0.75rem;
@@ -124,12 +129,12 @@
 
 .shot-tooltip-player {
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
 }
 
 .shot-tooltip-detail {
   font-size: 0.7rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   margin-top: 2px;
 }
 
@@ -141,11 +146,11 @@
 }
 
 .shot-tooltip-result.made {
-  color: #a3a3a3;
+  color: var(--theme-win);
 }
 
 .shot-tooltip-result.missed {
-  color: #525252;
+  color: var(--theme-loss);
 }
 
 .shot-zones-grid {
@@ -158,8 +163,8 @@
 }
 
 .shot-zone-card {
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
   border-radius: var(--radius-md);
   padding: 10px 6px;
 }
@@ -167,7 +172,7 @@
 .shot-zone-name {
   font-size: 0.65rem;
   text-transform: uppercase;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   display: block;
   margin-bottom: 2px;
   font-weight: 600;
@@ -177,12 +182,13 @@
   font-family: var(--font-mono);
   font-weight: 800;
   font-size: 0.95rem;
+  color: var(--theme-text-strong);
   display: block;
 }
 
 .shot-zone-stats {
   font-size: 0.65rem;
-  color: var(--text-secondary);
+  color: var(--theme-text-secondary);
   display: block;
   margin-top: 2px;
 }

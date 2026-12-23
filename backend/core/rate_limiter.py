@@ -53,6 +53,8 @@ class DailyRateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# Singleton limiter for API-Sports (keep 10 in reserve out of 100/day)
+# Singleton limiters for API-Sports (keep 10 in reserve out of 100/day each)
+# API-Sports tracks football and american-football quotas independently.
 # ---------------------------------------------------------------------------
 api_sports_limiter = DailyRateLimiter(90)
+football_api_limiter = DailyRateLimiter(90)

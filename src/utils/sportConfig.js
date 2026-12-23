@@ -11,11 +11,11 @@ export const SPORTS = {
     name: 'NBA',
     fullName: 'National Basketball Association',
     icon: '🏀',
-    accentColor: '#e5e5e5',
+    accentColor: '#f25912',
     accentGlow: 'transparent',
-    secondaryColor: '#a3a3a3',
-    gradientFrom: '#1a1a1a',
-    gradientTo: '#141414',
+    secondaryColor: '#5c3e94',
+    gradientFrom: '#211832',
+    gradientTo: '#412b6b',
     eventLabel: 'Games',
     athleteLabel: 'Players',
     // Navigation items — focused Strangler Fig hierarchy
@@ -41,8 +41,8 @@ export const SPORTS = {
     },
     // Banner accent colors per page
     pageAccents: {
-      games: '#1a1a1a',
-      standings: '#1a1a1a',
+      games: '#211832',
+      standings: '#211832',
     },
   },
 
@@ -51,11 +51,11 @@ export const SPORTS = {
     name: 'NFL',
     fullName: 'National Football League',
     icon: '🏈',
-    accentColor: '#d4d4d4',
+    accentColor: '#b7d894',
     accentGlow: 'transparent',
-    secondaryColor: '#a3a3a3',
-    gradientFrom: '#1a1a1a',
-    gradientTo: '#141414',
+    secondaryColor: '#36415a',
+    gradientFrom: '#202734',
+    gradientTo: '#36415a',
     eventLabel: 'Games',
     athleteLabel: 'Players',
     navItems: [
@@ -75,8 +75,8 @@ export const SPORTS = {
       standings: 'Conference and division standings with live records',
     },
     pageAccents: {
-      games: '#1a1a1a',
-      standings: '#1a1a1a',
+      games: '#202734',
+      standings: '#202734',
     },
   },
 
@@ -89,7 +89,7 @@ export const SPORTS = {
     accentGlow: 'transparent',
     secondaryColor: '#408a71',
     gradientFrom: '#091413',
-    gradientTo: '#091413',
+    gradientTo: '#285a48',
     eventLabel: 'Games',
     athleteLabel: 'Players',
     navItems: [
@@ -122,11 +122,11 @@ export const SPORTS = {
     name: 'UFC',
     fullName: 'Ultimate Fighting Championship',
     icon: '🥊',
-    accentColor: '#e5e5e5',
+    accentColor: '#dfd0b8',
     accentGlow: 'transparent',
-    secondaryColor: '#a3a3a3',
-    gradientFrom: '#1a1a1a',
-    gradientTo: '#141414',
+    secondaryColor: '#948979',
+    gradientFrom: '#222831',
+    gradientTo: '#393e46',
     eventLabel: 'Events',
     athleteLabel: 'Fighters',
     navItems: [
@@ -146,8 +146,8 @@ export const SPORTS = {
       rankings: "Official Men's and Women's Pound-for-Pound & Weight Class Rankings",
     },
     pageAccents: {
-      compare: '#1a1a1a',
-      rankings: '#1a1a1a',
+      compare: '#222831',
+      rankings: '#222831',
     },
   },
 };

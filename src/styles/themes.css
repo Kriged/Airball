@@ -1,0 +1,281 @@
+/* ===== AIRBALL — SWAPPABLE PER-SPORT COLOR THEMES =====
+ *
+ * Single source of truth for per-sport palettes.
+ * To revert the entire app back to the original pure black look:
+ *   set DEFAULT_THEME_MODE = 'mono' in src/context/SportContext.jsx
+ *   (or set document.documentElement.dataset.theme = 'mono').
+ *
+ * To swap a sport's palette: edit only its [data-sport="..."] block below
+ * (and its matching swatch in src/utils/sportConfig.js for SVG/JS props).
+ */
+
+/* --- Monochrome Baseline (original pure black look) --- */
+:root,
+:root[data-theme="mono"] {
+  --theme-bg: #000000;
+  --theme-bg-deep: #000000;
+  --theme-surface: #050505;
+  --theme-card: #0a0a0a;
+  --theme-card-elevated: #0f0f0f;
+  --theme-hover: #141414;
+  --theme-active: #1a1a1a;
+  --theme-border: #1a1a1a;
+  --theme-border-hover: #2a2a2a;
+  --theme-subtle: #242424;
+
+  --theme-text: #e5e5e5;
+  --theme-text-strong: #ffffff;
+  --theme-text-secondary: #a3a3a3;
+  --theme-text-muted: #525252;
+
+  --theme-accent: #e5e5e5;
+  --theme-accent-soft: #d4d4d4;
+  --theme-accent-text: #000000;
+  --theme-accent-bg: #1a1a1a;
+  --theme-accent-border: #2e2e2e;
+
+  --theme-secondary: #a3a3a3;
+  --theme-secondary-bg: #141414;
+  --theme-secondary-border: #242424;
+
+  --theme-tertiary: #242424;
+  --theme-focus: #e5e5e5;
+  --theme-scrollbar-track: #000000;
+  --theme-scrollbar-thumb: #1a1a1a;
+  --theme-scrollbar-thumb-hover: #2a2a2a;
+  --theme-selection-bg: #2a2a2a;
+  --theme-selection-text: #e5e5e5;
+  --theme-glass: rgba(10, 10, 10, 0.92);
+  --theme-backdrop: rgba(0, 0, 0, 0.82);
+
+  /* Status colors (keep legible across themes) */
+  --theme-win: #d4d4d4;
+  --theme-loss: #737373;
+  --theme-live: #e5e5e5;
+}
+
+/* --- NBA Palette: #f25912 (orange), #5c3e94 (purple), #412b6b (deep purple), #211832 (plum black) --- */
+:root[data-theme="sport"][data-sport="nba"] {
+  --theme-bg: #1a1229;
+  --theme-bg-deep: #140d21;
+  --theme-surface: #211832;
+  --theme-card: #281d3d;
+  --theme-card-elevated: #31234b;
+  --theme-hover: #382757;
+  --theme-active: #412b6b;
+  --theme-border: #412b6b;
+  --theme-border-hover: #5c3e94;
+  --theme-subtle: #4b337a;
+
+  --theme-text: #f5f1fc;
+  --theme-text-strong: #ffffff;
+  --theme-text-secondary: #c9bce3;
+  --theme-text-muted: #9886bd;
+
+  --theme-accent: #f25912;
+  --theme-accent-soft: #ff7a3c;
+  --theme-accent-text: #140d21;
+  --theme-accent-bg: rgba(242, 89, 18, 0.16);
+  --theme-accent-border: rgba(242, 89, 18, 0.5);
+
+  --theme-secondary: #5c3e94;
+  --theme-secondary-bg: rgba(92, 62, 148, 0.28);
+  --theme-secondary-border: #5c3e94;
+
+  --theme-tertiary: #412b6b;
+  --theme-focus: #f25912;
+  --theme-scrollbar-track: #140d21;
+  --theme-scrollbar-thumb: #412b6b;
+  --theme-scrollbar-thumb-hover: #5c3e94;
+  --theme-selection-bg: #f25912;
+  --theme-selection-text: #ffffff;
+  --theme-glass: rgba(33, 24, 50, 0.92);
+  --theme-backdrop: rgba(15, 9, 26, 0.84);
+
+  --theme-win: #b8e6c8;
+  --theme-loss: #f28472;
+  --theme-live: #f25912;
+
+  /* Sport-specific tokens */
+  --sport-nba-bg: #211832;
+  --sport-nba-surface: #412b6b;
+  --sport-nba-secondary: #5c3e94;
+  --sport-nba-accent: #f25912;
+}
+
+/* --- NFL Palette (active nfl1): #202734 (slate navy), #36415a (steel blue), #b7d894 (turf green), #e0f8c7 (pale lime) --- */
+:root[data-theme="sport"][data-sport="nfl"] {
+  --theme-bg: #171d27;
+  --theme-bg-deep: #11161e;
+  --theme-surface: #202734;
+  --theme-card: #263042;
+  --theme-card-elevated: #2f3a4f;
+  --theme-hover: #36415a;
+  --theme-active: #36415a;
+  --theme-border: #36415a;
+  --theme-border-hover: #b7d894;
+  --theme-subtle: #43516e;
+
+  --theme-text: #eef5e6;
+  --theme-text-strong: #ffffff;
+  --theme-text-secondary: #cfe0c0;
+  --theme-text-muted: #98aab8;
+
+  --theme-accent: #b7d894;
+  --theme-accent-soft: #e0f8c7;
+  --theme-accent-text: #171d27;
+  --theme-accent-bg: rgba(183, 216, 148, 0.14);
+  --theme-accent-border: rgba(183, 216, 148, 0.48);
+
+  --theme-secondary: #36415a;
+  --theme-secondary-bg: rgba(54, 65, 90, 0.55);
+  --theme-secondary-border: #556484;
+
+  --theme-tertiary: #36415a;
+  --theme-focus: #b7d894;
+  --theme-scrollbar-track: #11161e;
+  --theme-scrollbar-thumb: #36415a;
+  --theme-scrollbar-thumb-hover: #b7d894;
+  --theme-selection-bg: #b7d894;
+  --theme-selection-text: #171d27;
+  --theme-glass: rgba(23, 29, 39, 0.92);
+  --theme-backdrop: rgba(14, 18, 25, 0.86);
+
+  --theme-win: #b7d894;
+  --theme-loss: #e89c94;
+  --theme-live: #e0f8c7;
+
+  /* Sport-specific tokens */
+  --sport-nfl-bg: #202734;
+  --sport-nfl-surface: #36415a;
+  --sport-nfl-secondary: #36415a;
+  --sport-nfl-accent: #b7d894;
+}
+
+/* --- Football Palette: #091413 (deep pitch), #285a48 (forest green), #408a71 (sage emerald), #b0e4cc (mint) --- */
+:root[data-theme="sport"][data-sport="football"] {
+  --theme-bg: #091413;
+  --theme-bg-deep: #060e0d;
+  --theme-surface: #11241f;
+  --theme-card: #18362c;
+  --theme-card-elevated: #1f4538;
+  --theme-hover: #245040;
+  --theme-active: #285a48;
+  --theme-border: #285a48;
+  --theme-border-hover: #408a71;
+  --theme-subtle: #2f6954;
+
+  --theme-text: #edf7f2;
+  --theme-text-strong: #ffffff;
+  --theme-text-secondary: #b0e4cc;
+  --theme-text-muted: #78a894;
+
+  --theme-accent: #b0e4cc;
+  --theme-accent-soft: #c8f0dd;
+  --theme-accent-text: #091413;
+  --theme-accent-bg: rgba(176, 228, 204, 0.14);
+  --theme-accent-border: #408a71;
+
+  --theme-secondary: #408a71;
+  --theme-secondary-bg: rgba(64, 138, 113, 0.24);
+  --theme-secondary-border: #408a71;
+
+  --theme-tertiary: #285a48;
+  --theme-focus: #b0e4cc;
+  --theme-scrollbar-track: #060e0d;
+  --theme-scrollbar-thumb: #285a48;
+  --theme-scrollbar-thumb-hover: #408a71;
+  --theme-selection-bg: #408a71;
+  --theme-selection-text: #ffffff;
+  --theme-glass: rgba(17, 36, 31, 0.92);
+  --theme-backdrop: rgba(6, 14, 13, 0.84);
+
+  --theme-win: #b0e4cc;
+  --theme-loss: #e89c94;
+  --theme-live: #b0e4cc;
+
+  /* Sport-specific tokens */
+  --sport-football-bg: #091413;
+  --sport-football-surface: #285a48;
+  --sport-football-accent: #408a71;
+  --sport-football-highlight: #b0e4cc;
+  --sport-football-secondary: #408a71;
+}
+
+/* --- UFC Palette (active ufc1): #222831 (obsidian charcoal), #393e46 (gunmetal), #948979 (canvas taupe), #dfd0b8 (bone) --- */
+:root[data-theme="sport"][data-sport="ufc"] {
+  --theme-bg: #1b2028;
+  --theme-bg-deep: #14181e;
+  --theme-surface: #222831;
+  --theme-card: #2a303a;
+  --theme-card-elevated: #393e46;
+  --theme-hover: #393e46;
+  --theme-active: #454b54;
+  --theme-border: #434952;
+  --theme-border-hover: #948979;
+  --theme-subtle: #525861;
+
+  --theme-text: #efe8dc;
+  --theme-text-strong: #faf6f0;
+  --theme-text-secondary: #dfd0b8;
+  --theme-text-muted: #a69b8b;
+
+  --theme-accent: #dfd0b8;
+  --theme-accent-soft: #ede2d0;
+  --theme-accent-text: #222831;
+  --theme-accent-bg: rgba(148, 137, 121, 0.18);
+  --theme-accent-border: #948979;
+
+  --theme-secondary: #948979;
+  --theme-secondary-bg: rgba(148, 137, 121, 0.22);
+  --theme-secondary-border: #948979;
+
+  --theme-tertiary: #393e46;
+  --theme-focus: #dfd0b8;
+  --theme-scrollbar-track: #14181e;
+  --theme-scrollbar-thumb: #393e46;
+  --theme-scrollbar-thumb-hover: #948979;
+  --theme-selection-bg: #948979;
+  --theme-selection-text: #1b2028;
+  --theme-glass: rgba(34, 40, 49, 0.92);
+  --theme-backdrop: rgba(17, 21, 27, 0.86);
+
+  --theme-win: #a8d5b5;
+  --theme-loss: #e09890;
+  --theme-live: #dfd0b8;
+
+  /* Sport-specific tokens */
+  --sport-ufc-bg: #222831;
+  --sport-ufc-surface: #393e46;
+  --sport-ufc-secondary: #948979;
+  --sport-ufc-accent: #dfd0b8;
+  --sport-ufc-border: #434952;
+}
+
+/* --- Alias legacy Airball CSS custom properties to the active theme --- */
+:root[data-theme="sport"] {
+  --court-bg: var(--theme-bg);
+  --court-card: var(--theme-card);
+  --court-hover: var(--theme-hover);
+  --court-border: var(--theme-border);
+  --court-subtle: var(--theme-subtle);
+  --court-accent: var(--theme-accent);
+  --court-gold: var(--theme-accent-soft);
+  --court-green: var(--theme-win);
+  --court-red: var(--theme-loss);
+  --court-cyan: var(--theme-secondary);
+  --court-text-muted: var(--theme-text-muted);
+
+  --bg-primary: var(--theme-bg);
+  --bg-secondary: var(--theme-surface);
+  --bg-card: var(--theme-card);
+  --bg-card-hover: var(--theme-hover);
+  --bg-glass: var(--theme-glass);
+
+  --text-primary: var(--theme-text);
+  --text-secondary: var(--theme-text-secondary);
+  --text-muted: var(--theme-text-muted);
+
+  --border-color: var(--theme-border);
+  --border-hover: var(--theme-border-hover);
+}

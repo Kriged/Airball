@@ -189,7 +189,7 @@ describe('FootballHome', () => {
     renderWithProviders(<FootballHome />, ['/football']);
 
     await waitFor(() => {
-      expect(screen.getByText('Martin Odegaard')).toBeDefined();
+      expect(document.querySelector('.fb-pitch-wrap')).not.toBeNull();
     });
 
     // Defaults to EPL
@@ -199,12 +199,17 @@ describe('FootballHome', () => {
     );
     expect(document.getElementById('fb-league-epl').getAttribute('aria-selected')).toBe('true');
 
-    // BOTH Current Games and Upcoming Games rows rendered simultaneously
-    expect(screen.getByRole('generic', { name: 'Current games' })).toBeDefined();
-    expect(screen.getByRole('generic', { name: 'Upcoming games' })).toBeDefined();
-    expect(screen.getByText('Current Games')).toBeDefined();
-    expect(screen.getByText('Upcoming Games')).toBeDefined();
+    // Toggle buttons for Current Games and Upcoming Games
+    const currentBtn = document.getElementById('fb-toggle-current-btn');
+    const upcomingBtn = document.getElementById('fb-toggle-upcoming-btn');
+    expect(currentBtn).not.toBeNull();
+    expect(upcomingBtn).not.toBeNull();
+    expect(currentBtn.getAttribute('aria-selected')).toBe('true');
     expect(document.getElementById('fb-match-card-g-epl-ars-liv')).not.toBeNull();
+
+    // Clicking Upcoming Games button reveals upcoming fixtures
+    fireEvent.click(upcomingBtn);
+    expect(upcomingBtn.getAttribute('aria-selected')).toBe('true');
     expect(document.getElementById('fb-match-card-g-epl-mci-che')).not.toBeNull();
 
     // All 5 league buttons present
@@ -212,7 +217,10 @@ describe('FootballHome', () => {
       expect(screen.getByRole('tab', { name: new RegExp(label, 'i') })).toBeDefined();
     }
 
-    // CIR RatingBadge rendered with rating value
+    // Football pitch renders 11 position nodes and shortened player name with CIR RatingBadge
+    const pitchNodes = document.querySelectorAll('.fb-pitch-node');
+    expect(pitchNodes.length).toBe(11);
+    expect(screen.getByTitle(/Martin Odegaard/i)).toBeDefined();
     const badge = document.querySelector('.cir-badge');
     expect(badge).not.toBeNull();
     expect(badge.textContent).toContain('8.6');
@@ -220,7 +228,7 @@ describe('FootballHome', () => {
     // Switching to La Liga refetches /api/football/home?league=laliga
     fireEvent.click(document.getElementById('fb-league-laliga'));
     await waitFor(() => {
-      expect(screen.getByText('Lamine Yamal')).toBeDefined();
+      expect(screen.getByTitle(/Lamine Yamal/i)).toBeDefined();
     });
     expect(
       fetchMock.mock.calls.some(([u]) => String(u).includes('/api/football/home?league=laliga'))

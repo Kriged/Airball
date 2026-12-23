@@ -131,6 +131,8 @@ function FootballEurope() {
           standings: Array.isArray(data.standings)
             ? data.standings
             : (Array.isArray(data) ? data : []),
+          dataSource: data.dataSource || null,
+          season: data.season || data.league?.season || null,
         };
         setDataByComp((prev) => ({ ...prev, [activeComp]: normalized }));
         setErrorByComp((prev) => ({ ...prev, [activeComp]: null }));
@@ -287,12 +289,12 @@ function FootballEurope() {
                             className="td-team-link"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}
                           >
-                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} size="sm" />
+                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} logo={row.logo || ''} size="sm" />
                             <span>{teamName}</span>
                           </Link>
                         ) : (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} size="sm" />
+                            <FootballCrest abbr={teamAbbr} name={teamName} color={teamColor} logo={row.logo || ''} size="sm" />
                             <span>{teamName}</span>
                           </span>
                         )}

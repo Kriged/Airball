@@ -1,21 +1,123 @@
 import { Link } from 'react-router-dom';
 import { RatingBadge, mergePlayerRating } from '../../features/ratings';
+import { shortenPlayerName, getPlayerInitials } from '../../utils/playerName';
 import LoadingState from '../LoadingState';
 import FootballCrest from './FootballCrest';
 
+const PITCH_SLOTS_433 = [
+  { key: 'ST', label: 'ST', group: 'FWD', exact: ['ST', 'CF', 'F', 'LS', 'RS', 'FW'], x: 50, y: 14 },
+  { key: 'LW', label: 'LW', group: 'FWD', exact: ['LW', 'LM', 'LF', 'AML', 'ML'], x: 18, y: 22 },
+  { key: 'RW', label: 'RW', group: 'FWD', exact: ['RW', 'RM', 'RF', 'AMR', 'MR'], x: 82, y: 22 },
+  { key: 'LCM', label: 'CM', group: 'MID', exact: ['LCM', 'CM', 'CAM', 'AM', 'M', 'MF', 'LM'], x: 24, y: 46 },
+  { key: 'CM', label: 'CM', group: 'MID', exact: ['CDM', 'DM', 'CM', 'M', 'MF', 'AM'], x: 50, y: 51 },
+  { key: 'RCM', label: 'CM', group: 'MID', exact: ['RCM', 'CM', 'CAM', 'AM', 'M', 'MF', 'RM'], x: 76, y: 46 },
+  { key: 'LB', label: 'LB', group: 'DEF', exact: ['LB', 'LWB', 'DL', 'LD', 'WB'], x: 14, y: 71 },
+  { key: 'LCB', label: 'CB', group: 'DEF', exact: ['CB', 'CD', 'LCB', 'D', 'DF', 'DC'], x: 37, y: 74 },
+  { key: 'RCB', label: 'CB', group: 'DEF', exact: ['CB', 'CD', 'RCB', 'D', 'DF', 'DC'], x: 63, y: 74 },
+  { key: 'RB', label: 'RB', group: 'DEF', exact: ['RB', 'RWB', 'DR', 'RD', 'WB'], x: 86, y: 71 },
+  { key: 'GK', label: 'GK', group: 'GK', exact: ['GK', 'G', 'GOALKEEPER'], x: 50, y: 90 },
+];
+
+function classifyFootballPosition(player) {
+  const rawDetailed = String(player?.detailedPos || player?.pos || player?.position || '').toUpperCase().trim();
+  const rawBase = String(player?.position || player?.pos || '').toUpperCase().trim();
+  const token = rawDetailed || rawBase;
+
+  let group = 'MID';
+  if (['GK', 'G', 'GOALKEEPER'].includes(token) || ['GK', 'G'].includes(rawBase)) group = 'GK';
+  else if (['LB', 'RB', 'CB', 'CD', 'LWB', 'RWB', 'WB', 'DL', 'DR', 'DC', 'LCB', 'RCB', 'DEF', 'DF', 'D'].includes(token) || rawBase === 'DEF' || rawBase === 'D') group = 'DEF';
+  else if (['ST', 'CF', 'LW', 'RW', 'LF', 'RF', 'LS', 'RS', 'FWD', 'FW', 'F', 'STRIKER', 'ATTACKER', 'FORWARD'].includes(token) || rawBase === 'FWD' || rawBase === 'F') group = 'FWD';
+
+  return { token, group };
+}
+
+function getNumericRating(p) {
+  const val = p?.rating ?? p?.seasonRating;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : -1;
+}
+
+function assignPitchPlayers(pool) {
+  const sorted = [...pool].sort((a, b) => {
+    const rd = getNumericRating(b) - getNumericRating(a);
+    if (Math.abs(rd) > 0.001) return rd;
+    const ga = (Number(b.goals || 0) + Number(b.assists || 0)) - (Number(a.goals || 0) + Number(a.assists || 0));
+    if (ga !== 0) return ga;
+    return Number(b.minutes_played || b.minutes || 0) - Number(a.minutes_played || a.minutes || 0);
+  });
+
+  const used = new Set();
+  const assigned = {};
+
+  const playerKey = (p, idx) => String(p.id ?? p.player_id ?? p.playerId ?? `${p.name}-${idx}`);
+
+  // Pass 1: exact detailed position match
+  for (const slot of PITCH_SLOTS_433) {
+    const hitIdx = sorted.findIndex((p, idx) => {
+      const k = playerKey(p, idx);
+      if (used.has(k)) return false;
+      const { token } = classifyFootballPosition(p);
+      return slot.exact.includes(token);
+    });
+    if (hitIdx !== -1) {
+      used.add(playerKey(sorted[hitIdx], hitIdx));
+      assigned[slot.key] = sorted[hitIdx];
+    }
+  }
+
+  // Pass 2: same positional group (GK / DEF / MID / FWD)
+  for (const slot of PITCH_SLOTS_433) {
+    if (assigned[slot.key]) continue;
+    const hitIdx = sorted.findIndex((p, idx) => {
+      const k = playerKey(p, idx);
+      if (used.has(k)) return false;
+      return classifyFootballPosition(p).group === slot.group;
+    });
+    if (hitIdx !== -1) {
+      used.add(playerKey(sorted[hitIdx], hitIdx));
+      assigned[slot.key] = sorted[hitIdx];
+    }
+  }
+
+  // Pass 3: fill remaining slots with highest-rated unassigned players
+  for (const slot of PITCH_SLOTS_433) {
+    if (assigned[slot.key]) continue;
+    const hitIdx = sorted.findIndex((p, idx) => !used.has(playerKey(p, idx)));
+    if (hitIdx !== -1) {
+      used.add(playerKey(sorted[hitIdx], hitIdx));
+      assigned[slot.key] = sorted[hitIdx];
+    }
+  }
+
+  return assigned;
+}
+
 /**
- * Top-rated football performers widget with CIR RatingBadge.
- * Clicking a player row opens the shared PlayerModal via `onSelectPlayer`.
+ * Top-rated football performers rendered on a green & white 4-3-3 football pitch.
+ * Shows the highest-rated player in each position: ST, LW, RW, 3 CM, LB, 2 CB, RB, GK.
+ * Clicking any player node opens the shared PlayerModal via `onSelectPlayer`.
  */
 export function FootballTopPerformers({
   performers = [],
   liveRatings = {},
   lastDeltas = {},
   onSelectPlayer,
-  sublabel = 'TOP RATED',
+  sublabel = 'BEST XI (4-3-3)',
   loading = false,
 }) {
-  const rows = (Array.isArray(performers) ? performers : []).slice(0, 6);
+  const mergedPool = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(performers) ? performers : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const p = mergePlayerRating(raw, liveRatings);
+    const dedupeKey = String(p.id ?? p.player_id ?? p.playerId ?? p.name ?? '').toLowerCase();
+    if (!dedupeKey || seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    mergedPool.push(p);
+  }
+
+  const slotPlayers = assignPitchPlayers(mergedPool);
+  const hasAnyPlayer = mergedPool.length > 0;
 
   return (
     <section className="fb-card fb-card-padded" aria-label="Top performers">
@@ -37,30 +139,74 @@ export function FootballTopPerformers({
           tone="football"
           label="Loading top performers..."
         />
-      ) : rows.length === 0 ? (
+      ) : !hasAnyPlayer ? (
         <div className="fb-empty-state" style={{ padding: '20px 10px' }}>
-          <p>Top-rated players will appear once match ratings load.</p>
+          <p>Top-rated players will appear on the pitch once match ratings load.</p>
         </div>
       ) : (
-        <div className="fb-performers-list">
-          {rows.map((rawPlayer, idx) => {
-            const p = mergePlayerRating(rawPlayer, liveRatings);
+        <div className="fb-pitch-wrap" role="group" aria-label="Top performers football pitch">
+          {/* Green mowing stripes + crisp white SVG pitch markings */}
+          <svg
+            className="fb-pitch-svg"
+            viewBox="0 0 320 420"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {/* Touchline boundary */}
+            <rect x="8" y="8" width="304" height="404" rx="4" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="2.2" />
+            {/* Halfway line & center circle */}
+            <line x1="8" y1="210" x2="312" y2="210" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" />
+            <circle cx="160" cy="210" r="42" fill="none" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" />
+            <circle cx="160" cy="210" r="3" fill="rgba(255,255,255,0.9)" />
+            {/* Top penalty box & 6-yard box */}
+            <rect x="74" y="8" width="172" height="68" fill="none" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" />
+            <rect x="116" y="8" width="88" height="24" fill="none" stroke="rgba(255,255,255,0.82)" strokeWidth="1.6" />
+            <circle cx="160" cy="54" r="2.5" fill="rgba(255,255,255,0.9)" />
+            <path d="M126 76 A38 38 0 0 0 194 76" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="1.6" />
+            {/* Bottom penalty box & 6-yard box */}
+            <rect x="74" y="344" width="172" height="68" fill="none" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" />
+            <rect x="116" y="388" width="88" height="24" fill="none" stroke="rgba(255,255,255,0.82)" strokeWidth="1.6" />
+            <circle cx="160" cy="366" r="2.5" fill="rgba(255,255,255,0.9)" />
+            <path d="M126 344 A38 38 0 0 1 194 344" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="1.6" />
+            {/* Corner arcs */}
+            <path d="M8 20 A12 12 0 0 0 20 8" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.4" />
+            <path d="M300 8 A12 12 0 0 0 312 20" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.4" />
+            <path d="M8 400 A12 12 0 0 1 20 412" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.4" />
+            <path d="M300 412 A12 12 0 0 1 312 400" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.4" />
+          </svg>
+
+          {PITCH_SLOTS_433.map((slot) => {
+            const p = slotPlayers[slot.key];
+            if (!p) {
+              return (
+                <div
+                  key={slot.key}
+                  className="fb-pitch-node is-empty"
+                  style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                  aria-label={`${slot.label} slot empty`}
+                >
+                  <div className="fb-pitch-avatar is-empty">{slot.label}</div>
+                </div>
+              );
+            }
+
             const pid = p.id ?? p.player_id ?? p.playerId;
             const teamName = p.team || p.teamName || '';
-            const teamAbbr = p.teamAbbr || (teamName ? teamName.slice(0, 3).toUpperCase() : 'FC');
-            const pos = p.pos || p.position || '';
-            const goals = Number(p.goals ?? p.g ?? 0);
-            const assists = Number(p.assists ?? p.a ?? 0);
-            const gaParts = [];
-            if (goals > 0) gaParts.push(`${goals}G`);
-            if (assists > 0) gaParts.push(`${assists}A`);
+            const fullName = p.name || 'Player';
+            const displayName = shortenPlayerName(fullName, 12);
+            const photoUrl = p.photo || p.image || p.headshot || '';
+            const initials = getPlayerInitials(fullName);
+            const badgeColor = p.color || p.teamColor || '#0b2217';
 
             return (
               <div
-                key={pid ?? `perf-${idx}`}
+                key={slot.key}
                 role="button"
                 tabIndex={0}
-                className="fb-performer-row"
+                className="fb-pitch-node"
+                style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                title={`${fullName} (${slot.label})`}
+                aria-label={`${fullName}, ${slot.label}`}
                 onClick={() => onSelectPlayer?.(p, teamName)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -69,33 +215,29 @@ export function FootballTopPerformers({
                   }
                 }}
               >
-                <div className="fb-performer-left">
-                  <FootballCrest
-                    abbr={teamAbbr}
-                    name={teamName}
-                    color={p.color || p.teamColor || ''}
-                    size="sm"
-                  />
-                  <div className="fb-performer-info">
-                    <span className="fb-performer-name">{p.name || 'Player'}</span>
-                    <div className="fb-performer-meta">
-                      {[teamAbbr, pos].filter(Boolean).join(' · ') || 'Football'}
-                    </div>
+                <div className="fb-pitch-avatar-wrap">
+                  <div
+                    className="fb-pitch-avatar"
+                    style={{ borderColor: '#ffffff', background: badgeColor }}
+                  >
+                    {photoUrl ? (
+                      <img src={photoUrl} alt={fullName} className="fb-pitch-avatar-img" loading="lazy" />
+                    ) : (
+                      <span>{p.number ? p.number : initials}</span>
+                    )}
+                  </div>
+                  <div className="fb-pitch-rating">
+                    <RatingBadge
+                      ratingData={p}
+                      playerName={fullName}
+                      lastDelta={pid != null ? lastDeltas?.[pid] : undefined}
+                      sport="football"
+                      size="sm"
+                    />
                   </div>
                 </div>
-
-                <div className="fb-performer-right">
-                  {gaParts.length > 0 && (
-                    <span className="fb-performer-ga">{gaParts.join(' ')}</span>
-                  )}
-                  <RatingBadge
-                    ratingData={p}
-                    playerName={p.name || ''}
-                    lastDelta={pid != null ? lastDeltas?.[pid] : undefined}
-                    sport="football"
-                    size="sm"
-                  />
-                </div>
+                <span className="fb-pitch-name">{displayName}</span>
+                <span className="fb-pitch-pos-label">{slot.label}</span>
               </div>
             );
           })}

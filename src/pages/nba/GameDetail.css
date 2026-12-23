@@ -16,7 +16,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: none;
@@ -25,7 +25,7 @@
 }
 
 .gd-back-nav:hover {
-  color: #e5e5e5;
+  color: var(--theme-accent-soft);
 }
 
 /* Match Center Tabs Bar */
@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 4px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -44,7 +44,7 @@
   border-radius: var(--radius-md);
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -56,14 +56,14 @@
 }
 
 .gd-tab-btn:hover {
-  color: #e5e5e5;
-  background: #141414;
+  color: var(--theme-text);
+  background: var(--theme-hover);
 }
 
 .gd-tab-btn.active {
-  color: #e5e5e5;
-  background: #0a0a0a;
-  border-color: #242424;
+  color: var(--theme-accent-text);
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
 }
 
 /* Boxscore & PBP Wrappers */

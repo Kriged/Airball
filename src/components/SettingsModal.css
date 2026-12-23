@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--theme-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17,8 +17,8 @@
   max-width: 460px;
   border-radius: var(--radius-xl);
   padding: 24px;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
   animation: shotPop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   display: flex;
   flex-direction: column;
@@ -32,14 +32,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--theme-border);
   padding-bottom: 14px;
 }
 
 .settings-modal-title {
   font-size: 1.05rem;
   font-weight: 800;
-  color: #e5e5e5;
+  color: var(--theme-text-strong);
 }
 
 .settings-section {
@@ -54,25 +54,25 @@
   align-items: center;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #e5e5e5;
+  color: var(--theme-text);
 }
 
 .settings-delay-val {
   font-family: var(--font-mono);
-  color: #a3a3a3;
+  color: var(--theme-accent-soft);
   font-weight: 700;
   font-size: 0.85rem;
 }
 
 .settings-desc {
   font-size: 0.75rem;
-  color: var(--court-text-muted);
+  color: var(--theme-text-muted);
   line-height: 1.45;
 }
 
 .settings-slider {
   width: 100%;
-  accent-color: #525252;
+  accent-color: var(--theme-accent);
   cursor: pointer;
   margin-top: 4px;
 }
@@ -81,7 +81,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--theme-border);
   padding-top: 14px;
 }
 
@@ -89,24 +89,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #0a0a0a;
-  border: 1px solid #1a1a1a;
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
   padding: 10px 14px;
   border-radius: var(--radius-md);
   font-size: 0.8rem;
-  color: var(--text-secondary);
+  color: var(--theme-text-secondary);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .settings-trigger-item:hover {
-  background: #141414;
-  color: #e5e5e5;
-  border-color: #242424;
+  background: var(--theme-hover);
+  color: var(--theme-text);
+  border-color: var(--theme-border-hover);
 }
 
 .settings-checkbox {
-  accent-color: #525252;
+  accent-color: var(--theme-accent);
   width: 16px;
   height: 16px;
   cursor: pointer;
@@ -119,19 +119,20 @@
 }
 
 .settings-save-btn {
-  background: #1a1a1a;
-  color: #e5e5e5;
+  background: var(--theme-accent);
+  color: var(--theme-accent-text);
   font-weight: 700;
   font-size: 0.85rem;
   padding: 8px 18px;
   border-radius: var(--radius-md);
-  border: 1px solid #242424;
+  border: 1px solid var(--theme-accent);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
 
 .settings-save-btn:hover {
-  background: #242424;
+  background: var(--theme-accent-soft);
+  border-color: var(--theme-accent-soft);
 }
 
 @media (max-width: 480px) {
