@@ -15,6 +15,7 @@ import os
 import json
 import re
 import html
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from flask import request, jsonify
 from backend.core.cache import cache as _default_cache
@@ -297,7 +298,7 @@ def compute_ufc_events(days_back=183, days_ahead=182):
 
 
 def compute_ufc_calendar_events():
-    """Fetch UFC calendar events using two fast <=365-day windows and deduplicate by id."""
+    """Fetch UFC calendar events using two parallel <=365-day windows and deduplicate by id."""
     now = datetime.now(timezone.utc)
     windows = [
         (now - timedelta(days=183), now),
@@ -305,14 +306,19 @@ def compute_ufc_calendar_events():
     ]
     merged = {}
     errors = []
-    for start_dt, end_dt in windows:
-        try:
-            for ev in _fetch_ufc_scoreboard_window(start_dt, end_dt):
-                eid = str(ev.get('id', ''))
-                if eid:
-                    merged[eid] = ev
-        except Exception as exc:
-            errors.append(exc)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(_fetch_ufc_scoreboard_window, start_dt, end_dt)
+            for start_dt, end_dt in windows
+        ]
+        for fut in futures:
+            try:
+                for ev in fut.result():
+                    eid = str(ev.get('id', ''))
+                    if eid:
+                        merged[eid] = ev
+            except Exception as exc:
+                errors.append(exc)
     if len(errors) == len(windows):
         raise errors[0]
     return list(merged.values())
@@ -1439,7 +1445,13 @@ def register_routes(app, cache):
             ev_date = (ev.get('date') or '')[:10]
             if not (min_date <= ev_date <= max_date):
                 continue
-            filtered.append(_ensure_card_segments(ev))
+            segmented = _ensure_card_segments(ev)
+            # Strip duplicate `bouts`/`fightCard` copies from the calendar response (~66% smaller payload).
+            slim_ev = {
+                k: v for k, v in segmented.items()
+                if k not in ('bouts', 'fightCard')
+            }
+            filtered.append(slim_ev)
 
         filtered.sort(key=lambda e: (e.get('date', ''), e.get('isoDate', '')))
 
@@ -1468,19 +1480,70 @@ def register_routes(app, cache):
 
     app.add_url_rule('/api/ufc/calendar', 'ufc_calendar', handle_ufc_calendar, methods=['GET'])
 
+    def _fetch_compact_espn_athlete(espn_id):
+        """Fetch ESPN athlete JSON and return only the fields needed for matchup profiles."""
+        ath_url = f"https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/athletes/{espn_id}"
+        raw = session.get(ath_url, timeout=6).json()
+        raw = raw if isinstance(raw, dict) else {}
+        ath = raw.get('athlete', raw) if isinstance(raw.get('athlete'), dict) else raw
+        raw_events = raw.get('events') or ath.get('events') or []
+        events_map = raw.get('eventsMap') or ath.get('eventsMap') or {}
+        if isinstance(raw_events, dict):
+            iter_events = list(raw_events.values())
+        else:
+            iter_events = [events_map.get(str(e), e) if not isinstance(e, dict) else e for e in raw_events]
+        compact_events = []
+        for ev in iter_events:
+            if not isinstance(ev, dict):
+                continue
+            gr = str(ev.get('gameResult', '')).upper()
+            if gr not in ('W', 'L', 'D', 'NC'):
+                continue
+            compact_events.append({
+                'eventName': ev.get('eventName') or ev.get('name') or ev.get('event', ''),
+                'gameDate': ev.get('gameDate') or ev.get('date') or '',
+                'gameResult': gr,
+                'opponent': ev.get('opponent') or {},
+                'opponentId': ev.get('opponentId', ''),
+                'status': ev.get('status') or {},
+                'resultText': ev.get('resultText', ''),
+                'method': ev.get('method', ''),
+                'decision': ev.get('decision', ''),
+                'round': ev.get('round', 0),
+                'time': ev.get('time', ''),
+                'titleFight': bool(ev.get('titleFight') or ev.get('isTitleFight')),
+            })
+            if len(compact_events) >= 5:
+                break
+        return {
+            'athlete': {
+                'displayName': ath.get('displayName', ''),
+                'nickname': ath.get('nickname', ''),
+                'age': ath.get('age'),
+                'displayHeight': ath.get('displayHeight', ''),
+                'displayWeight': ath.get('displayWeight', ''),
+                'displayReach': ath.get('displayReach', ''),
+                'stance': ath.get('stance'),
+                'headshot': ath.get('headshot'),
+                'flag': ath.get('flag'),
+                'citizenship': ath.get('citizenship', ''),
+                'statsSummary': ath.get('statsSummary') or raw.get('statsSummary') or {},
+            },
+            'events': compact_events,
+        }
+
     def _build_fighter_profile(espn_id, name):
         """Build rich fighter profile merging ESPN athlete API with local dataset."""
         espn_id = (espn_id or '').strip()
         name = (name or '').strip()
         ath_data = None
         if espn_id.isdigit():
-            ath_url = f"https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/athletes/{espn_id}"
             try:
                 ath_data = cache.get_with_swr(
-                    f"ufc:espn_ath:{espn_id}",
-                    lambda: session.get(ath_url, timeout=8).json(),
-                    ttl=600,
-                    swr_ttl=3600,
+                    f"ufc:espn_ath_slim:{espn_id}",
+                    lambda: _fetch_compact_espn_athlete(espn_id),
+                    ttl=1800,
+                    swr_ttl=86400,
                 )
             except Exception:
                 ath_data = None
@@ -1622,8 +1685,11 @@ def register_routes(app, cache):
         f1_name = request.args.get('f1_name', '')
         f2_id = request.args.get('f2_id', '')
         f2_name = request.args.get('f2_name', '')
-        p1 = _build_fighter_profile(f1_id, f1_name)
-        p2 = _build_fighter_profile(f2_id, f2_name)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            fut1 = executor.submit(_build_fighter_profile, f1_id, f1_name)
+            fut2 = executor.submit(_build_fighter_profile, f2_id, f2_name)
+            p1 = fut1.result()
+            p2 = fut2.result()
         return jsonify({'fighter1': p1, 'fighter2': p2})
 
     app.add_url_rule('/api/ufc/matchup', 'ufc_matchup', handle_ufc_matchup, methods=['GET'])

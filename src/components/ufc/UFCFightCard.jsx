@@ -91,7 +91,7 @@ function buildBoutFighterRatingData(fighter) {
   };
 }
 
-function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
+function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout, onPrefetchBout }) {
   const { formatBout } = useTimezone();
   const f1 = bout?.fighter1 || {};
   const f2 = bout?.fighter2 || {};
@@ -120,6 +120,8 @@ function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
       type="button"
       className={`ufc-center-bout-btn ${isMainEvent ? 'is-main-event' : ''}`}
       onClick={() => onSelectBout(bout)}
+      onMouseEnter={() => onPrefetchBout?.(bout)}
+      onFocus={() => onPrefetchBout?.(bout)}
       aria-label={`Compare ${f1.name || 'Fighter 1'} versus ${f2.name || 'Fighter 2'}`}
     >
       <div className="ufc-center-bout-top">
@@ -217,7 +219,7 @@ function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout }) {
 /**
  * Displays the selected UFC event header plus Main Card and (when announced) Prelims.
  */
-function UFCFightCard({ event, loading = false, onSelectBout }) {
+function UFCFightCard({ event, loading = false, onSelectBout, onPrefetchBout }) {
   const { formatDateTime } = useTimezone();
 
   if (loading && !event) {
@@ -310,6 +312,7 @@ function UFCFightCard({ event, loading = false, onSelectBout }) {
                 isMainEvent={idx === 0 || Boolean(bout.isMainEvent)}
                 eventStatus={status}
                 onSelectBout={(selected) => onSelectBout(selected, event)}
+                onPrefetchBout={onPrefetchBout}
               />
             ))}
           </div>
@@ -336,6 +339,7 @@ function UFCFightCard({ event, loading = false, onSelectBout }) {
                 isMainEvent={false}
                 eventStatus={status}
                 onSelectBout={(selected) => onSelectBout(selected, event)}
+                onPrefetchBout={onPrefetchBout}
               />
             ))}
           </div>

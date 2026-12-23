@@ -235,6 +235,107 @@ describe('FootballHome', () => {
     ).toBe(true);
     expect(document.getElementById('fb-league-laliga').getAttribute('aria-selected')).toBe('true');
   });
+
+  it('keeps real ESPN games and does not fall back to mock sample games when a poll returns mock fallback data', async () => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const espnPayload = {
+      ...buildSampleHomePayload('epl'),
+      dataSource: 'espn',
+      current: [
+        {
+          id: 'espn-epl-1',
+          dataSource: 'espn',
+          league: 'epl',
+          status: 'LIVE',
+          minute: 40,
+          date: todayIso,
+          isoDate: `${todayIso}T14:00:00Z`,
+          home: 'Arsenal',
+          homeAbbr: 'ARS',
+          homeScore: 1,
+          away: 'Manchester United',
+          awayAbbr: 'MUN',
+          awayScore: 1,
+        },
+        {
+          id: 'espn-epl-2',
+          dataSource: 'espn',
+          league: 'epl',
+          status: 'LIVE',
+          minute: 40,
+          date: todayIso,
+          isoDate: `${todayIso}T14:00:00Z`,
+          home: 'Chelsea',
+          homeAbbr: 'CHE',
+          homeScore: 2,
+          away: 'Liverpool',
+          awayAbbr: 'LIV',
+          awayScore: 0,
+        },
+      ],
+    };
+
+    const mockFallbackPayload = {
+      ...buildSampleHomePayload('epl'),
+      dataSource: 'mock',
+      current: [
+        {
+          id: 'g-epl-arsenal-liverpool',
+          league: 'epl',
+          status: 'LIVE',
+          minute: 34,
+          date: todayIso,
+          isoDate: `${todayIso}T14:00:00Z`,
+          home: 'Sample Home',
+          homeAbbr: 'SMH',
+          homeScore: 2,
+          away: 'Sample Away',
+          awayAbbr: 'SMA',
+          awayScore: 1,
+        },
+      ],
+    };
+
+    let homeCalls = 0;
+    globalThis.fetch = vi.fn((url) => {
+      const s = String(url);
+      if (s.includes('/api/football/home')) {
+        homeCalls += 1;
+        return jsonResponse(homeCalls === 1 ? espnPayload : mockFallbackPayload);
+      }
+      if (s.includes('/api/football/games/')) {
+        return jsonResponse({
+          ...espnPayload.current[0],
+          stats: { possession: { home: 55, away: 45 } },
+          lineups: { home: { formation: '4-2-3-1', starters: [], bench: [] }, away: { formation: '4-2-3-1', starters: [], bench: [] } },
+          events: [],
+        });
+      }
+      return jsonResponse({ players: {} });
+    });
+
+    renderWithProviders(<FootballHome />, ['/football']);
+
+    await waitFor(() => {
+      expect(document.getElementById('fb-match-card-espn-epl-1')).not.toBeNull();
+      expect(document.getElementById('fb-match-card-espn-epl-2')).not.toBeNull();
+    });
+
+    // Click into second game and switch to lineups tab
+    fireEvent.click(document.getElementById('fb-match-card-espn-epl-2'));
+    fireEvent.click(document.getElementById('fb-tab-lineups'));
+
+    // Force a mock fallback response through cachedFetch directly against the same URL
+    const { cachedFetch } = await import('../../src/utils/cache');
+    const resolved = await cachedFetch('/api/football/home?league=epl', { force: true });
+    expect(resolved.dataSource).toBe('espn');
+    expect(resolved.current.map((g) => g.id)).toEqual(['espn-epl-1', 'espn-epl-2']);
+
+    // Both games remain visible and sample game never appears
+    expect(document.getElementById('fb-match-card-espn-epl-1')).not.toBeNull();
+    expect(document.getElementById('fb-match-card-espn-epl-2')).not.toBeNull();
+    expect(document.getElementById('fb-match-card-g-epl-arsenal-liverpool')).toBeNull();
+  });
 });
 
 describe('FootballGames', () => {

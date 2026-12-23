@@ -16,6 +16,8 @@ import {
   FootballTopPerformers,
   FootballMiniTable,
 } from '../../components/football';
+import { layoutLineupOnPitch } from '../../components/football/footballFormation';
+import { resolveMatchKitColors } from '../../components/football/kitColors';
 import './Football.css';
 
 const SPORT = 'football';
@@ -112,6 +114,7 @@ function normalizeHomePayload(payload) {
     miniTable,
     leagueName,
     standingsSeason: payload.standingsSeason || null,
+    dataSource: payload.dataSource || '',
   };
 }
 
@@ -219,6 +222,10 @@ function FootballHome() {
     const cached = getCached(getSportCacheKey(SPORT, 'home_epl'), 30000);
     return normalizeHomePayload(cached?.data);
   });
+  const homeDataRef = useRef(homeData);
+  useEffect(() => {
+    homeDataRef.current = homeData;
+  }, [homeData]);
   const [loading, setLoading] = useState(() => !getCached(getSportCacheKey(SPORT, 'home_epl'), 30000));
   const [error, setError] = useState(null);
   const [selectedGameId, setSelectedGameId] = useState(() => {
@@ -235,18 +242,41 @@ function FootballHome() {
 
   const applyHomeResponse = useCallback((leagueSlug, payload, { preserveSelection = true } = {}) => {
     const normalized = normalizeHomePayload(payload);
+    const prev = homeDataRef.current;
+    const prevCount = prev.currentGames.length + prev.upcomingGames.length;
+    const nextCount = normalized.currentGames.length + normalized.upcomingGames.length;
+    const prevIsLiveSource = prev.dataSource && prev.dataSource !== 'mock';
+    const nextIsMockFallback = normalized.dataSource === 'mock';
+    if (
+      preserveSelection &&
+      prevCount > 0 &&
+      prevIsLiveSource &&
+      (nextIsMockFallback || nextCount === 0)
+    ) {
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setCached(getSportCacheKey(SPORT, `home_${leagueSlug}`), payload);
+    homeDataRef.current = normalized;
     setHomeData(normalized);
     setError(null);
     setLoading(false);
 
     const allGames = [...normalized.currentGames, ...normalized.upcomingGames];
-    setSelectedGameId((prev) => {
-      if (preserveSelection && prev && allGames.some((g) => g.id === prev)) {
-        return prev;
-      }
-      return normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null;
-    });
+    if (allGames.length > 0 && normalized.dataSource !== 'mock') {
+      setSelectedGameId((cur) => {
+        if (preserveSelection && cur && allGames.some((g) => g.id === cur)) {
+          return cur;
+        }
+        return normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null;
+      });
+    } else if (!preserveSelection && allGames.length > 0) {
+      setSelectedGameId(normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null);
+    } else {
+      setSelectedGameId((cur) => cur || normalized.currentGames[0]?.id || normalized.upcomingGames[0]?.id || null);
+    }
   }, []);
 
   const fetchLeagueHome = useCallback(async () => {
@@ -255,9 +285,9 @@ function FootballHome() {
   }, [activeLeague]);
 
   const handlePollData = useCallback((result) => {
-    if (!result || result.leagueSlug !== activeLeague) return;
+    if (!result || result.leagueSlug !== activeLeagueRef.current) return;
     applyHomeResponse(result.leagueSlug, result.data, { preserveSelection: true });
-  }, [activeLeague, applyHomeResponse]);
+  }, [applyHomeResponse]);
 
   const hasLiveInLeague = useMemo(
     () => homeData.currentGames.some((g) => isLiveStatus(g?.status)),
@@ -375,7 +405,7 @@ function FootballHome() {
   const sidebarPerformers = useMemo(() => {
     const pool = [];
     const seen = new Set();
-    const pushPlayer = (p, teamName = '', teamColor = '') => {
+    const pushPlayer = (p, teamName = '', teamColor = '', teamAltColor = '') => {
       if (!p || typeof p !== 'object') return;
       const key = String(p.id ?? p.player_id ?? p.playerId ?? p.name ?? '').toLowerCase();
       if (!key || seen.has(key)) return;
@@ -384,25 +414,45 @@ function FootballHome() {
         ...p,
         team: p.team || p.teamName || teamName,
         teamName: p.teamName || p.team || teamName,
-        color: p.color || p.teamColor || teamColor,
+        color: teamColor || p.color || p.teamColor,
+        altColor: teamAltColor || p.altColor || p.teamAltColor || '',
       });
     };
 
     // Pool full lineups from the active match first so all 11 pitch positions fill with best ratings
     const lu = activeGame?.lineups;
     if (lu && typeof lu === 'object') {
+      const kitColors = resolveMatchKitColors(activeGame);
       const sides = [
-        ['home', activeGame?.home || '', activeGame?.homeColor || ''],
-        ['away', activeGame?.away || '', activeGame?.awayColor || ''],
+        ['home', activeGame?.home || '', kitColors.home, kitColors.homeAlt],
+        ['away', activeGame?.away || '', kitColors.away, kitColors.awayAlt],
       ];
-      for (const [side, tName, tColor] of sides) {
+      for (const [side, tName, tColor, tAlt] of sides) {
         const sObj = lu[side];
         if (!sObj) continue;
-        const list = Array.isArray(sObj)
-          ? sObj
-          : [...(sObj.starters || sObj.starting || []), ...(sObj.bench || sObj.substitutes || [])];
-        for (const p of list) {
-          pushPlayer(p, tName, tColor);
+        if (Array.isArray(sObj)) {
+          for (const p of sObj) pushPlayer(p, tName, tColor, tAlt);
+          continue;
+        }
+        const starters = sObj.starters || sObj.starting || sObj.startingXI || [];
+        const bench = sObj.bench || sObj.substitutes || [];
+        const { nodes } = layoutLineupOnPitch(starters, sObj.formation || '');
+        const tacticalPosById = new Map();
+        const tacticalPosByName = new Map();
+        for (const n of nodes) {
+          const pid = n.player?.id ?? n.player?.player_id ?? n.player?.playerId;
+          if (pid != null) tacticalPosById.set(String(pid), n.posLabel);
+          if (n.player?.name) tacticalPosByName.set(String(n.player.name).toLowerCase(), n.posLabel);
+        }
+        for (const p of starters) {
+          const pid = p?.id ?? p?.player_id ?? p?.playerId;
+          const tacticalPos =
+            (pid != null ? tacticalPosById.get(String(pid)) : undefined) ||
+            (p?.name ? tacticalPosByName.get(String(p.name).toLowerCase()) : undefined);
+          pushPlayer(tacticalPos ? { ...p, tacticalPos } : p, tName, tColor, tAlt);
+        }
+        for (const p of bench) {
+          pushPlayer(p, tName, tColor, tAlt);
         }
       }
     }
@@ -411,7 +461,9 @@ function FootballHome() {
     if (Array.isArray(matchPerformers)) {
       for (const p of matchPerformers) pushPlayer(p);
     }
-    if (Array.isArray(homeData.topPerformers)) {
+    // Only fall back to league-level performers when the active match has no lineup pool
+    // so mock league players cannot displace real players from a live/final match.
+    if (pool.length === 0 && Array.isArray(homeData.topPerformers)) {
       for (const p of homeData.topPerformers) pushPlayer(p);
     }
 

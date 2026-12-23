@@ -70,7 +70,7 @@ SAMPLE_SUMMARY = {
             "formation": "4-2-3-1",
             "team": {"id": "363"},
             "roster": [
-                {"starter": True, "jersey": "1", "athlete": {"id": "10", "displayName": "R. Sanchez"}, "position": {"abbreviation": "G"}},
+                {"starter": True, "jersey": "1", "formationPlace": "1", "athlete": {"id": "10", "displayName": "R. Sanchez"}, "position": {"abbreviation": "G"}},
             ],
         },
         {
@@ -168,17 +168,115 @@ def test_get_league_scoreboard_caches_with_swr():
 
 def test_get_game_detail_parses_summary_and_caches_final_immutably():
     local_cache = Cache()
-    with patch.object(espn_soccer.session, "get", return_value=_mock_resp(SAMPLE_SUMMARY)) as mock_get:
+    uniform_payload = {
+        "items": [
+            {"homeAway": "home", "uniform": {"type": "home", "color": "034694", "alternateColor": "ffffff"}},
+            {"homeAway": "away", "uniform": {"type": "away", "color": "f5f2dc", "alternateColor": "000000"}},
+        ]
+    }
+    with patch.object(espn_soccer.session, "get", side_effect=[_mock_resp(SAMPLE_SUMMARY), _mock_resp(uniform_payload)]) as mock_get:
         first = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
         second = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
 
-    assert mock_get.call_count == 1
+    assert mock_get.call_count == 2
     assert first["stats"]["possession"] == {"home": 68.1, "away": 31.9}
     assert first["stats"]["passAccuracy"] == {"home": 90, "away": 70}
     assert len(first["events"]) == 2
     assert first["events"][0]["detail"] == "Assist: J. Manzambi"
+    assert first["lineups"]["home"]["starters"][0]["formationPlace"] == "1"
     assert first["lineups"]["away"]["starters"][0]["goals"] == 1
+    assert first["homeKitColor"] == "#034694"
+    assert first["awayKitColor"] == "#f5f2dc"
+    assert first["awayKitType"] == "away"
     assert second["id"] == "espn-epl-401879202"
+
+
+def test_resolve_match_kit_colors_uses_uniforms_and_falls_back_on_clash():
+    # Arsenal (red) vs Man Utd (red default, blue match-worn uniform)
+    worn = espn_soccer._resolve_match_kit_colors(
+        "#e20520", "#003399", "#da020e", "#4169e1",
+        uniforms={
+            "home": {"type": "home", "color": "#ff0000", "alternateColor": "#ffffff"},
+            "away": {"type": "away", "color": "#0b3ca8"},
+        },
+    )
+    assert worn["homeKitColor"] == "#ff0000"
+    assert worn["awayKitColor"] == "#0b3ca8"
+    assert worn["awayKitType"] == "away"
+
+    # Brighton (blue) vs Ipswich (blue default, no uniform published yet) -> away alternate
+    clash = espn_soccer._resolve_match_kit_colors("#0606fa", "#005f60", "#0000fa", "#f5f2dc")
+    assert clash["homeKitColor"] == "#0606fa"
+    assert clash["awayKitColor"] == "#f5f2dc"
+    assert clash["awayKitType"] == "away"
+
+    # Arsenal (red) vs Liverpool (red default, no away alt) -> high-contrast neutral fallback
+    no_alt = espn_soccer._resolve_match_kit_colors("#e20520", "#003399", "#c8102e", "")
+    assert no_alt["homeKitColor"] == "#e20520"
+    assert no_alt["awayKitColor"] == "#f8fafc"
+
+
+def test_normalize_rosters_preserves_substitutions_and_sub_role():
+    rosters = [
+        {
+            "homeAway": "away",
+            "formation": "4-2-3-1",
+            "team": {"id": "360"},
+            "roster": [
+                {
+                    "starter": True,
+                    "jersey": "7",
+                    "formationPlace": "11",
+                    "athlete": {"id": "231167", "displayName": "Mason Mount"},
+                    "position": {"abbreviation": "AM-L"},
+                    "subbedIn": False,
+                    "subbedOut": True,
+                    "subbedOutFor": {"jersey": "13", "athlete": {"id": "366781", "displayName": "Patrick Dorgu"}},
+                    "plays": [{"substitution": True, "clock": {"displayValue": "45'"}}],
+                },
+                {
+                    "starter": False,
+                    "jersey": "13",
+                    "formationPlace": "0",
+                    "athlete": {"id": "366781", "displayName": "Patrick Dorgu"},
+                    "position": {"abbreviation": "SUB"},
+                    "subbedIn": True,
+                    "subbedOut": False,
+                    "subbedInFor": {"jersey": "7", "athlete": {"id": "231167", "displayName": "Mason Mount"}},
+                    "plays": [{"substitution": True, "clock": {"displayValue": "45'"}}],
+                },
+                {
+                    "starter": False,
+                    "jersey": "16",
+                    "formationPlace": "0",
+                    "athlete": {"id": "999", "displayName": "Amad Diallo"},
+                    "position": {"abbreviation": "SUB"},
+                    "subbedIn": False,
+                    "subbedOut": False,
+                },
+            ],
+        }
+    ]
+    out = espn_soccer._normalize_rosters(rosters, "359", "360")
+    starter = out["away"]["starters"][0]
+    sub_in = out["away"]["bench"][0]
+    unused = out["away"]["bench"][1]
+
+    assert starter["formationPlace"] == "11"
+    assert starter["detailedPos"] == "AM-L"
+    assert starter["subbedOut"] is True
+    assert starter["subMinute"] == "45'"
+    assert starter["subbedOutFor"]["name"] == "Patrick Dorgu"
+
+    assert sub_in["position"] == "SUB"
+    assert sub_in["formationPlace"] is None
+    assert sub_in["subbedIn"] is True
+    assert sub_in["subMinute"] == "45'"
+    assert sub_in["subbedInFor"]["name"] == "Mason Mount"
+
+    assert unused["position"] == "SUB"
+    assert unused["subbedIn"] is False
+    assert unused["subMinute"] is None
 
 
 def test_get_standings_parses_2026_27_table():
@@ -233,3 +331,59 @@ def test_football_home_and_detail_routes_with_espn(client):
         res_rat = client.get("/api/matches/espn-epl-401879202/ratings?sport=football")
         assert res_rat.status_code == 200
         assert "espn-p-382839" in res_rat.get_json()["players"]
+
+
+def test_espn_scoreboard_does_not_cache_empty_on_transient_error():
+    local_cache = Cache()
+    with patch.object(espn_soccer, "_fetch_scoreboard_raw", return_value={}):
+        empty = espn_soccer.get_league_scoreboard("epl", cache_obj=local_cache)
+    assert empty == []
+    assert local_cache.get("espn:soccer:epl:slate_v1") is None
+
+    # Warm with real games, then simulate transient ESPN outage
+    with patch.object(espn_soccer, "_fetch_scoreboard_raw", return_value=SAMPLE_SCOREBOARD):
+        seeded = espn_soccer.get_league_scoreboard("epl", cache_obj=local_cache)
+    assert len(seeded) == 1
+
+    # Force soft expiry while still within hard expiry
+    with local_cache.lock:
+        local_cache.store["espn:soccer:epl:slate_v1"]["soft_expiry"] = 0
+
+    with patch.object(espn_soccer, "_fetch_scoreboard_raw", return_value={}):
+        preserved = espn_soccer.get_league_scoreboard("epl", cache_obj=local_cache)
+    assert len(preserved) == 1
+    assert preserved[0]["id"] == "espn-epl-401879202"
+
+
+def test_football_home_preserves_lkg_espn_when_provider_returns_empty(client):
+    from backend.core.cache import cache as app_cache
+
+    game = espn_soccer._format_scoreboard_event(SAMPLE_SCOREBOARD["events"][0], "epl")
+    standings = {
+        "league": {"slug": "epl", "name": "Premier League", "season": "2026-27"},
+        "zones": [],
+        "standings": [{"rank": 1, "teamSlug": "arsenal", "team": "Arsenal", "pts": 37, "mp": 16, "gd": 14}],
+        "season": "2026-27",
+        "dataSource": "espn",
+    }
+
+    app_cache.store.pop("football:espn:home:epl", None)
+    app_cache.store.pop("football:espn:home:lkg:epl", None)
+
+    with patch.object(espn_soccer, "is_live_api_enabled", return_value=True), \
+         patch.object(espn_soccer, "get_league_scoreboard", return_value=[game]), \
+         patch.object(espn_soccer, "get_standings", return_value=standings):
+        first = client.get("/api/football/home?league=epl").get_json()
+    assert first["dataSource"] == "espn"
+    assert first["current"][0]["id"] == "espn-epl-401879202"
+
+    # Drop primary key to simulate hard expiry, then return [] from ESPN
+    app_cache.store.pop("football:espn:home:epl", None)
+    with patch.object(espn_soccer, "is_live_api_enabled", return_value=True), \
+         patch.object(espn_soccer, "get_league_scoreboard", return_value=[]):
+        second = client.get("/api/football/home?league=epl").get_json()
+    assert second["dataSource"] == "espn"
+    assert second["current"][0]["id"] == "espn-epl-401879202"
+
+    app_cache.store.pop("football:espn:home:epl", None)
+    app_cache.store.pop("football:espn:home:lkg:epl", None)

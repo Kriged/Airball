@@ -889,6 +889,14 @@ def register_routes(app, cache):
                     print(f"[FOOTBALL] ESPN error on /home for {league_slug}: {e}")
                     real_league_games = []
 
+            if espn_on and not real_league_games:
+                # Preserve last-known-good live payload instead of replacing real games with mock samples.
+                if cache is not None:
+                    lkg = cache.get(f'football:espn:home:lkg:{league_slug}')
+                    if isinstance(lkg, dict) and lkg.get('dataSource') == 'espn':
+                        return lkg
+                return None
+
             raw_league_games = [g for g in GAMES if _extract_game_league(g) == league_slug]
 
             if real_league_games:
@@ -947,7 +955,7 @@ def register_routes(app, cache):
             mini_standings = (table_entry.get('standings') or [])[:6]
             top_performers = _compute_top_performers(league_slug, raw_league_games, cache=cache, limit=6)
 
-            return {
+            payload = {
                 'league': (live_standings or {}).get('league') or league_meta,
                 'leagues': {
                     'domestic': LEAGUES.get('domestic', []),
@@ -961,6 +969,44 @@ def register_routes(app, cache):
                 'standingsSource': (live_standings or {}).get('dataSource', 'mock'),
                 'topPerformers': top_performers,
                 'dataSource': data_source,
+            }
+            if data_source == 'espn' and cache is not None and (current or upcoming or recent):
+                cache.set(f'football:espn:home:lkg:{league_slug}', payload, ttl=86400, swr_ttl=604800)
+            return payload
+
+        def _build_mock_home_fallback():
+            raw_league_games = [g for g in GAMES if _extract_game_league(g) == league_slug]
+            hydrated_summaries = [_strip_heavy_fields_for_list(g) for g in raw_league_games]
+            today_str = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+            live_games = [g for g in hydrated_summaries if _normalize_status(g.get('status')) == 'LIVE']
+            upcoming = sorted(
+                [g for g in hydrated_summaries if _normalize_status(g.get('status')) == 'UPCOMING'],
+                key=lambda g: str(g.get('isoDate') or ''),
+            )
+            recent = sorted(
+                [g for g in hydrated_summaries if _normalize_status(g.get('status')) == 'FINAL'],
+                key=lambda g: str(g.get('isoDate') or ''),
+                reverse=True,
+            )
+            current = sorted(live_games, key=lambda g: str(g.get('isoDate') or '')) if live_games else sorted(
+                [g for g in hydrated_summaries if g.get('date') == today_str and _normalize_status(g.get('status')) != 'FINAL'],
+                key=lambda g: str(g.get('isoDate') or ''),
+            )
+            table_entry = STANDINGS.get(league_slug) or {}
+            return {
+                'league': league_meta,
+                'leagues': {
+                    'domestic': LEAGUES.get('domestic', []),
+                    'europe': LEAGUES.get('europe', []),
+                },
+                'current': current,
+                'upcoming': upcoming[:20],
+                'recent': recent[:30],
+                'miniStandings': (table_entry.get('standings') or [])[:6],
+                'standingsSeason': None,
+                'standingsSource': 'mock',
+                'topPerformers': _compute_top_performers(league_slug, raw_league_games, cache=cache, limit=6),
+                'dataSource': 'mock',
             }
 
         def _home_ttl_resolver(payload):
@@ -981,6 +1027,8 @@ def register_routes(app, cache):
                 swr_ttl=espn_soccer.SCOREBOARD_IDLE_SWR,
                 ttl_resolver=_home_ttl_resolver,
             )
+            if data is None:
+                data = cache.get(f'football:espn:home:lkg:{league_slug}') or _build_mock_home_fallback()
             return jsonify(data)
         return jsonify(_compute_home())
 
@@ -1009,7 +1057,15 @@ def register_routes(app, cache):
                     teams_by_slug=TEAMS_BY_SLUG,
                 )
                 if real_games:
+                    if cache is not None and not parsed_date:
+                        cache.set(f'football:espn:games:lkg:{target_slug}', real_games, ttl=86400, swr_ttl=604800)
                     return jsonify(real_games)
+                if cache is not None and not parsed_date:
+                    lkg_games = cache.get(f'football:espn:games:lkg:{target_slug}')
+                    if lkg_games:
+                        if norm_status:
+                            lkg_games = [g for g in lkg_games if _normalize_status(g.get('status')) == norm_status]
+                        return jsonify(lkg_games)
             except Exception as e:
                 print(f"[FOOTBALL] ESPN error on /games/today: {e}")
 
@@ -1059,7 +1115,15 @@ def register_routes(app, cache):
                 if norm_status:
                     real_games = [g for g in real_games if _normalize_status(g.get('status')) == norm_status]
                 if real_games:
+                    if cache is not None and not parsed_date:
+                        cache.set(f'football:espn:games:lkg:{target_slug}', real_games, ttl=86400, swr_ttl=604800)
                     return jsonify(real_games)
+                if cache is not None and not parsed_date:
+                    lkg_games = cache.get(f'football:espn:games:lkg:{target_slug}')
+                    if lkg_games:
+                        if norm_status:
+                            lkg_games = [g for g in lkg_games if _normalize_status(g.get('status')) == norm_status]
+                        return jsonify(lkg_games)
             except Exception as e:
                 print(f"[FOOTBALL] ESPN error on /games: {e}")
 

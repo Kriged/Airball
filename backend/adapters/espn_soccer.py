@@ -20,6 +20,9 @@ from backend.core.provider_client import ProviderUnavailableError, session
 
 ESPN_SITE_SOCCER = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 ESPN_V2_SOCCER = "https://site.api.espn.com/apis/v2/sports/soccer"
+ESPN_CORE_SOCCER = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
+
+KIT_CLASH_DISTANCE_THRESHOLD = 115.0
 
 GAME_ID_PREFIX = "espn-"
 
@@ -90,6 +93,8 @@ _POS_MAP: dict[str, str] = {
     "FORWARD": "FWD",
     "STRIKER": "FWD",
     "ATTACKER": "FWD",
+    "SUB": "SUB",
+    "SUBSTITUTE": "SUB",
 }
 
 
@@ -136,11 +141,120 @@ def _extract_logo(team_obj: dict[str, Any]) -> str:
     return ""
 
 
-def _extract_color(team_obj: dict[str, Any], fallback: str = "#408a71") -> str:
-    raw = str(team_obj.get("color") or "").strip().lstrip("#")
-    if len(raw) == 6 and all(c in "0123456789abcdefABCDEF" for c in raw):
-        return f"#{raw}"
-    return fallback
+def _normalize_hex(raw: Any) -> Optional[str]:
+    text = str(raw or "").strip().lstrip("#")
+    if len(text) == 6 and all(c in "0123456789abcdefABCDEF" for c in text):
+        return f"#{text.lower()}"
+    return None
+
+
+def _extract_color(team_obj: dict[str, Any], fallback: str = "#408a71", field: str = "color") -> str:
+    return _normalize_hex(team_obj.get(field)) or fallback
+
+
+def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    cleaned = hex_color.lstrip("#")
+    return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
+
+
+def _color_distance(c1: Optional[str], c2: Optional[str]) -> float:
+    """Weighted perceptual RGB (redmean) distance between two #rrggbb colors."""
+    n1 = _normalize_hex(c1)
+    n2 = _normalize_hex(c2)
+    if not n1 or not n2:
+        return 999.0
+    r1, g1, b1 = _hex_to_rgb(n1)
+    r2, g2, b2 = _hex_to_rgb(n2)
+    rmean = (r1 + r2) / 2.0
+    dr = r1 - r2
+    dg = g1 - g2
+    db = b1 - b2
+    return ((2.0 + rmean / 256.0) * dr * dr + 4.0 * dg * dg + (2.0 + (255.0 - rmean) / 256.0) * db * db) ** 0.5
+
+
+def _relative_luminance(hex_color: str) -> float:
+    r, g, b = _hex_to_rgb(hex_color)
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+
+
+def _fetch_match_uniforms(espn_code: str, event_id: str) -> dict[str, dict[str, str]]:
+    """Fetch actual match-worn uniform kit colors from ESPN Core API.
+
+    Fails silently to {} so match detail responses stay resilient when ESPN
+    hasn't published uniform data (e.g. upcoming fixtures) or is slow/down.
+    """
+    url = f"{ESPN_CORE_SOCCER}/{espn_code}/events/{event_id}/competitions/{event_id}/competitors"
+    try:
+        resp = session.get(url)
+        if resp.status_code != 200:
+            return {}
+        data = resp.json()
+    except (ProviderUnavailableError, Exception) as e:
+        print(f"[ESPN-SOCCER] Uniform fetch error for {espn_code}/{event_id}: {e}")
+        return {}
+
+    uniforms: dict[str, dict[str, str]] = {}
+    for item in data.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        side = str(item.get("homeAway") or "").lower()
+        if side not in ("home", "away"):
+            continue
+        uni = item.get("uniform")
+        if not isinstance(uni, dict):
+            continue
+        color = _normalize_hex(uni.get("color"))
+        if not color:
+            continue
+        entry: dict[str, str] = {"color": color}
+        uni_type = str(uni.get("type") or "").strip().lower()
+        if uni_type:
+            entry["type"] = uni_type
+        alt_color = _normalize_hex(uni.get("alternateColor"))
+        if alt_color:
+            entry["alternateColor"] = alt_color
+        uniforms[side] = entry
+    return uniforms
+
+
+def _resolve_match_kit_colors(
+    home_color: str,
+    home_alt: str,
+    away_color: str,
+    away_alt: str,
+    uniforms: Optional[dict[str, dict[str, str]]] = None,
+) -> dict[str, str]:
+    """Choose match-worn kit colors with away-kit clash fallback."""
+    uni = uniforms or {}
+    home_uni = uni.get("home") or {}
+    away_uni = uni.get("away") or {}
+
+    home_kit = _normalize_hex(home_uni.get("color")) or _normalize_hex(home_color) or "#408a71"
+    away_kit = _normalize_hex(away_uni.get("color")) or _normalize_hex(away_color) or "#285a48"
+    home_kit_alt = _normalize_hex(home_uni.get("alternateColor")) or _normalize_hex(home_alt) or ""
+    away_kit_alt = _normalize_hex(away_uni.get("alternateColor")) or _normalize_hex(away_alt) or ""
+    home_kit_type = str(home_uni.get("type") or "home")
+    away_kit_type = str(away_uni.get("type") or ("away" if away_uni else "home"))
+
+    # If kits still clash (e.g. missing uniform data on upcoming/mock matches),
+    # switch the away side to its alternate/away color.
+    if _color_distance(home_kit, away_kit) < KIT_CLASH_DISTANCE_THRESHOLD:
+        candidate_alt = _normalize_hex(away_alt) or _normalize_hex(away_uni.get("alternateColor"))
+        if candidate_alt and _color_distance(home_kit, candidate_alt) >= KIT_CLASH_DISTANCE_THRESHOLD:
+            away_kit = candidate_alt
+            away_kit_type = "away"
+        else:
+            away_kit = "#f8fafc" if _relative_luminance(home_kit) < 0.55 else "#1e293b"
+            away_kit_type = "away"
+
+    return {
+        "homeKitColor": home_kit,
+        "homeKitAltColor": home_kit_alt,
+        "homeKitType": home_kit_type,
+        "awayKitColor": away_kit,
+        "awayKitAltColor": away_kit_alt,
+        "awayKitType": away_kit_type,
+    }
 
 
 def _extract_abbr(team_obj: dict[str, Any], display_name: str) -> str:
@@ -296,6 +410,12 @@ def _format_scoreboard_event(
     season_slug = str(season_obj.get("slug") or "")
     league_label = LEAGUE_NAMES.get(league_slug, league_slug.upper())
 
+    home_color = _extract_color(home_t, "#408a71")
+    away_color = _extract_color(away_t, "#285a48")
+    home_alt = _extract_color(home_t, "", field="alternateColor")
+    away_alt = _extract_color(away_t, "", field="alternateColor")
+    kits = _resolve_match_kit_colors(home_color, home_alt, away_color, away_alt)
+
     return {
         "id": f"{GAME_ID_PREFIX}{league_slug}-{ev.get('id')}",
         "espnId": str(ev.get("id")),
@@ -318,7 +438,11 @@ def _format_scoreboard_event(
         "homeAbbr": _extract_abbr(home_t, home_name),
         "homeSlug": _resolve_team_slug_match(home_name, teams_by_slug),
         "homeLogo": _extract_logo(home_t),
-        "homeColor": _extract_color(home_t, "#408a71"),
+        "homeColor": home_color,
+        "homeAltColor": home_alt,
+        "homeKitColor": kits["homeKitColor"],
+        "homeKitAltColor": kits["homeKitAltColor"],
+        "homeKitType": kits["homeKitType"],
         "homeScore": home_score,
         "awayId": str(away_t.get("id") or ""),
         "away": away_name,
@@ -326,7 +450,11 @@ def _format_scoreboard_event(
         "awayAbbr": _extract_abbr(away_t, away_name),
         "awaySlug": _resolve_team_slug_match(away_name, teams_by_slug),
         "awayLogo": _extract_logo(away_t),
-        "awayColor": _extract_color(away_t, "#285a48"),
+        "awayColor": away_color,
+        "awayAltColor": away_alt,
+        "awayKitColor": kits["awayKitColor"],
+        "awayKitAltColor": kits["awayKitAltColor"],
+        "awayKitType": kits["awayKitType"],
         "awayScore": away_score,
         "goals": goals_list,
     }
@@ -380,6 +508,8 @@ def get_league_scoreboard(
 
         def _compute_date():
             raw = _fetch_scoreboard_raw(espn_code, clean_date)
+            if not raw:
+                return None
             out = []
             for ev in raw.get("events") or []:
                 norm = _format_scoreboard_event(ev, slug, teams_by_slug=teams_by_slug)
@@ -408,8 +538,10 @@ def get_league_scoreboard(
     # Windowed league slate: default + closest past/upcoming matchdays from ESPN calendar
     cache_key = f"espn:soccer:{slug}:slate_v1"
 
-    def _compute_slate() -> list[dict[str, Any]]:
+    def _compute_slate() -> Optional[list[dict[str, Any]]]:
         default_raw = _fetch_scoreboard_raw(espn_code)
+        if not default_raw:
+            return None
         events_by_id: dict[str, dict[str, Any]] = {}
 
         for ev in default_raw.get("events") or []:
@@ -441,6 +573,8 @@ def get_league_scoreboard(
                             events_by_id[norm["id"]] = norm
 
         merged = list(events_by_id.values())
+        if not merged:
+            return None
         merged.sort(key=lambda g: str(g.get("isoDate") or ""))
         return merged
 
@@ -520,6 +654,21 @@ def _normalize_boxscore_stats(
     return out
 
 
+def _extract_sub_partner(raw_partner: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(raw_partner, dict):
+        return None
+    athlete = raw_partner.get("athlete") if isinstance(raw_partner.get("athlete"), dict) else {}
+    raw_pid = athlete.get("id")
+    name = str(athlete.get("displayName") or athlete.get("fullName") or "").strip()
+    if not name and not raw_pid:
+        return None
+    return {
+        "id": f"espn-p-{raw_pid}" if raw_pid else f"espn-p-{_slugify(name)}",
+        "name": name,
+        "number": str(raw_partner.get("jersey") or "").strip(),
+    }
+
+
 def _normalize_rosters(
     rosters: Any,
     home_team_id: str,
@@ -553,15 +702,21 @@ def _normalize_rosters(
             pid = f"espn-p-{raw_pid}" if raw_pid else f"espn-p-{_slugify(name)}"
             pos_obj = entry.get("position") or {}
             pos_raw = str(pos_obj.get("abbreviation") or pos_obj.get("displayName") or "").strip().upper()
-            pos = _POS_MAP.get(pos_raw, "MID")
-            detailed_pos = pos_raw if pos_raw else pos
             is_starter = bool(entry.get("starter"))
+            if pos_raw in ("SUB", "SUBSTITUTE") or (not pos_raw and not is_starter):
+                pos = "SUB"
+                detailed_pos = "SUB"
+            else:
+                base_token = pos_raw.split("-", 1)[0]
+                pos = _POS_MAP.get(pos_raw) or _POS_MAP.get(base_token) or "MID"
+                detailed_pos = pos_raw if pos_raw else pos
 
-            # Pull quick player stats (goals, assists, cards) from stats & plays arrays
+            # Pull quick player stats (goals, assists, cards, substitution minute) from stats & plays arrays
             goals = 0
             assists = 0
             yellow = 0
             red = 0
+            sub_minute: Optional[str] = None
             for st in entry.get("stats") or []:
                 sname = str(st.get("name") or "").lower()
                 sval = _parse_stat_num(st.get("displayValue") or st.get("value")) or 0
@@ -576,7 +731,21 @@ def _normalize_rosters(
                     yellow += 1
                 if pl.get("redCard"):
                     red += 1
+                if pl.get("substitution") and not sub_minute:
+                    clk = str((pl.get("clock") or {}).get("displayValue") or "").strip()
+                    if clk:
+                        sub_minute = clk
 
+            subbed_in = bool(entry.get("subbedIn"))
+            subbed_out = bool(entry.get("subbedOut"))
+            subbed_in_for = _extract_sub_partner(entry.get("subbedInFor"))
+            subbed_out_for = _extract_sub_partner(entry.get("subbedOutFor"))
+            if subbed_in_for and not subbed_in:
+                subbed_in = True
+            if subbed_out_for and not subbed_out:
+                subbed_out = True
+
+            formation_place = entry.get("formationPlace")
             player_row = {
                 "id": pid,
                 "player_id": pid,
@@ -585,6 +754,7 @@ def _normalize_rosters(
                 "position": pos,
                 "pos": pos,
                 "detailedPos": detailed_pos,
+                "formationPlace": str(formation_place).strip() if formation_place not in (None, "", "0", 0) else None,
                 "team_id": team_id_ref,
                 "is_starter": is_starter,
                 "isStarter": is_starter,
@@ -592,6 +762,11 @@ def _normalize_rosters(
                 "assists": assists,
                 "yellowCards": yellow,
                 "redCards": red,
+                "subbedIn": subbed_in,
+                "subbedOut": subbed_out,
+                "subMinute": sub_minute,
+                "subbedInFor": subbed_in_for,
+                "subbedOutFor": subbed_out_for,
             }
             if is_starter:
                 starters.append(player_row)
@@ -604,6 +779,41 @@ def _normalize_rosters(
             "bench": bench,
         }
     return out
+
+
+def _enrich_lineups_from_events(lineups: dict[str, dict[str, Any]], events: list[dict[str, Any]]) -> None:
+    """Backfill subbedIn/subbedOut metadata from normalized substitution events when missing."""
+    for ev in events:
+        if ev.get("type") != "substitution":
+            continue
+        side = ev.get("team")
+        if side not in ("home", "away"):
+            continue
+        side_data = lineups.get(side)
+        if not isinstance(side_data, dict):
+            continue
+        ev_min = ev.get("minute")
+        sub_min = f"{ev_min}'" if ev_min not in (None, "") else None
+        p_in_id = ev.get("playerInId") or ev.get("playerId")
+        p_in_name = ev.get("playerIn") or ev.get("player") or ""
+        p_out_id = ev.get("playerOutId") or ev.get("assistId")
+        p_out_name = ev.get("playerOut") or ev.get("assist") or ""
+
+        for p in side_data.get("bench") or []:
+            if (p_in_id and p.get("id") == p_in_id) or (p_in_name and p.get("name") == p_in_name):
+                p["subbedIn"] = True
+                if sub_min and not p.get("subMinute"):
+                    p["subMinute"] = sub_min
+                if (p_out_id or p_out_name) and not p.get("subbedInFor"):
+                    p["subbedInFor"] = {"id": p_out_id or "", "name": p_out_name, "number": ""}
+
+        for p in side_data.get("starters") or []:
+            if (p_out_id and p.get("id") == p_out_id) or (p_out_name and p.get("name") == p_out_name):
+                p["subbedOut"] = True
+                if sub_min and not p.get("subMinute"):
+                    p["subMinute"] = sub_min
+                if (p_in_id or p_in_name) and not p.get("subbedOutFor"):
+                    p["subbedOutFor"] = {"id": p_in_id or "", "name": p_in_name, "number": ""}
 
 
 def _normalize_key_events(
@@ -706,11 +916,11 @@ def _normalize_key_events(
             })
         elif "substitution" in type_text or "sub" in type_slug:
             ev_type = "substitution"
-            detail = str(ev.get("shortText") or detail)
+            detail = f"{player_name} on for {assist_name}" if assist_name else str(ev.get("text") or ev.get("shortText") or detail)
         else:
             continue
 
-        events.append({
+        ev_obj: dict[str, Any] = {
             "minute": minute,
             "type": ev_type,
             "team": side,
@@ -719,10 +929,17 @@ def _normalize_key_events(
             "player": player_name,
             "playerId": player_id,
             "assist": assist_name,
+            "assistId": assist_id,
             "detail": detail,
             "scoreHome": score_home,
             "scoreAway": score_away,
-        })
+        }
+        if ev_type == "substitution":
+            ev_obj["playerIn"] = player_name
+            ev_obj["playerInId"] = player_id
+            ev_obj["playerOut"] = assist_name
+            ev_obj["playerOutId"] = assist_id
+        events.append(ev_obj)
 
     return events, goals, cir_events
 
@@ -739,7 +956,7 @@ def get_game_detail(
         return None
     espn_code = LEAGUE_SLUG_TO_ESPN[league_slug]
 
-    final_key = f"espn:soccer:final_game:{game_id}"
+    final_key = f"espn:soccer:final_game:v3:{game_id}"
     if cache_obj is not None:
         cached_final = cache_obj.get(final_key)
         if cached_final is not None:
@@ -798,7 +1015,15 @@ def get_game_detail(
             away_slug,
         )
         lineups = _normalize_rosters(raw.get("rosters") or [], home_id, away_id)
+        _enrich_lineups_from_events(lineups, events)
         stats = _normalize_boxscore_stats(raw.get("boxscore") or {}, home_id)
+
+        home_color = _extract_color(home_t, "#408a71")
+        away_color = _extract_color(away_t, "#285a48")
+        home_alt = _extract_color(home_t, "", field="alternateColor")
+        away_alt = _extract_color(away_t, "", field="alternateColor")
+        uniforms = _fetch_match_uniforms(espn_code, event_id)
+        kits = _resolve_match_kit_colors(home_color, home_alt, away_color, away_alt, uniforms=uniforms)
 
         detail: dict[str, Any] = {
             "id": game_id,
@@ -821,7 +1046,11 @@ def get_game_detail(
             "homeAbbr": home_abbr,
             "homeSlug": home_slug,
             "homeLogo": _extract_logo(home_t),
-            "homeColor": _extract_color(home_t, "#408a71"),
+            "homeColor": home_color,
+            "homeAltColor": home_alt,
+            "homeKitColor": kits["homeKitColor"],
+            "homeKitAltColor": kits["homeKitAltColor"],
+            "homeKitType": kits["homeKitType"],
             "homeScore": home_score,
             "awayId": away_id,
             "away": away_name,
@@ -829,7 +1058,11 @@ def get_game_detail(
             "awayAbbr": away_abbr,
             "awaySlug": away_slug,
             "awayLogo": _extract_logo(away_t),
-            "awayColor": _extract_color(away_t, "#285a48"),
+            "awayColor": away_color,
+            "awayAltColor": away_alt,
+            "awayKitColor": kits["awayKitColor"],
+            "awayKitAltColor": kits["awayKitAltColor"],
+            "awayKitType": kits["awayKitType"],
             "awayScore": away_score,
             "events": events,
             "goals": goals,
@@ -844,7 +1077,7 @@ def get_game_detail(
 
     if cache_obj is not None:
         return cache_obj.get_with_swr(
-            f"espn:soccer:game_detail:{game_id}",
+            f"espn:soccer:game_detail:v3:{game_id}",
             _compute,
             ttl=DETAIL_LIVE_TTL,
             swr_ttl=DETAIL_LIVE_SWR,

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
-import { cachedResponseFetch, getCached, setCached, getSportCacheKey } from '../../utils/cache';
+import { cachedResponseFetch, getCached, setCached, peekCachedFetch, getSportCacheKey } from '../../utils/cache';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
 import './UFC.css';
 
@@ -220,9 +220,12 @@ function RankedFighterRow({ fighter, championId = null, showCompareVsChamp = fal
 function UFCRankings() {
   const [rankings, setRankings] = useState(() => {
     const c = getCached(CACHE_KEY, CACHE_TTL_MS);
-    return c ? c.data : {};
+    if (c) return c.data;
+    return peekCachedFetch('/api/ufc/rankings') || {};
   });
-  const [loading, setLoading] = useState(() => !getCached(CACHE_KEY, CACHE_TTL_MS));
+  const [loading, setLoading] = useState(
+    () => !getCached(CACHE_KEY, CACHE_TTL_MS) && !peekCachedFetch('/api/ufc/rankings')
+  );
   const [gender, setGender] = useState('men');
   const [selectedWeightByGender, setSelectedWeightByGender] = useState({
     men: 'Lightweight',
@@ -324,7 +327,7 @@ function UFCRankings() {
       title="UFC Rankings"
       subtitle="Official Pound-for-Pound & Weight-Class Rankings"
       icon="📋"
-      accentColor="#C4A747"
+      accentColor="#ff0000"
       bannerImage="/images/standings.png"
     >
       <div className="ufc-rankings-shell">

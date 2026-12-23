@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
@@ -174,6 +174,10 @@ function FootballGames() {
     const cached = getCached(getLeagueCacheKey('epl'), GAMES_CACHE_TTL_MS);
     return cached && Array.isArray(cached.data) ? { epl: cached.data } : {};
   });
+  const gamesByLeagueRef = useRef(gamesByLeague);
+  useEffect(() => {
+    gamesByLeagueRef.current = gamesByLeague;
+  }, [gamesByLeague]);
   const [errorByLeague, setErrorByLeague] = useState({});
   const [loadingLeague, setLoadingLeague] = useState(() => {
     const cached = getCached(getLeagueCacheKey('epl'), GAMES_CACHE_TTL_MS);
@@ -204,9 +208,14 @@ function FootballGames() {
           throw new Error(data.error);
         }
         const list = extractGamesList(data);
-        setGamesByLeague((prev) => ({ ...prev, [activeLeague]: list }));
+        const existing = gamesByLeagueRef.current[activeLeague];
+        const existingIsReal = Array.isArray(existing) && existing.some((g) => g?.dataSource && g.dataSource !== 'mock');
+        const nextIsMockOnly = list.length === 0 || list.every((g) => g?.dataSource === 'mock');
+        if (!(existingIsReal && nextIsMockOnly)) {
+          setGamesByLeague((prev) => ({ ...prev, [activeLeague]: list }));
+          setCached(cacheKey, list);
+        }
         setErrorByLeague((prev) => ({ ...prev, [activeLeague]: null }));
-        setCached(cacheKey, list);
         setLastUpdated(new Date());
         setLoadingLeague((cur) => (cur === activeLeague ? null : cur));
       })

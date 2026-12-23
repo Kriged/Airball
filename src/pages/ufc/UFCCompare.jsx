@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState, { LoadingSpinner } from '../../components/LoadingState';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
-import { cachedResponseFetch } from '../../utils/cache';
+import { cachedResponseFetch, peekCachedFetch } from '../../utils/cache';
 import './UFC.css';
 
 const DEFAULT_FIGHTER_1 = 'conor-mcgregor';
@@ -33,23 +33,36 @@ function FighterAvatar({ name }) {
   );
 }
 
+const FIGHTERS_URL = '/api/ufc/fighters?limit=100&sort_by=wins';
+
 function UFCCompare() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fighter1Id = searchParams.get('f1') || searchParams.get('fighter1') || DEFAULT_FIGHTER_1;
   const fighter2Id = searchParams.get('f2') || searchParams.get('fighter2') || DEFAULT_FIGHTER_2;
 
-  const [comparison, setComparison] = useState(null);
-  const [loadedPair, setLoadedPair] = useState(null);
-  const [allFighters, setAllFighters] = useState([]);
-  const [fightersLoading, setFightersLoading] = useState(true);
-
   const currentPair = `${fighter1Id}::${fighter2Id}`;
-  const loading = loadedPair !== currentPair;
+  const compareUrl = `/api/ufc/fighters/compare?fighter1=${encodeURIComponent(fighter1Id)}&fighter2=${encodeURIComponent(fighter2Id)}`;
+
+  const [comparison, setComparison] = useState(() => peekCachedFetch(compareUrl));
+  const [loadedPair, setLoadedPair] = useState(() => (peekCachedFetch(compareUrl) ? currentPair : null));
+  const [allFighters, setAllFighters] = useState(() => {
+    const cached = peekCachedFetch(FIGHTERS_URL);
+    return Array.isArray(cached) ? cached : (cached?.data || []);
+  });
+  const [fightersLoading, setFightersLoading] = useState(() => {
+    const cached = peekCachedFetch(FIGHTERS_URL);
+    const list = Array.isArray(cached) ? cached : (cached?.data || []);
+    return list.length === 0;
+  });
+
+  const cachedComparison = loadedPair === currentPair ? comparison : peekCachedFetch(compareUrl);
+  const loading = loadedPair !== currentPair && !cachedComparison;
+  const activeComparison = cachedComparison;
 
   // Load fighter dropdown options
   useEffect(() => {
     let cancelled = false;
-    cachedResponseFetch('/api/ufc/fighters?limit=200&sort_by=wins')
+    cachedResponseFetch(FIGHTERS_URL)
       .then(r => r.ok ? r.json() : [])
       .then(d => {
         if (cancelled) return;
@@ -69,7 +82,7 @@ function UFCCompare() {
     let cancelled = false;
     const pairKey = `${fighter1Id}::${fighter2Id}`;
 
-    cachedResponseFetch(`/api/ufc/fighters/compare?fighter1=${encodeURIComponent(fighter1Id)}&fighter2=${encodeURIComponent(fighter2Id)}`)
+    cachedResponseFetch(compareUrl)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
@@ -88,10 +101,26 @@ function UFCCompare() {
       });
 
     return () => { cancelled = true; };
-  }, [fighter1Id, fighter2Id]);
+  }, [fighter1Id, fighter2Id, compareUrl]);
 
   const handleSelectMatchup = (f1, f2) => {
     setSearchParams({ f1, f2 });
+  };
+
+  const handleSwapFighters = () => {
+    setSearchParams({ f1: fighter2Id, f2: fighter1Id });
+  };
+
+  const handleRandomMatchup = () => {
+    if (allFighters.length < 2) {
+      const pick = FEATURED_MATCHUPS[Math.floor(Math.random() * FEATURED_MATCHUPS.length)];
+      setSearchParams({ f1: pick.f1, f2: pick.f2 });
+      return;
+    }
+    const i1 = Math.floor(Math.random() * allFighters.length);
+    let i2 = Math.floor(Math.random() * allFighters.length);
+    if (i2 === i1) i2 = (i1 + 1) % allFighters.length;
+    setSearchParams({ f1: allFighters[i1].id, f2: allFighters[i2].id });
   };
 
   const statMetrics = [
@@ -105,17 +134,17 @@ function UFCCompare() {
     { key: 'sub_avg', label: 'Submission Avg', isHigherBetter: true, format: (v) => Number(v).toFixed(2) },
   ];
 
-  const f1 = comparison?.fighter1;
-  const f2 = comparison?.fighter2;
-  const stats = comparison?.stats_comparison || {};
-  const advantages = comparison?.advantages || { fighter1: [], fighter2: [] };
+  const f1 = activeComparison?.fighter1;
+  const f2 = activeComparison?.fighter2;
+  const stats = activeComparison?.stats_comparison || {};
+  const advantages = activeComparison?.advantages || { fighter1: [], fighter2: [] };
 
   return (
     <PageLayout
       title="UFC Fighter Comparison"
       subtitle="Head-to-head Tale of the Tape and advantage analysis"
       icon="⚔️"
-      accentColor="#D20A0A"
+      accentColor="#ff0000"
       bannerImage="/images/standings.png"
     >
       {/* Featured Matchups Quick Bar */}
@@ -123,7 +152,7 @@ function UFCCompare() {
         <span style={{ fontSize: '0.78rem', color: 'var(--court-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: '10px' }}>
           Featured Matchups:
         </span>
-        <div className="ufc-compare-featured" style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
+        <div className="ufc-compare-featured" style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px', alignItems: 'center' }}>
           {FEATURED_MATCHUPS.map(m => (
             <button
               key={m.label}
@@ -134,6 +163,14 @@ function UFCCompare() {
               {m.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="ufc-center-next-pill"
+            onClick={handleRandomMatchup}
+            title="Pick a random head-to-head matchup"
+          >
+            Random Matchup
+          </button>
         </div>
       </div>
 
@@ -164,9 +201,15 @@ function UFCCompare() {
           </select>
         </div>
 
-        <div style={{ fontWeight: 800, fontSize: '0.85rem', color: '#737373', marginTop: '14px' }}>
-          VS
-        </div>
+        <button
+          type="button"
+          className="ufc-compare-swap-btn"
+          onClick={handleSwapFighters}
+          title="Swap fighters"
+          aria-label="Swap Fighter 1 and Fighter 2"
+        >
+          ⇄
+        </button>
 
         <div style={{ flex: 1 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
@@ -196,7 +239,7 @@ function UFCCompare() {
 
       {loading ? (
         <LoadingState variant="compare" count={6} label="Comparing fighters..." />
-      ) : comparison && f1 && f2 ? (
+      ) : activeComparison && f1 && f2 ? (
         <div className="ufc-compare-container">
           {/* Side-by-Side Cards */}
           <div className="ufc-compare-header">
@@ -290,29 +333,29 @@ function UFCCompare() {
 
               return (
                 <div className="ufc-stat-comparison-row" key={m.key}>
-                  <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: f1IsBetter ? 900 : 500, color: f1IsBetter ? '#52c41a' : '#a3a3a3' }}>
+                  <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: f1IsBetter ? 900 : 500, color: f1IsBetter ? 'var(--theme-win)' : 'var(--theme-text-secondary)' }}>
                     {m.format(v1)}
                   </div>
 
                   <div className="ufc-bar-wrapper">
                     <div
                       className="ufc-bar-fill-left"
-                      style={{ width: `${f1Width}%`, background: f1IsBetter ? '#52c41a' : '#444' }}
+                      style={{ width: `${f1Width}%`, background: f1IsBetter ? 'var(--theme-accent)' : 'var(--theme-subtle)' }}
                     />
                   </div>
 
-                  <div style={{ textAlign: 'center', fontSize: '0.75rem', fontWeight: 700, color: '#e5e5e5' }}>
+                  <div style={{ textAlign: 'center', fontSize: '0.75rem', fontWeight: 700, color: 'var(--theme-text)' }}>
                     {m.label}
                   </div>
 
                   <div className="ufc-bar-wrapper">
                     <div
                       className="ufc-bar-fill-right"
-                      style={{ width: `${f2Width}%`, background: f2IsBetter ? '#52c41a' : '#444' }}
+                      style={{ width: `${f2Width}%`, background: f2IsBetter ? 'var(--theme-accent-soft)' : 'var(--theme-subtle)' }}
                     />
                   </div>
 
-                  <div style={{ textAlign: 'left', fontFamily: 'var(--font-mono)', fontWeight: f2IsBetter ? 900 : 500, color: f2IsBetter ? '#52c41a' : '#a3a3a3' }}>
+                  <div style={{ textAlign: 'left', fontFamily: 'var(--font-mono)', fontWeight: f2IsBetter ? 900 : 500, color: f2IsBetter ? 'var(--theme-win)' : 'var(--theme-text-secondary)' }}>
                     {m.format(v2)}
                   </div>
                 </div>

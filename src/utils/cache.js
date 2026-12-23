@@ -4,31 +4,60 @@
  */
 
 const memoryCache = new Map();
+const apiMemoryCache = new Map();
 const inFlightRequests = new Map();
 const API_CACHE_PREFIX = 'airball_cache:';
 export const MEMORY_TTL_MS = 30_000;
 
 function readPersistentCache(url) {
+  if (apiMemoryCache.has(url)) {
+    return apiMemoryCache.get(url);
+  }
   try {
     const raw = localStorage.getItem(`${API_CACHE_PREFIX}${url}`);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      apiMemoryCache.set(url, parsed);
+    }
+    return parsed;
   } catch {
     return null;
   }
 }
 
 function writePersistentCache(url, data) {
+  const entry = { timestamp: Date.now(), data };
+  apiMemoryCache.set(url, entry);
   try {
-    localStorage.setItem(`${API_CACHE_PREFIX}${url}`, JSON.stringify({ timestamp: Date.now(), data }));
+    localStorage.setItem(`${API_CACHE_PREFIX}${url}`, JSON.stringify(entry));
   } catch {
     // Storage is an optional resilience layer; quota/privacy errors are harmless.
   }
 }
 
+/**
+ * Synchronously peek at cached API data (memory first, then localStorage).
+ */
+export function peekCachedFetch(url, { validate } = {}) {
+  const entry = readPersistentCache(url);
+  if (!entry || entry.data === undefined) return null;
+  if (validate && !validate(entry.data)) return null;
+  return entry.data;
+}
+
 function isFallbackPayload(data) {
   return Boolean(data && typeof data === 'object' && (
-    data.fallback || data.rate_limited || data.quota_exhausted || data.error
+    data.fallback || data.rate_limited || data.quota_exhausted || data.error || data.dataSource === 'mock'
   ));
+}
+
+function isRealNonMockPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (Array.isArray(data)) {
+    return data.length > 0 && data.some((item) => item?.dataSource && item.dataSource !== 'mock');
+  }
+  return Boolean(data.dataSource && data.dataSource !== 'mock');
 }
 
 /**
@@ -41,7 +70,7 @@ export async function cachedFetch(url, options = {}) {
   const rawCached = readPersistentCache(url);
   const cached = rawCached && (!validate || validate(rawCached.data)) ? rawCached : null;
 
-  if (!force && cached && Date.now() - cached.timestamp < MEMORY_TTL_MS) {
+  if (!force && cached && !isFallbackPayload(cached.data) && Date.now() - cached.timestamp < MEMORY_TTL_MS) {
     return cached.data;
   }
   if (inFlightRequests.has(url)) {
@@ -61,7 +90,12 @@ export async function cachedFetch(url, options = {}) {
         throw error;
       }
       const data = await response.json();
-      if (isFallbackPayload(data) && cached?.data) return cached.data;
+      if (isFallbackPayload(data) && cached?.data && (!Array.isArray(data) || isRealNonMockPayload(cached.data))) {
+        return isRealNonMockPayload(cached.data) || !isFallbackPayload(cached.data) ? cached.data : data;
+      }
+      if (Array.isArray(data) && data.length > 0 && data.every((item) => item?.dataSource === 'mock') && isRealNonMockPayload(cached?.data)) {
+        return cached.data;
+      }
       if (!validate || validate(data)) {
         writePersistentCache(url, data);
       }
@@ -141,7 +175,9 @@ export function setCached(key, data) {
 export function clearCache(key) {
   if (key) {
     memoryCache.delete(key);
+    apiMemoryCache.delete(key);
   } else {
     memoryCache.clear();
+    apiMemoryCache.clear();
   }
 }

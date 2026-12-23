@@ -1,10 +1,23 @@
-import { useState, useCallback, useMemo } from 'react';
-import { cachedFetch } from '../../utils/cache';
+import { useState, useCallback, useMemo, useRef } from 'react';
+import { cachedFetch, peekCachedFetch } from '../../utils/cache';
 import { useSportPolling } from '../../utils/polling';
 import UFCDateStrip from '../../components/ufc/UFCDateStrip';
 import UFCFightCard from '../../components/ufc/UFCFightCard';
 import UFCMatchupModal from '../../components/ufc/UFCMatchupModal';
 import './UFC.css';
+
+const CALENDAR_URL = '/api/ufc/calendar';
+
+function buildMatchupUrl(bout) {
+  const f1 = bout?.fighter1 || {};
+  const f2 = bout?.fighter2 || {};
+  const params = new URLSearchParams();
+  if (f1.id) params.set('f1_id', f1.id);
+  if (f1.name) params.set('f1_name', f1.name);
+  if (f2.id) params.set('f2_id', f2.id);
+  if (f2.name) params.set('f2_name', f2.name);
+  return `/api/ufc/matchup?${params.toString()}`;
+}
 
 function normalizeCalendarResponse(payload) {
   if (!payload) return { events: [], defaultEventId: null };
@@ -32,13 +45,17 @@ function getEventTimestamp(ev) {
 }
 
 function UFCHome() {
-  const [calendar, setCalendar] = useState({ events: [], defaultEventId: null });
+  const [calendar, setCalendar] = useState(() => {
+    const cached = peekCachedFetch(CALENDAR_URL);
+    return cached ? normalizeCalendarResponse(cached) : { events: [], defaultEventId: null };
+  });
   const [userSelectedId, setUserSelectedId] = useState(null);
   const [rangeFilter, setRangeFilter] = useState('all');
   const [selectedMatchup, setSelectedMatchup] = useState(null);
   const [referenceNow, setReferenceNow] = useState(() => Date.now());
+  const prefetchedMatchupsRef = useRef(new Set());
 
-  const fetchCalendar = useCallback(() => cachedFetch('/api/ufc/calendar'), []);
+  const fetchCalendar = useCallback(() => cachedFetch(CALENDAR_URL), []);
 
   const hasLiveEvent = useMemo(
     () => calendar.events.some((ev) => String(ev?.status || '').toUpperCase() === 'LIVE'),
@@ -54,6 +71,16 @@ function UFCHome() {
       setCalendar(normalizeCalendarResponse(raw));
     },
   });
+
+  const handlePrefetchBout = useCallback((bout) => {
+    if (!bout) return;
+    const url = buildMatchupUrl(bout);
+    if (prefetchedMatchupsRef.current.has(url)) return;
+    prefetchedMatchupsRef.current.add(url);
+    cachedFetch(url).catch(() => {
+      prefetchedMatchupsRef.current.delete(url);
+    });
+  }, []);
 
   // Filter events for the "Past 6M" vs "All" toggle while keeping past 6M + future in "all"
   const visibleEvents = useMemo(() => {
@@ -120,8 +147,9 @@ function UFCHome() {
 
         <UFCFightCard
           event={activeEvent}
-          loading={loading}
+          loading={loading && !activeEvent}
           onSelectBout={handleSelectBout}
+          onPrefetchBout={handlePrefetchBout}
         />
       </div>
 

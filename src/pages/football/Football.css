@@ -201,18 +201,18 @@
 }
 
 .fb-pitch-name {
-  background: rgba(7, 16, 12, 0.88);
+  background: transparent;
   color: #ffffff;
-  font-size: 0.61rem;
+  font-size: 0.62rem;
   font-weight: 800;
   line-height: 1.15;
-  padding: 2px 5px;
-  border-radius: 4px;
+  padding: 0;
+  border: none;
   white-space: nowrap;
-  max-width: 78px;
+  max-width: 82px;
   overflow: hidden;
   text-overflow: ellipsis;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.82), 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 .fb-pitch-pos-label {
@@ -220,8 +220,8 @@
   font-size: 0.52rem;
   font-weight: 800;
   letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 5px rgba(0, 0, 0, 0.78);
 }
 
 /* --- Live Pulse Indicator (Solid, no glow) --- */
@@ -1355,9 +1355,29 @@
   color: var(--theme-accent);
 }
 
+.fb-lineup-meta-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fb-lineup-announced-badge {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theme-accent);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--theme-active);
+  border: 1px solid var(--theme-accent);
+}
+
 .fb-lineup-formation {
   font-family: var(--font-mono);
   font-size: 0.68rem;
+  font-weight: 800;
   color: var(--theme-text-secondary);
   padding: 2px 7px;
   border-radius: 4px;
@@ -1366,20 +1386,275 @@
 }
 
 .fb-lineup-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.68rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--theme-text-muted);
-  padding: 8px 12px;
+  padding: 8px 14px;
   background: var(--theme-surface);
   border-top: 1px solid var(--theme-border);
   border-bottom: 1px solid var(--theme-border);
 }
 
+.fb-lineup-section-formation {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--theme-text-secondary);
+}
+
+.fb-lineup-section-subs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #4ade80;
+}
+
+.fb-sub-arrow-icon {
+  flex-shrink: 0;
+}
+
+.fb-sub-arrow-icon.is-in {
+  color: #4ade80;
+}
+
+.fb-sub-arrow-icon.is-out {
+  color: #ff6b6b;
+}
+
+/* --- Lineup Tactical Football Pitch --- */
+.fb-lineup-pitch-stage {
+  padding: 16px;
+  background: var(--theme-surface);
+}
+
+.fb-lineup-pitch-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  aspect-ratio: 320 / 410;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--theme-border-hover);
+  background: repeating-linear-gradient(
+    to bottom,
+    #195335 0%,
+    #195335 12.5%,
+    #1e613e 12.5%,
+    #1e613e 25%
+  );
+}
+
+.fb-lineup-pitch-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 2;
+  max-width: 96px;
+  transition: transform 0.15s ease;
+}
+
+.fb-lineup-pitch-node:hover,
+.fb-lineup-pitch-node:focus-visible {
+  transform: translate(-50%, -54%) scale(1.06);
+  z-index: 6;
+  outline: none;
+}
+
+.fb-lineup-pitch-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fb-lineup-pitch-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  background: #0d2b1c;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 900;
+  overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.fb-lineup-pitch-avatar.is-gk {
+  border-color: #facc15;
+}
+
+.fb-lineup-pitch-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fb-lineup-pitch-rating {
+  position: absolute;
+  top: -8px;
+  right: -18px;
+  transform: scale(0.8);
+  transform-origin: center;
+  z-index: 3;
+}
+
+.fb-lineup-pitch-events {
+  position: absolute;
+  bottom: -4px;
+  left: -10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 3;
+}
+
+.fb-lineup-pitch-sub-out {
+  position: absolute;
+  bottom: -5px;
+  right: -14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: rgba(27, 9, 8, 0.94);
+  border: 1px solid rgba(255, 107, 107, 0.65);
+  color: #ff6b6b;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 800;
+  line-height: 1.1;
+  z-index: 3;
+  white-space: nowrap;
+}
+
+.fb-pitch-ev-pill {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(7, 16, 12, 0.92);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.fb-pitch-ev-pill.is-assist {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.fb-pitch-ev-card {
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+.fb-pitch-ev-card.is-yellow {
+  background: #facc15;
+}
+
+.fb-pitch-ev-card.is-red {
+  background: #ff453a;
+}
+
+.fb-lineup-pitch-name {
+  background: transparent;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 0;
+  border: none;
+  white-space: nowrap;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.82), 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.fb-lineup-pitch-pos {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 5px rgba(0, 0, 0, 0.78);
+}
+
 .fb-lineup-list {
   display: flex;
   flex-direction: column;
+}
+
+.fb-lineup-bench-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.fb-lineup-bench-grid .fb-lineup-row {
+  border-right: 1px solid var(--theme-border);
+}
+
+@media (max-width: 600px) {
+  .fb-lineup-pitch-stage {
+    padding: 10px;
+  }
+
+  .fb-lineup-pitch-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.68rem;
+  }
+
+  .fb-lineup-pitch-rating {
+    top: -7px;
+    right: -14px;
+    transform: scale(0.7);
+  }
+
+  .fb-lineup-pitch-name {
+    font-size: 0.6rem;
+    padding: 0;
+    max-width: 76px;
+  }
+
+  .fb-lineup-pitch-pos {
+    font-size: 0.5rem;
+  }
+
+  .fb-lineup-bench-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fb-lineup-bench-grid .fb-lineup-row {
+    border-right: none;
+  }
 }
 
 .fb-lineup-row {
@@ -1461,6 +1736,55 @@
   color: #fb923c;
   border-color: #542d10;
   background: #1f1208;
+}
+
+.fb-pos-badge.pos-sub {
+  color: var(--theme-text-muted);
+  border-color: var(--theme-border);
+  background: var(--theme-surface);
+}
+
+.fb-lineup-row.is-subbed-in {
+  background: rgba(74, 222, 128, 0.04);
+}
+
+.fb-lineup-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fb-sub-in-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(7, 28, 17, 0.95);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  color: #4ade80;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fb-sub-partner-text {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.fb-lineup-unused {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--theme-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .fb-lineup-name-wrap {

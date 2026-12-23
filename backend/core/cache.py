@@ -18,7 +18,7 @@ class Cache:
     Serves cached data instantly (<1ms). If stale, returns stale data immediately
     and triggers a non-blocking background thread to refresh from the data source.
     """
-    def __init__(self, persist_path=None, inflight_wait_timeout=15.0):
+    def __init__(self, persist_path=None, inflight_wait_timeout=15.0, persist_debounce_s=2.0):
         self.store = {}
         self.lock = threading.Lock()
         self.refreshing = set()
@@ -26,6 +26,9 @@ class Cache:
         self.inflight_wait_timeout = inflight_wait_timeout
         self.provider_cooldowns = {}
         self.persist_path = Path(persist_path) if persist_path else None
+        self._persist_debounce_s = persist_debounce_s
+        self._persist_timer = None
+        self._persist_lock = threading.Lock()
         if self.persist_path:
             self._load()
 
@@ -33,24 +36,48 @@ class Cache:
         """Restore warm-instance data. A corrupt or partial file is disposable."""
         try:
             payload = json.loads(self.persist_path.read_text(encoding="utf-8"))
-            self.store = payload.get("entries", {}) if isinstance(payload, dict) else {}
-            self.provider_cooldowns = payload.get("provider_cooldowns", {}) if isinstance(payload, dict) else {}
+            if isinstance(payload, dict):
+                now = time.time()
+                raw_entries = payload.get("entries", {})
+                if isinstance(raw_entries, dict):
+                    self.store = {
+                        k: v for k, v in raw_entries.items()
+                        if isinstance(v, dict) and v.get("hard_expiry", 0) > now
+                    }
+                raw_cooldowns = payload.get("provider_cooldowns", {})
+                if isinstance(raw_cooldowns, dict):
+                    self.provider_cooldowns = {
+                        k: v for k, v in raw_cooldowns.items()
+                        if isinstance(v, (int, float)) and v > now
+                    }
         except (OSError, ValueError, TypeError):
             self.store = {}
             self.provider_cooldowns = {}
 
-    def _persist_locked(self):
-        if not self.persist_path:
+    def _write_snapshot_to_disk(self, persist_path):
+        if not persist_path:
             return
+        with self.lock:
+            now = time.time()
+            # Prune expired entries while taking a shallow snapshot so JSON dump runs lock-free.
+            expired_keys = [k for k, v in self.store.items() if now >= v.get("hard_expiry", 0)]
+            for k in expired_keys:
+                del self.store[k]
+            expired_cooldowns = [k for k, v in self.provider_cooldowns.items() if now >= float(v)]
+            for k in expired_cooldowns:
+                del self.provider_cooldowns[k]
+            payload = {
+                "entries": dict(self.store),
+                "provider_cooldowns": dict(self.provider_cooldowns),
+            }
         try:
-            self.persist_path.parent.mkdir(parents=True, exist_ok=True)
-            payload = {"entries": self.store, "provider_cooldowns": self.provider_cooldowns}
+            persist_path.parent.mkdir(parents=True, exist_ok=True)
             fd, temporary_path = tempfile.mkstemp(
-                prefix="airball_cache_", suffix=".json", dir=str(self.persist_path.parent)
+                prefix="airball_cache_", suffix=".json", dir=str(persist_path.parent)
             )
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(payload, handle, separators=(",", ":"))
-            os.replace(temporary_path, self.persist_path)
+            os.replace(temporary_path, persist_path)
         except (OSError, TypeError, ValueError):
             # Caching must never make a request fail (for example, /tmp can fill up).
             try:
@@ -58,6 +85,30 @@ class Cache:
                     os.unlink(temporary_path)
             except OSError:
                 pass
+
+    def _schedule_persist(self):
+        persist_path = self.persist_path
+        if not persist_path:
+            return
+        with self._persist_lock:
+            if self._persist_timer is not None and self._persist_timer.is_alive():
+                return
+
+            def _flush(path=persist_path):
+                with self._persist_lock:
+                    self._persist_timer = None
+                # Re-read current persist_path so monkeypatched test paths are respected.
+                if self.persist_path == path:
+                    self._write_snapshot_to_disk(path)
+
+            timer = threading.Timer(self._persist_debounce_s, _flush)
+            timer.daemon = True
+            self._persist_timer = timer
+            timer.start()
+
+    def _persist_locked(self):
+        """Schedule asynchronous disk persistence (kept named for compatibility with test fixtures)."""
+        self._schedule_persist()
 
     def cooldown_until(self, provider):
         with self.lock:
@@ -67,16 +118,20 @@ class Cache:
         """Record a provider cooldown without blocking the request path."""
         with self.lock:
             self.provider_cooldowns[provider] = float(until)
-            if persist:
-                self._persist_locked()
+        if persist:
+            self._persist_locked()
 
     def clear_cooldown(self, provider):
+        removed = False
         with self.lock:
             if provider in self.provider_cooldowns:
                 del self.provider_cooldowns[provider]
-                self._persist_locked()
+                removed = True
+        if removed:
+            self._persist_locked()
 
     def get(self, key):
+        expired = False
         with self.lock:
             if key in self.store:
                 entry = self.store[key]
@@ -84,7 +139,9 @@ class Cache:
                     return entry['value']
                 else:
                     del self.store[key]
-                    self._persist_locked()
+                    expired = True
+        if expired:
+            self._persist_locked()
         return None
 
     def set(self, key, value, ttl=60, swr_ttl=3600):
@@ -95,7 +152,7 @@ class Cache:
                 'soft_expiry': now + ttl,
                 'hard_expiry': now + max(ttl, swr_ttl)
             }
-            self._persist_locked()
+        self._persist_locked()
 
     def get_with_swr(self, key, compute_fn, ttl=60, swr_ttl=3600, ttl_resolver=None):
         with self.lock:

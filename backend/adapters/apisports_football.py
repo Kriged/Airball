@@ -509,7 +509,7 @@ def _normalize_events(
             ev_type = "var"
             description = raw_detail or "VAR Decision"
 
-        events.append({
+        ev_obj: dict[str, Any] = {
             "minute": elapsed,
             "addedTime": extra_int,
             "type": ev_type,
@@ -519,10 +519,17 @@ def _normalize_events(
             "player": player_name,
             "playerId": player_id,
             "assist": assist_name,
+            "assistId": assist_id,
             "detail": description,
             "scoreHome": score_home,
             "scoreAway": score_away,
-        })
+        }
+        if ev_type == "substitution":
+            ev_obj["playerIn"] = assist_name or "Sub"
+            ev_obj["playerInId"] = assist_id
+            ev_obj["playerOut"] = player_name
+            ev_obj["playerOutId"] = player_id
+        events.append(ev_obj)
 
     return events, goals, cir_events
 
@@ -631,6 +638,42 @@ def _normalize_lineups(
             "bench": bench,
         }
     return out
+
+
+def _enrich_lineups_from_events(lineups: dict[str, dict[str, Any]], events: list[dict[str, Any]]) -> None:
+    """Attach subbedIn/subbedOut metadata onto lineups from normalized substitution events."""
+    for ev in events:
+        if ev.get("type") != "substitution":
+            continue
+        side = ev.get("team")
+        if side not in ("home", "away"):
+            continue
+        side_data = lineups.get(side)
+        if not isinstance(side_data, dict):
+            continue
+        ev_min = ev.get("minute")
+        added = f"+{ev['addedTime']}" if ev.get("addedTime") else ""
+        sub_min = f"{ev_min}{added}'" if ev_min not in (None, "") else None
+        p_in_id = ev.get("playerInId") or ev.get("assistId")
+        p_in_name = ev.get("playerIn") or ev.get("assist") or ""
+        p_out_id = ev.get("playerOutId") or ev.get("playerId")
+        p_out_name = ev.get("playerOut") or ev.get("player") or ""
+
+        for p in side_data.get("bench") or []:
+            if (p_in_id and p.get("id") == p_in_id) or (p_in_name and p.get("name") == p_in_name):
+                p["subbedIn"] = True
+                if sub_min and not p.get("subMinute"):
+                    p["subMinute"] = sub_min
+                if (p_out_id or p_out_name) and not p.get("subbedInFor"):
+                    p["subbedInFor"] = {"id": p_out_id or "", "name": p_out_name, "number": ""}
+
+        for p in side_data.get("starters") or []:
+            if (p_out_id and p.get("id") == p_out_id) or (p_out_name and p.get("name") == p_out_name):
+                p["subbedOut"] = True
+                if sub_min and not p.get("subMinute"):
+                    p["subMinute"] = sub_min
+                if (p_in_id or p_in_name) and not p.get("subbedOutFor"):
+                    p["subbedOutFor"] = {"id": p_in_id or "", "name": p_in_name, "number": ""}
 
 
 def format_fixture(raw: dict[str, Any], *, include_events: bool = True) -> dict[str, Any]:
@@ -923,6 +966,7 @@ def get_fixture_detail(game_id: str, cache_obj=None) -> Optional[dict[str, Any]]
                 swr_ttl=detail_swr,
             )
             base["lineups"] = _normalize_lineups(lu_raw.get("response") or [], home_id, away_id)
+            _enrich_lineups_from_events(base["lineups"], base.get("events") or [])
 
             st_raw = fetch_football_api(
                 "fixtures/statistics",

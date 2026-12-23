@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cachedFetch } from '../../utils/cache';
+import { cachedFetch, peekCachedFetch } from '../../utils/cache';
 import { useFighterPhoto } from '../../utils/useFighterPhoto';
 import { RatingBadge, useLiveRatings } from '../../features/ratings';
 
@@ -280,10 +280,21 @@ function UFCMatchupModal({ bout, event, onClose }) {
   const f1Id = f1Base.id || '';
   const f2Id = f2Base.id || '';
 
+  const params = new URLSearchParams();
+  if (f1Id) params.set('f1_id', f1Id);
+  if (f1Name) params.set('f1_name', f1Name);
+  if (f2Id) params.set('f2_id', f2Id);
+  if (f2Name) params.set('f2_name', f2Name);
+  const matchupUrl = `/api/ufc/matchup?${params.toString()}`;
+
   const matchupKey = `${f1Id}::${f1Name}::${f2Id}::${f2Name}`;
-  const [fetchState, setFetchState] = useState({ key: null, data: null, error: false });
-  const loading = fetchState.key !== matchupKey;
-  const matchupData = fetchState.key === matchupKey ? fetchState.data : null;
+  const [fetchState, setFetchState] = useState(() => {
+    const cached = peekCachedFetch(matchupUrl);
+    return cached ? { key: matchupKey, data: cached, error: false } : { key: null, data: null, error: false };
+  });
+  const cachedMatchup = fetchState.key === matchupKey ? fetchState.data : peekCachedFetch(matchupUrl);
+  const loading = fetchState.key !== matchupKey && !cachedMatchup;
+  const matchupData = cachedMatchup || null;
   const fetchError = fetchState.key === matchupKey ? fetchState.error : false;
 
   const boutStatus = String(bout?.status || event?.status || '').toUpperCase();
@@ -316,13 +327,7 @@ function UFCMatchupModal({ bout, event, onClose }) {
   useEffect(() => {
     let cancelled = false;
 
-    const params = new URLSearchParams();
-    if (f1Id) params.set('f1_id', f1Id);
-    if (f1Name) params.set('f1_name', f1Name);
-    if (f2Id) params.set('f2_id', f2Id);
-    if (f2Name) params.set('f2_name', f2Name);
-
-    cachedFetch(`/api/ufc/matchup?${params.toString()}`)
+    cachedFetch(matchupUrl)
       .then((data) => {
         if (cancelled) return;
         setFetchState({ key: matchupKey, data: data || null, error: false });
@@ -335,7 +340,7 @@ function UFCMatchupModal({ bout, event, onClose }) {
     return () => {
       cancelled = true;
     };
-  }, [f1Id, f1Name, f2Id, f2Name, matchupKey]);
+  }, [matchupUrl, matchupKey]);
 
   const f1 = matchupData?.fighter1 || f1Base;
   const f2 = matchupData?.fighter2 || f2Base;

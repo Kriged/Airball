@@ -122,11 +122,11 @@ export const SPORTS = {
     name: 'UFC',
     fullName: 'Ultimate Fighting Championship',
     icon: '🥊',
-    accentColor: '#dfd0b8',
+    accentColor: '#ff0000',
     accentGlow: 'transparent',
-    secondaryColor: '#948979',
-    gradientFrom: '#222831',
-    gradientTo: '#393e46',
+    secondaryColor: '#950101',
+    gradientFrom: '#000000',
+    gradientTo: '#3d0000',
     eventLabel: 'Events',
     athleteLabel: 'Fighters',
     navItems: [
@@ -146,8 +146,8 @@ export const SPORTS = {
       rankings: "Official Men's and Women's Pound-for-Pound & Weight Class Rankings",
     },
     pageAccents: {
-      compare: '#222831',
-      rankings: '#222831',
+      compare: '#3d0000',
+      rankings: '#3d0000',
     },
   },
 };

@@ -149,16 +149,27 @@ def _fetch_team_logo(team_name):
     return None
 
 
-def _fetch_player_photo(player_name):
+def _fetch_player_photo(player_name, cache=None):
     """Look up a player/fighter by name and return their thumb URL or None."""
+    cooldown_key = 'tsdb_player_photo'
+    if cache is not None and time.time() < cache.cooldown_until(cooldown_key):
+        return None
     try:
         url = f"{get_tsdb_base()}/searchplayers.php"
-        resp = _session.get(url, params={'p': player_name}, timeout=10)
+        resp = _session.get(url, params={'p': player_name}, timeout=3)
+        status = getattr(resp, 'status_code', 200)
+        if status in (403, 429):
+            if cache is not None:
+                cache.set_cooldown(cooldown_key, time.time() + 600, persist=False)
+            return None
         resp.raise_for_status()
         players = resp.json().get('player') or []
         if players:
             return players[0].get('strThumb') or players[0].get('strCutout')
     except Exception as e:
+        msg = str(e)
+        if cache is not None and ('403' in msg or '429' in msg):
+            cache.set_cooldown(cooldown_key, time.time() + 600, persist=False)
         print(f"[TSDB] fetch_player_photo error for '{player_name}': {e}")
     return None
 
@@ -233,9 +244,11 @@ def register_routes(app, cache):
         if cached is not None:
             return jsonify(cached)
         try:
-            photo_url = _fetch_player_photo(clean_name)
+            photo_url = _fetch_player_photo(clean_name, cache=cache)
             result = {'photoUrl': photo_url or ''}
-            cache.set(cache_key, result, ttl=86400, swr_ttl=604800)
+            # Cache hits for 24h; cache misses for 6h so dead lookups don't storm TSDB.
+            ttl = 86400 if photo_url else 21600
+            cache.set(cache_key, result, ttl=ttl, swr_ttl=604800)
             return jsonify(result)
         except Exception as e:
             print(f"ERROR ufc fighter photo for '{clean_name}':", e)

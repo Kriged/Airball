@@ -1,44 +1,57 @@
 import { Link } from 'react-router-dom';
 import { RatingBadge, mergePlayerRating } from '../../features/ratings';
 import { shortenPlayerName, getPlayerInitials } from '../../utils/playerName';
+import { classifyDetailedPosition } from './footballFormation';
+import { getContrastTextColor, getKitBorderColor, isLightColor } from './kitColors';
 import LoadingState from '../LoadingState';
 import FootballCrest from './FootballCrest';
 
 const PITCH_SLOTS_433 = [
-  { key: 'ST', label: 'ST', group: 'FWD', exact: ['ST', 'CF', 'F', 'LS', 'RS', 'FW'], x: 50, y: 14 },
-  { key: 'LW', label: 'LW', group: 'FWD', exact: ['LW', 'LM', 'LF', 'AML', 'ML'], x: 18, y: 22 },
-  { key: 'RW', label: 'RW', group: 'FWD', exact: ['RW', 'RM', 'RF', 'AMR', 'MR'], x: 82, y: 22 },
-  { key: 'LCM', label: 'CM', group: 'MID', exact: ['LCM', 'CM', 'CAM', 'AM', 'M', 'MF', 'LM'], x: 24, y: 46 },
-  { key: 'CM', label: 'CM', group: 'MID', exact: ['CDM', 'DM', 'CM', 'M', 'MF', 'AM'], x: 50, y: 51 },
-  { key: 'RCM', label: 'CM', group: 'MID', exact: ['RCM', 'CM', 'CAM', 'AM', 'M', 'MF', 'RM'], x: 76, y: 46 },
-  { key: 'LB', label: 'LB', group: 'DEF', exact: ['LB', 'LWB', 'DL', 'LD', 'WB'], x: 14, y: 71 },
-  { key: 'LCB', label: 'CB', group: 'DEF', exact: ['CB', 'CD', 'LCB', 'D', 'DF', 'DC'], x: 37, y: 74 },
-  { key: 'RCB', label: 'CB', group: 'DEF', exact: ['CB', 'CD', 'RCB', 'D', 'DF', 'DC'], x: 63, y: 74 },
-  { key: 'RB', label: 'RB', group: 'DEF', exact: ['RB', 'RWB', 'DR', 'RD', 'WB'], x: 86, y: 71 },
+  { key: 'ST', label: 'ST', group: 'FWD', exact: ['ST', 'CF', 'LS', 'RS', 'F', 'FW'], x: 50, y: 14 },
+  { key: 'LW', label: 'LW', group: 'FWD', exact: ['LW', 'LF', 'AML', 'LAM'], x: 18, y: 22 },
+  { key: 'RW', label: 'RW', group: 'FWD', exact: ['RW', 'RF', 'AMR', 'RAM'], x: 82, y: 22 },
+  { key: 'LCM', label: 'CM', group: 'MID', exact: ['LCM', 'CM', 'CAM', 'AM', 'CDM', 'DM', 'LM', 'M', 'MF'], x: 24, y: 46 },
+  { key: 'CM', label: 'CM', group: 'MID', exact: ['CDM', 'DM', 'CM', 'CAM', 'AM', 'M', 'MF'], x: 50, y: 51 },
+  { key: 'RCM', label: 'CM', group: 'MID', exact: ['RCM', 'CM', 'CAM', 'AM', 'CDM', 'DM', 'RM', 'M', 'MF'], x: 76, y: 46 },
+  { key: 'LB', label: 'LB', group: 'DEF', exact: ['LB', 'LWB', 'DL', 'LD'], x: 14, y: 71 },
+  { key: 'LCB', label: 'CB', group: 'DEF', exact: ['LCB', 'CB', 'CD', 'D', 'DF', 'DC'], x: 37, y: 74 },
+  { key: 'RCB', label: 'CB', group: 'DEF', exact: ['RCB', 'CB', 'CD', 'D', 'DF', 'DC'], x: 63, y: 74 },
+  { key: 'RB', label: 'RB', group: 'DEF', exact: ['RB', 'RWB', 'DR', 'RD'], x: 86, y: 71 },
   { key: 'GK', label: 'GK', group: 'GK', exact: ['GK', 'G', 'GOALKEEPER'], x: 50, y: 90 },
 ];
 
 function classifyFootballPosition(player) {
-  const rawDetailed = String(player?.detailedPos || player?.pos || player?.position || '').toUpperCase().trim();
-  const rawBase = String(player?.position || player?.pos || '').toUpperCase().trim();
-  const token = rawDetailed || rawBase;
+  // Prefer formation-resolved `tacticalPos` (fixes ESPN 4-2-3-1 where CDMs are labeled LM/RM).
+  if (player?.tacticalPos) {
+    const resolved = classifyDetailedPosition({
+      detailedPosition: player.tacticalPos,
+      position: player.tacticalPos,
+    });
+    if (['LW', 'RW', 'LAM', 'RAM', 'AML', 'AMR'].includes(resolved.token)) {
+      return { token: resolved.token, group: 'FWD', side: resolved.side };
+    }
+    return resolved;
+  }
 
-  let group = 'MID';
-  if (['GK', 'G', 'GOALKEEPER'].includes(token) || ['GK', 'G'].includes(rawBase)) group = 'GK';
-  else if (['LB', 'RB', 'CB', 'CD', 'LWB', 'RWB', 'WB', 'DL', 'DR', 'DC', 'LCB', 'RCB', 'DEF', 'DF', 'D'].includes(token) || rawBase === 'DEF' || rawBase === 'D') group = 'DEF';
-  else if (['ST', 'CF', 'LW', 'RW', 'LF', 'RF', 'LS', 'RS', 'FWD', 'FW', 'F', 'STRIKER', 'ATTACKER', 'FORWARD'].includes(token) || rawBase === 'FWD' || rawBase === 'F') group = 'FWD';
-
-  return { token, group };
+  const info = classifyDetailedPosition(player);
+  if (['LAM', 'RAM', 'AML', 'AMR', 'LW', 'RW', 'LF', 'RF'].includes(info.token)) {
+    return { ...info, group: 'FWD' };
+  }
+  return info;
 }
 
 function getNumericRating(p) {
+  if (p?.has_participated === false || p?.hasParticipated === false) return -1;
   const val = p?.rating ?? p?.seasonRating;
   const num = Number(val);
   return Number.isFinite(num) ? num : -1;
 }
 
 function assignPitchPlayers(pool) {
-  const sorted = [...pool].sort((a, b) => {
+  const participated = pool.filter((p) => p?.has_participated !== false && p?.hasParticipated !== false);
+  const effectivePool = participated.length > 0 ? participated : pool;
+
+  const sorted = [...effectivePool].sort((a, b) => {
     const rd = getNumericRating(b) - getNumericRating(a);
     if (Math.abs(rd) > 0.001) return rd;
     const ga = (Number(b.goals || 0) + Number(b.assists || 0)) - (Number(a.goals || 0) + Number(a.assists || 0));
@@ -51,7 +64,7 @@ function assignPitchPlayers(pool) {
 
   const playerKey = (p, idx) => String(p.id ?? p.player_id ?? p.playerId ?? `${p.name}-${idx}`);
 
-  // Pass 1: exact detailed position match
+  // Pass 1: exact tactical position match (highest rated first)
   for (const slot of PITCH_SLOTS_433) {
     const hitIdx = sorted.findIndex((p, idx) => {
       const k = playerKey(p, idx);
@@ -197,6 +210,10 @@ export function FootballTopPerformers({
             const photoUrl = p.photo || p.image || p.headshot || '';
             const initials = getPlayerInitials(fullName);
             const badgeColor = p.color || p.teamColor || '#0b2217';
+            const badgeAltColor = p.altColor || p.teamAltColor || '';
+            const badgeBorder = getKitBorderColor(badgeColor, badgeAltColor);
+            const badgeTextColor = getContrastTextColor(badgeColor);
+            const badgeTextShadow = isLightColor(badgeColor) ? 'none' : undefined;
 
             return (
               <div
@@ -218,7 +235,12 @@ export function FootballTopPerformers({
                 <div className="fb-pitch-avatar-wrap">
                   <div
                     className="fb-pitch-avatar"
-                    style={{ borderColor: '#ffffff', background: badgeColor }}
+                    style={{
+                      borderColor: badgeBorder,
+                      background: badgeColor,
+                      color: badgeTextColor,
+                      textShadow: badgeTextShadow,
+                    }}
                   >
                     {photoUrl ? (
                       <img src={photoUrl} alt={fullName} className="fb-pitch-avatar-img" loading="lazy" />
