@@ -202,54 +202,54 @@
   --sport-football-secondary: #408a71;
 }
 
-/* --- UFC Palette (active ufc2): #000000 (pitch black), #3d0000 (deep oxblood), #950101 (crimson), #ff0000 (signal red) --- */
+/* --- UFC Palette: black & white main colors, deep red (#950101 / #3d0000) accent --- */
 :root[data-theme="sport"][data-sport="ufc"] {
   --theme-bg: #000000;
   --theme-bg-deep: #000000;
-  --theme-surface: #0d0101;
-  --theme-card: #180101;
-  --theme-card-elevated: #280000;
-  --theme-hover: #3d0000;
-  --theme-active: #540000;
-  --theme-border: #3d0000;
+  --theme-surface: #0a0a0a;
+  --theme-card: #111111;
+  --theme-card-elevated: #171717;
+  --theme-hover: #1f1f1f;
+  --theme-active: #262626;
+  --theme-border: #262626;
   --theme-border-hover: #950101;
-  --theme-subtle: #4d0000;
+  --theme-subtle: #333333;
 
-  --theme-text: #f3e8e8;
+  --theme-text: #f2f2f2;
   --theme-text-strong: #ffffff;
-  --theme-text-secondary: #d4a6a6;
-  --theme-text-muted: #9e6b6b;
+  --theme-text-secondary: #bdbdbd;
+  --theme-text-muted: #8a8a8a;
 
-  --theme-accent: #ff0000;
-  --theme-accent-soft: #ff4d4d;
+  --theme-accent: #950101;
+  --theme-accent-soft: #d93838;
   --theme-accent-text: #ffffff;
-  --theme-accent-bg: rgba(149, 1, 1, 0.28);
+  --theme-accent-bg: rgba(149, 1, 1, 0.22);
   --theme-accent-border: #950101;
 
-  --theme-secondary: #950101;
-  --theme-secondary-bg: rgba(61, 0, 0, 0.72);
+  --theme-secondary: #3d0000;
+  --theme-secondary-bg: rgba(61, 0, 0, 0.55);
   --theme-secondary-border: #950101;
 
-  --theme-tertiary: #3d0000;
-  --theme-focus: #ff0000;
+  --theme-tertiary: #262626;
+  --theme-focus: #950101;
   --theme-scrollbar-track: #000000;
-  --theme-scrollbar-thumb: #3d0000;
+  --theme-scrollbar-thumb: #262626;
   --theme-scrollbar-thumb-hover: #950101;
   --theme-selection-bg: #950101;
   --theme-selection-text: #ffffff;
-  --theme-glass: rgba(13, 1, 1, 0.92);
+  --theme-glass: rgba(10, 10, 10, 0.92);
   --theme-backdrop: rgba(0, 0, 0, 0.88);
 
   --theme-win: #4ade80;
   --theme-loss: #f87171;
-  --theme-live: #ff0000;
+  --theme-live: #950101;
 
   /* Sport-specific tokens */
   --sport-ufc-bg: #000000;
-  --sport-ufc-surface: #3d0000;
-  --sport-ufc-secondary: #950101;
-  --sport-ufc-accent: #ff0000;
-  --sport-ufc-border: #3d0000;
+  --sport-ufc-surface: #111111;
+  --sport-ufc-secondary: #3d0000;
+  --sport-ufc-accent: #950101;
+  --sport-ufc-border: #262626;
 }
 
 /* --- Alias legacy Airball CSS custom properties to the active theme --- */

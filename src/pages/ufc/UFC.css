@@ -1114,7 +1114,7 @@
 }
 
 .ufc-center-pill-btn.is-active {
-  background: var(--theme-secondary);
+  background: var(--theme-accent);
   color: var(--theme-text-strong);
 }
 
@@ -1126,8 +1126,8 @@
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--theme-text-strong);
-  background: var(--theme-secondary);
-  border: 1px solid var(--theme-accent-border);
+  background: var(--theme-accent);
+  border: 1px solid var(--theme-accent);
   border-radius: 9999px;
   padding: 4px 11px;
   cursor: pointer;
@@ -1135,7 +1135,7 @@
 }
 
 .ufc-center-next-pill:hover {
-  background: var(--theme-accent);
+  background: #3d0000;
   border-color: var(--theme-accent);
   transform: translateY(-1px);
 }
@@ -1221,7 +1221,7 @@
 }
 
 .ufc-center-date-chip.is-selected {
-  background: var(--theme-secondary);
+  background: var(--theme-accent);
   border-color: var(--theme-accent);
   color: var(--theme-text-strong);
   font-weight: 800;
@@ -1270,8 +1270,9 @@
 }
 
 .ufc-center-event-banner {
-  background: linear-gradient(135deg, #1b0101 0%, #3d0000 100%);
-  border: 1px solid var(--theme-secondary);
+  background: #111111;
+  border: 1px solid var(--theme-border);
+  border-left: 3px solid var(--theme-accent);
   border-radius: var(--radius-lg, 14px);
   padding: 18px 20px;
   display: flex;
@@ -1474,7 +1475,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #ffffff;
-  background: var(--theme-secondary);
+  background: var(--theme-accent);
   border: 1px solid var(--theme-accent);
   padding: 2px 7px;
   border-radius: var(--radius-sm, 6px);
@@ -1834,8 +1835,8 @@
   align-items: center;
   gap: 14px;
   padding: 18px 20px;
-  background: linear-gradient(135deg, #1b0101 0%, #3d0000 100%);
-  border-bottom: 1px solid var(--theme-secondary);
+  background: #111111;
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .ufc-center-modal-corner {
@@ -2562,8 +2563,9 @@
 }
 
 .ufc-rankings-spotlight {
-  background: linear-gradient(135deg, #1b0101 0%, #3d0000 100%);
-  border: 1px solid var(--theme-secondary);
+  background: #111111;
+  border: 1px solid var(--theme-border);
+  border-left: 3px solid var(--theme-accent);
   border-radius: var(--radius-md, 10px);
   padding: 14px;
   display: flex;

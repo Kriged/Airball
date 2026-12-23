@@ -327,7 +327,7 @@ function UFCRankings() {
       title="UFC Rankings"
       subtitle="Official Pound-for-Pound & Weight-Class Rankings"
       icon="📋"
-      accentColor="#ff0000"
+      accentColor="#950101"
       bannerImage="/images/standings.png"
     >
       <div className="ufc-rankings-shell">

@@ -144,7 +144,7 @@ function UFCCompare() {
       title="UFC Fighter Comparison"
       subtitle="Head-to-head Tale of the Tape and advantage analysis"
       icon="⚔️"
-      accentColor="#ff0000"
+      accentColor="#950101"
       bannerImage="/images/standings.png"
     >
       {/* Featured Matchups Quick Bar */}
