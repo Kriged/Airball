@@ -8,6 +8,7 @@ import FootballGames from '../../src/pages/football/FootballGames';
 import FootballDomestic from '../../src/pages/football/FootballDomestic';
 import FootballEurope from '../../src/pages/football/FootballEurope';
 import FootballTeamDetail from '../../src/pages/football/FootballTeamDetail';
+import FootballMatchStats from '../../src/components/football/FootballMatchStats';
 import { SportProvider } from '../../src/context/SportContext';
 import { TimezoneProvider } from '../../src/context/TimezoneContext';
 import { clearCache } from '../../src/utils/cache';
@@ -574,5 +575,187 @@ describe('FootballTeamDetail', () => {
     const gameLink = document.getElementById('football-team-game-g-epl-arsenal-liverpool');
     expect(gameLink).not.toBeNull();
     expect(gameLink.getAttribute('href')).toBe('/football/games/g-epl-arsenal-liverpool');
+  });
+});
+
+describe('Football form, qualification colors, xG stats, and UEFA matchdays', () => {
+  it('renders W/D/L form badges and matches row qualification bar color EXACTLY to legend color (sanitizing ## hex)', async () => {
+    globalThis.fetch = vi.fn(() =>
+      jsonResponse({
+        league: { slug: 'epl', name: 'Premier League' },
+        zones: [{ key: 'ucl', label: 'Champions League', color: '##2563EB', from: 1, to: 4 }],
+        standings: [
+          {
+            rank: 1,
+            teamSlug: 'arsenal',
+            team: 'Arsenal',
+            abbr: 'ARS',
+            mp: 17,
+            w: 14,
+            d: 2,
+            l: 1,
+            gf: 36,
+            ga: 17,
+            gd: 19,
+            pts: 44,
+            form: ['W', 'D', 'L', 'W', 'W'],
+            zone: 'ucl',
+            zoneColor: '#ff0000', // mismatched row color must be overridden by legend zone color
+          },
+        ],
+      })
+    );
+
+    renderWithProviders(<FootballDomestic />, ['/football/domestic']);
+
+    await waitFor(() => {
+      expect(document.getElementById('football-domestic-table')).not.toBeNull();
+    });
+
+    // Form badges render exact W/D/L sequence
+    const badges = Array.from(document.querySelectorAll('.fb-form-badge'));
+    expect(badges.map((b) => b.textContent)).toEqual(['W', 'D', 'L', 'W', 'W']);
+    expect(badges[0].classList.contains('is-win')).toBe(true);
+    expect(badges[1].classList.contains('is-draw')).toBe(true);
+    expect(badges[2].classList.contains('is-loss')).toBe(true);
+
+    // Legend swatch color matches row bar boxShadow color EXACTLY (both sanitized #2563EB)
+    const legendSwatch = document.querySelector('#football-domestic-legend .legend-color');
+    const posCell = document.querySelector('#football-domestic-table tbody tr td');
+    expect(legendSwatch.style.background).toBe('rgb(37, 99, 235)');
+    expect(posCell.style.boxShadow).toMatch(/inset 3px 0 0 (#2563EB|rgb\(37, 99, 235\))/i);
+  });
+
+  it('renders xG in FootballMatchStats when present and omits it cleanly when missing or null', () => {
+    const game = {
+      status: 'FINAL',
+      home: 'Arsenal',
+      homeAbbr: 'ARS',
+      away: 'Liverpool',
+      awayAbbr: 'LIV',
+    };
+
+    const { rerender } = render(
+      <FootballMatchStats
+        game={game}
+        stats={{
+          possession: { home: 58, away: 42 },
+          xG: { home: 1.84, away: 0.72 },
+        }}
+      />
+    );
+
+    expect(screen.getByText('Expected Goals (xG)')).toBeDefined();
+    expect(screen.getByText('1.84')).toBeDefined();
+    expect(screen.getByText('0.72')).toBeDefined();
+
+    rerender(
+      <FootballMatchStats
+        game={game}
+        stats={{
+          possession: { home: 58, away: 42 },
+          xG: { home: null, away: null },
+        }}
+      />
+    );
+
+    expect(screen.queryByText('Expected Goals (xG)')).toBeNull();
+  });
+
+  it('supports browsing past and future matchdays in FootballEurope for UCL/UEL/UECL', async () => {
+    localStorage.setItem('app_user_timezone', 'UTC');
+    globalThis.fetch = vi.fn((url) => {
+      const s = String(url);
+      if (s.includes('/api/football/standings/ucl')) {
+        return jsonResponse({
+          league: { slug: 'ucl', name: 'Champions League' },
+          zones: [{ key: 'r16', label: 'Round of 16', color: '#408a71', from: 1, to: 8 }],
+          standings: [
+            {
+              rank: 1,
+              teamSlug: 'real-madrid',
+              team: 'Real Madrid',
+              abbr: 'RMA',
+              mp: 6,
+              w: 5,
+              d: 1,
+              l: 0,
+              gf: 16,
+              ga: 5,
+              gd: 11,
+              pts: 16,
+              form: 'WWDWW',
+              zone: 'r16',
+            },
+          ],
+        });
+      }
+      if (s.includes('/api/football/matchdays/ucl')) {
+        return jsonResponse({
+          league: 'ucl',
+          dates: ['2026-10-01', '2027-01-20'],
+          pastDates: ['2026-10-01'],
+          futureDates: ['2027-01-20'],
+          matchdays: [
+            { label: 'MD 2', dates: ['2026-10-01'], status: 'past' },
+            { label: 'MD 7', dates: ['2027-01-20'], status: 'future' },
+          ],
+        });
+      }
+      if (s.includes('/api/football/games?league=ucl&date=2027-01-20')) {
+        return jsonResponse([
+          {
+            id: 'ucl-future-1',
+            status: 'UPCOMING',
+            date: '2027-01-20',
+            isoDate: '2027-01-20T20:00:00Z',
+            home: 'Arsenal',
+            homeAbbr: 'ARS',
+            away: 'Inter',
+            awayAbbr: 'INT',
+            round: 'Matchday 7',
+          },
+        ]);
+      }
+      if (s.includes('/api/football/games?league=ucl&date=2026-10-01')) {
+        return jsonResponse([
+          {
+            id: 'ucl-past-1',
+            status: 'FINAL',
+            date: '2026-10-01',
+            isoDate: '2026-10-01T20:00:00Z',
+            home: 'Barcelona',
+            homeAbbr: 'BAR',
+            homeScore: 3,
+            away: 'Bayern Munich',
+            awayAbbr: 'BAY',
+            awayScore: 1,
+            round: 'Matchday 2',
+          },
+        ]);
+      }
+      return jsonResponse({});
+    });
+
+    renderWithProviders(<FootballEurope />, ['/football/europe']);
+
+    await waitFor(() => {
+      expect(document.getElementById('football-europe-table')).not.toBeNull();
+    });
+
+    // Switch to Matchdays tab
+    fireEvent.click(document.getElementById('football-europe-view-matchdays'));
+
+    await waitFor(() => {
+      expect(document.getElementById('football-europe-game-ucl-future-1')).not.toBeNull();
+    });
+    expect(document.getElementById('fb-date-chip-2026-10-01')).not.toBeNull();
+    expect(document.getElementById('fb-date-chip-2027-01-20')).not.toBeNull();
+
+    // Navigate to past matchday using Prev button
+    fireEvent.click(document.getElementById('football-europe-prev-md'));
+    await waitFor(() => {
+      expect(document.getElementById('football-europe-game-ucl-past-1')).not.toBeNull();
+    });
   });
 });

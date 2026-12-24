@@ -138,6 +138,8 @@ function FootballDateStrip({
                     'fb-date-chip',
                     isSelected ? 'is-selected' : '',
                     isToday ? 'is-today' : '',
+                    entry.isPast && !isToday ? 'is-past' : '',
+                    entry.isUpcoming && !isToday ? 'is-upcoming' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -151,9 +153,11 @@ function FootballDateStrip({
                     {isToday ? 'Today' : entry.weekday}
                   </span>
                   <span className="fb-date-chip-day">{entry.shortLabel}</span>
-                  {typeof count === 'number' && count > 0 && (
+                  {entry.matchdayLabel ? (
+                    <span className="fb-date-chip-count">{entry.matchdayLabel}</span>
+                  ) : typeof count === 'number' && count > 0 ? (
                     <span className="fb-date-chip-count">{count} {count === 1 ? 'match' : 'matches'}</span>
-                  )}
+                  ) : null}
                 </button>
               );
             })

@@ -26,6 +26,26 @@ function normalizeFixtureStatus(rawStatus) {
   return 'UPCOMING';
 }
 
+function normalizeFormList(form) {
+  if (Array.isArray(form)) {
+    return form
+      .map((item) => {
+        const val = item && typeof item === 'object' ? (item.result ?? item.outcome ?? item.value ?? '') : item;
+        const s = String(val || '').trim().toUpperCase();
+        if (s === 'W' || s === 'WIN') return 'W';
+        if (s === 'D' || s === 'DRAW' || s === 'TIE') return 'D';
+        if (s === 'L' || s === 'LOSS' || s === 'LOSE') return 'L';
+        return null;
+      })
+      .filter(Boolean)
+      .slice(-5);
+  }
+  if (typeof form === 'string') {
+    return form.replace(/[^WDLwdl]/g, '').toUpperCase().split('').slice(-5);
+  }
+  return [];
+}
+
 function FootballTeamDetail() {
   const { teamSlug } = useParams();
   const slug = String(teamSlug || '').trim().toLowerCase();
@@ -144,6 +164,7 @@ function FootballTeamDetailContent({ slug }) {
       : null
   );
   const pts = standings?.pts ?? standings?.points ?? null;
+  const formList = normalizeFormList(standings?.form);
 
   const europeCompLabel =
     europeStandings?.competition ||
@@ -258,6 +279,22 @@ function FootballTeamDetailContent({ slug }) {
               </span>
               <span className="td-stat-label">Pts</span>
             </div>
+            {formList.length > 0 && (
+              <div className="td-stat-card" id="football-team-form-card">
+                <div className="fb-form-list" style={{ justifyContent: 'center' }}>
+                  {formList.map((res, idx) => (
+                    <span
+                      key={`team-form-${idx}`}
+                      className={`fb-form-badge ${res === 'W' ? 'is-win' : res === 'L' ? 'is-loss' : 'is-draw'}`}
+                      aria-label={res === 'W' ? 'Win' : res === 'D' ? 'Draw' : 'Loss'}
+                    >
+                      {res}
+                    </span>
+                  ))}
+                </div>
+                <span className="td-stat-label">Form</span>
+              </div>
+            )}
           </div>
         </div>
       </section>

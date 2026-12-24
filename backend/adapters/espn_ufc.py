@@ -27,6 +27,7 @@ from backend.adapters.espn_nba import _get_fresh_cached
 from backend.adapters.espn_nfl import _apply_cir_snapshot_deltas
 
 UFC_BASE = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc"
+UFC_CORE_BASE = "https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc"
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'ufc')
 
 # In-memory storage loaded once at startup
@@ -249,6 +250,7 @@ def _fetch_ufc_scoreboard_window(start_dt, end_dt):
 
             bouts.append({
                 'id': str(comp.get('id', '')),
+                'eventId': str(ev.get('id', '')),
                 'startTime': comp.get('date', ''),
                 'weightClass': comp.get('type', {}).get('text', ''),
                 'rounds': comp.get('format', {}).get('regulation', {}).get('periods', 3),
@@ -383,6 +385,7 @@ def compute_ufc_event_detail(event_id, cache_store=None):
             f1, f2 = fighters[0], fighters[1]
             fight_card.append({
                 'id': str(bout_comp.get('id', '')),
+                'eventId': eid,
                 'startTime': bout_comp.get('date', ''),
                 'fighter1': _extract_fighter_entry(f1),
                 'fighter2': _extract_fighter_entry(f2),
@@ -432,6 +435,221 @@ def _attach_event_status_to_bout(bout, event_status):
         bout_copy['status'] = event_status
         return bout_copy
     return bout
+
+
+def _safe_stat_int(stat_map, key):
+    raw = stat_map.get(key)
+    if raw is None or raw == '':
+        return None
+    try:
+        return int(round(float(raw)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _sum_optional_ints(*values):
+    nums = [v for v in values if v is not None]
+    return sum(nums) if nums else None
+
+
+def _parse_espn_core_fight_stats(payload):
+    """Parse ESPN Core API UFC competitor statistics JSON into normalized fight stats."""
+    if not isinstance(payload, dict):
+        return None
+    splits = payload.get('splits') or {}
+    categories = splits.get('categories') or []
+    raw_stats = []
+    for cat in categories:
+        if isinstance(cat, dict):
+            raw_stats.extend(cat.get('stats') or [])
+    if not raw_stats:
+        return None
+
+    val_map = {}
+    disp_map = {}
+    for s in raw_stats:
+        if not isinstance(s, dict):
+            continue
+        name = s.get('name')
+        if not name:
+            continue
+        if s.get('value') is not None:
+            val_map[name] = s.get('value')
+        elif s.get('displayValue') is not None:
+            val_map[name] = s.get('displayValue')
+        if s.get('displayValue') is not None:
+            disp_map[name] = str(s.get('displayValue'))
+
+    dist_head_l = _safe_stat_int(val_map, 'sigDistanceHeadStrikesLanded')
+    dist_head_a = _safe_stat_int(val_map, 'sigDistanceHeadStrikesAttempted')
+    dist_body_l = _safe_stat_int(val_map, 'sigDistanceBodyStrikesLanded')
+    dist_body_a = _safe_stat_int(val_map, 'sigDistanceBodyStrikesAttempted')
+    dist_leg_l = _safe_stat_int(val_map, 'sigDistanceLegStrikesLanded')
+    dist_leg_a = _safe_stat_int(val_map, 'sigDistanceLegStrikesAttempted')
+
+    clinch_head_l = _safe_stat_int(val_map, 'sigClinchHeadStrikesLanded')
+    clinch_head_a = _safe_stat_int(val_map, 'sigClinchHeadStrikesAttempted')
+    clinch_body_l = _safe_stat_int(val_map, 'sigClinchBodyStrikesLanded')
+    clinch_body_a = _safe_stat_int(val_map, 'sigClinchBodyStrikesAttempted')
+    clinch_leg_l = _safe_stat_int(val_map, 'sigClinchLegStrikesLanded')
+    clinch_leg_a = _safe_stat_int(val_map, 'sigClinchLegStrikesAttempted')
+
+    ground_head_l = _safe_stat_int(val_map, 'sigGroundHeadStrikesLanded')
+    ground_head_a = _safe_stat_int(val_map, 'sigGroundHeadStrikesAttempted')
+    ground_body_l = _safe_stat_int(val_map, 'sigGroundBodyStrikesLanded')
+    ground_body_a = _safe_stat_int(val_map, 'sigGroundBodyStrikesAttempted')
+    ground_leg_l = _safe_stat_int(val_map, 'sigGroundLegStrikesLanded')
+    ground_leg_a = _safe_stat_int(val_map, 'sigGroundLegStrikesAttempted')
+
+    td_acc_raw = val_map.get('takedownAccuracy')
+    td_acc = None
+    if td_acc_raw is not None and td_acc_raw != '':
+        try:
+            td_acc = round(float(td_acc_raw) * (100.0 if float(td_acc_raw) <= 1.0 else 1.0), 1)
+        except (TypeError, ValueError):
+            td_acc = None
+
+    parsed = {
+        'knockdowns': _safe_stat_int(val_map, 'knockDowns'),
+        'sigStrikesLanded': _safe_stat_int(val_map, 'sigStrikesLanded'),
+        'sigStrikesAttempted': _safe_stat_int(val_map, 'sigStrikesAttempted'),
+        'totalStrikesLanded': _safe_stat_int(val_map, 'totalStrikesLanded'),
+        'totalStrikesAttempted': _safe_stat_int(val_map, 'totalStrikesAttempted'),
+        'takedownsLanded': _safe_stat_int(val_map, 'takedownsLanded'),
+        'takedownsAttempted': _safe_stat_int(val_map, 'takedownsAttempted'),
+        'takedownAccuracy': td_acc,
+        'submissions': _safe_stat_int(val_map, 'submissions'),
+        'reversals': _safe_stat_int(val_map, 'reversals'),
+        'controlTime': disp_map.get('timeInControl') or None,
+        'headStrikesLanded': _sum_optional_ints(dist_head_l, clinch_head_l, ground_head_l),
+        'headStrikesAttempted': _sum_optional_ints(dist_head_a, clinch_head_a, ground_head_a),
+        'bodyStrikesLanded': _sum_optional_ints(dist_body_l, clinch_body_l, ground_body_l),
+        'bodyStrikesAttempted': _sum_optional_ints(dist_body_a, clinch_body_a, ground_body_a),
+        'legStrikesLanded': _sum_optional_ints(dist_leg_l, clinch_leg_l, ground_leg_l),
+        'legStrikesAttempted': _sum_optional_ints(dist_leg_a, clinch_leg_a, ground_leg_a),
+        'distanceStrikesLanded': _sum_optional_ints(dist_head_l, dist_body_l, dist_leg_l),
+        'distanceStrikesAttempted': _sum_optional_ints(dist_head_a, dist_body_a, dist_leg_a),
+        'clinchStrikesLanded': _sum_optional_ints(clinch_head_l, clinch_body_l, clinch_leg_l),
+        'clinchStrikesAttempted': _sum_optional_ints(clinch_head_a, clinch_body_a, clinch_leg_a),
+        'groundStrikesLanded': _sum_optional_ints(ground_head_l, ground_body_l, ground_leg_l),
+        'groundStrikesAttempted': _sum_optional_ints(ground_head_a, ground_body_a, ground_leg_a),
+    }
+
+    has_any_value = any(v is not None for v in parsed.values())
+    return parsed if has_any_value else None
+
+
+def _fetch_espn_bout_competitor_stats(event_id, bout_id, fighter_id):
+    """Fetch per-fight statistics for one competitor from ESPN Core API."""
+    eid = str(event_id or '').strip()
+    bid = str(bout_id or '').strip()
+    fid = str(fighter_id or '').strip()
+    if not (eid.isdigit() and bid.isdigit() and fid.isdigit()):
+        return None
+    url = f"{UFC_CORE_BASE}/events/{eid}/competitions/{bid}/competitors/{fid}/statistics"
+    try:
+        resp = session.get(url, timeout=8)
+        status_code = getattr(resp, 'status_code', 200)
+        if status_code and status_code >= 400:
+            return None
+        return _parse_espn_core_fight_stats(resp.json())
+    except Exception:
+        return None
+
+
+def _find_ufc_bout_with_event(bout_id, cache_store=None):
+    """Locate UFC bout plus its parent event_id and event_status."""
+    bid = str(bout_id)
+
+    def _scan_events(events_list):
+        if not isinstance(events_list, list):
+            return None
+        for ev in events_list:
+            if not isinstance(ev, dict):
+                continue
+            ev_id = str(ev.get('id') or '')
+            ev_status = ev.get('status')
+            for key in ('bouts', 'fightCard', 'mainCard', 'prelims'):
+                bouts = ev.get(key)
+                if not isinstance(bouts, list):
+                    continue
+                for bout in bouts:
+                    if isinstance(bout, dict) and str(bout.get('id', '')) == bid:
+                        return bout, str(bout.get('eventId') or ev_id), ev_status
+        return None
+
+    if cache_store is not None:
+        for cache_key in ('ufc:calendar_events', 'ufc:events'):
+            found = _scan_events(cache_store.get(cache_key))
+            if found is not None:
+                return found
+
+    found = _scan_events(EVENTS)
+    if found is not None:
+        return found
+
+    archive_fight = FIGHTS_BY_ID.get(bid)
+    if isinstance(archive_fight, dict):
+        return archive_fight, str(archive_fight.get('event_id') or ''), 'COMPLETED'
+
+    return None, '', ''
+
+
+def compute_ufc_bout_stats(
+    bout_id,
+    event_id=None,
+    f1_id=None,
+    f2_id=None,
+    f1_name=None,
+    f2_name=None,
+    cache_store=None,
+):
+    """Fetch and cache normalized head-to-head fight statistics for a UFC bout."""
+    bid = str(bout_id or '').strip()
+    active_cache = cache_store if cache_store is not None else _default_cache
+
+    bout, found_eid, ev_status = _find_ufc_bout_with_event(bid, active_cache)
+    eid = str(event_id or found_eid or '').strip()
+
+    b_f1 = (bout or {}).get('fighter1') or {}
+    b_f2 = (bout or {}).get('fighter2') or {}
+    r_f1_id = str(f1_id or b_f1.get('id') or '').strip()
+    r_f2_id = str(f2_id or b_f2.get('id') or '').strip()
+    r_f1_name = str(f1_name or b_f1.get('name') or '').strip()
+    r_f2_name = str(f2_name or b_f2.get('name') or '').strip()
+
+    cache_key = f"ufc:bout_stats_v1_{eid or 'na'}_{bid}"
+    if active_cache is not None:
+        cached = active_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+    f1_stats = None
+    f2_stats = None
+    if eid.isdigit() and bid.isdigit() and (r_f1_id.isdigit() or r_f2_id.isdigit()):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            fut1 = executor.submit(_fetch_espn_bout_competitor_stats, eid, bid, r_f1_id) if r_f1_id.isdigit() else None
+            fut2 = executor.submit(_fetch_espn_bout_competitor_stats, eid, bid, r_f2_id) if r_f2_id.isdigit() else None
+            f1_stats = fut1.result() if fut1 is not None else None
+            f2_stats = fut2.result() if fut2 is not None else None
+
+    available = bool(f1_stats or f2_stats)
+    result = {
+        'boutId': bid,
+        'eventId': eid,
+        'available': available,
+        'source': 'espn_core' if available else None,
+        'fighter1': {'id': r_f1_id, 'name': r_f1_name, 'stats': f1_stats},
+        'fighter2': {'id': r_f2_id, 'name': r_f2_name, 'stats': f2_stats},
+    }
+
+    if active_cache is not None:
+        is_final = str(ev_status or '').upper() in ('COMPLETED', 'FINAL') or _is_ufc_bout_final(bout)
+        ttl = 3600 if (available and is_final) else 30
+        swr_ttl = 86400 if (available and is_final) else 120
+        active_cache.set(cache_key, result, ttl=ttl, swr_ttl=swr_ttl)
+
+    return result
 
 
 def _find_ufc_bout_data(bout_id, cache_store=None):
@@ -1737,14 +1955,51 @@ def register_routes(app, cache):
     app.add_url_rule('/api/fights', 'fights_list', handle_list_fights, methods=['GET'])
 
     def handle_get_fight(fight_id):
-        """Get round-by-round statistics for a specific fight."""
+        """Get round-by-round and fight statistics for a specific fight."""
         fight = FIGHTS_BY_ID.get(str(fight_id))
         if not fight:
             return jsonify({'error': 'Fight not found'}), 404
-        return jsonify(fight)
+        fight_copy = dict(fight)
+        stats_payload = compute_ufc_bout_stats(
+            fight_id,
+            event_id=fight_copy.get('event_id'),
+            f1_id=(fight_copy.get('fighter1') or {}).get('id'),
+            f2_id=(fight_copy.get('fighter2') or {}).get('id'),
+            f1_name=(fight_copy.get('fighter1') or {}).get('name'),
+            f2_name=(fight_copy.get('fighter2') or {}).get('name'),
+            cache_store=cache,
+        )
+        fight_copy['stats'] = stats_payload
+        return jsonify(fight_copy)
 
     app.add_url_rule('/api/ufc/fights/<fight_id>', 'ufc_get_fight', handle_get_fight, methods=['GET'])
     app.add_url_rule('/api/fights/<fight_id>', 'get_fight', handle_get_fight, methods=['GET'])
+
+    @app.route('/api/ufc/bouts/<bout_id>/stats')
+    def ufc_bout_stats(bout_id):
+        if not SAFE_SLUG_REGEX.match(bout_id or ''):
+            return jsonify({'error': 'Invalid bout ID'}), 400
+        try:
+            payload = compute_ufc_bout_stats(
+                bout_id,
+                event_id=request.args.get('event_id'),
+                f1_id=request.args.get('f1_id'),
+                f2_id=request.args.get('f2_id'),
+                f1_name=request.args.get('f1_name'),
+                f2_name=request.args.get('f2_name'),
+                cache_store=cache,
+            )
+            return jsonify(payload), 200
+        except Exception as e:
+            print(f"ERROR ufc bout stats {bout_id}:", e)
+            return jsonify({
+                'boutId': str(bout_id),
+                'eventId': str(request.args.get('event_id') or ''),
+                'available': False,
+                'source': None,
+                'fighter1': {'id': str(request.args.get('f1_id') or ''), 'name': str(request.args.get('f1_name') or ''), 'stats': None},
+                'fighter2': {'id': str(request.args.get('f2_id') or ''), 'name': str(request.args.get('f2_name') or ''), 'stats': None},
+            }), 200
 
     @app.route('/api/ufc/bouts/<bout_id>/ratings')
     def ufc_bout_ratings(bout_id):

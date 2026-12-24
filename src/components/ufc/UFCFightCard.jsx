@@ -136,7 +136,7 @@ function BoutRow({ bout, isMainEvent, eventStatus, onSelectBout, onPrefetchBout 
 
         <span className="ufc-center-compare-hint">
           <CompareIcon />
-          <span>Compare &amp; Last 5</span>
+          <span>{isEventCompleted || f1Win || f2Win ? 'Stats & Compare' : 'Compare & Last 5'}</span>
         </span>
       </div>
 

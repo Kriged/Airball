@@ -213,3 +213,29 @@ def test_matches_ratings_endpoint_football_and_soccer(client, live_game_id, spor
         assert 1.0 <= float(pdata['rating']) <= 10.0, f'Player {pid} invalid rating {pdata["rating"]}'
         assert 'has_participated' in pdata
         assert 'breakdown' in pdata
+
+
+def test_football_matchdays_endpoint_and_dates_filter(client):
+    res = client.get('/api/football/matchdays/ucl')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data['league'] == 'ucl'
+    assert isinstance(data['dates'], list)
+    assert isinstance(data['pastDates'], list)
+    assert isinstance(data['futureDates'], list)
+    assert isinstance(data['matchdays'], list)
+
+    assert client.get(f'/api/football/matchdays/{INVALID_SLUG}').status_code == 400
+    assert client.get(f'/api/football/matchdays/{UNKNOWN_SLUG}').status_code == 404
+
+    if data['dates']:
+        first_date = data['dates'][0]
+        g_res = client.get(f'/api/football/games?league=ucl&dates={first_date}')
+        assert g_res.status_code == 200
+        games = g_res.get_json()
+        assert isinstance(games, list)
+        for g in games:
+            assert g['date'] == first_date
+
+    bad_dates = client.get('/api/football/games?league=ucl&dates=not-a-date')
+    assert bad_dates.status_code == 400

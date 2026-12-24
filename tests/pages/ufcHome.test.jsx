@@ -194,6 +194,69 @@ const MOCK_MATCHUP = {
   },
 };
 
+const MOCK_BOUT_STATS = {
+  boutId: 'b-past-1',
+  eventId: 'ev-past',
+  available: true,
+  source: 'espn_core',
+  fighter1: {
+    id: '1',
+    name: 'Islam Makhachev',
+    stats: {
+      knockdowns: 1,
+      sigStrikesLanded: 42,
+      sigStrikesAttempted: 78,
+      totalStrikesLanded: 68,
+      totalStrikesAttempted: 105,
+      takedownsLanded: 3,
+      takedownsAttempted: 5,
+      submissions: 2,
+      reversals: 0,
+      controlTime: '4:12',
+      headStrikesLanded: 24,
+      headStrikesAttempted: 52,
+      bodyStrikesLanded: 12,
+      bodyStrikesAttempted: 18,
+      legStrikesLanded: 6,
+      legStrikesAttempted: 8,
+      distanceStrikesLanded: 28,
+      distanceStrikesAttempted: 58,
+      clinchStrikesLanded: 6,
+      clinchStrikesAttempted: 8,
+      groundStrikesLanded: 8,
+      groundStrikesAttempted: 12,
+    },
+  },
+  fighter2: {
+    id: '2',
+    name: 'Arman Tsarukyan',
+    stats: {
+      knockdowns: 0,
+      sigStrikesLanded: 31,
+      sigStrikesAttempted: 66,
+      totalStrikesLanded: 44,
+      totalStrikesAttempted: 80,
+      takedownsLanded: 1,
+      takedownsAttempted: 4,
+      submissions: 0,
+      reversals: 1,
+      controlTime: '1:05',
+      headStrikesLanded: 16,
+      headStrikesAttempted: 44,
+      bodyStrikesLanded: 9,
+      bodyStrikesAttempted: 14,
+      legStrikesLanded: 6,
+      legStrikesAttempted: 8,
+      distanceStrikesLanded: 25,
+      distanceStrikesAttempted: 56,
+      clinchStrikesLanded: 4,
+      clinchStrikesAttempted: 7,
+      groundStrikesLanded: 2,
+      groundStrikesAttempted: 3,
+    },
+  },
+};
+
 function installUfcFetchMock() {
   const fetchSpy = vi.fn((url) => {
     if (url.includes('/api/ufc/calendar')) {
@@ -201,6 +264,9 @@ function installUfcFetchMock() {
     }
     if (url.includes('/api/ufc/matchup')) {
       return jsonResponse(MOCK_MATCHUP);
+    }
+    if (url.includes('/api/ufc/bouts/') && url.includes('/stats')) {
+      return jsonResponse(MOCK_BOUT_STATS);
     }
     if (url.includes('/api/ufc/fighter/')) {
       return jsonResponse({ photoUrl: '' });
@@ -289,5 +355,48 @@ describe('UFCHome', () => {
     expect(within(dialog).getByText("Dustin Poirier's Last 5 Fights")).toBeDefined();
     expect(await within(dialog).findByText('Donald Cerrone')).toBeDefined();
     expect(await within(dialog).findByText('Islam Makhachev')).toBeDefined();
+
+    // Upcoming bout shows graceful empty state for fight statistics
+    expect(within(dialog).getByText('Fight Statistics')).toBeDefined();
+    expect(within(dialog).getByText('Fight statistics will be available once this bout begins.')).toBeDefined();
+  });
+
+  it('displays official fight statistics for completed bouts inside the matchup modal', async () => {
+    const fetchSpy = installUfcFetchMock();
+    renderUFCHome();
+
+    const pastChip = await screen.findByTitle(/UFC 320: Past Event/i);
+    fireEvent.click(pastChip);
+
+    const boutBtn = await screen.findByRole('button', {
+      name: /Compare Islam Makhachev versus Arman Tsarukyan/i,
+    });
+    fireEvent.click(boutBtn);
+
+    const dialog = await screen.findByRole('dialog');
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/ufc/bouts/b-past-1/stats'),
+        expect.anything()
+      );
+    });
+
+    expect(await within(dialog).findByText('Sig. Strikes')).toBeDefined();
+    expect(within(dialog).getByText('42/78')).toBeDefined();
+    expect(within(dialog).getByText('31/66')).toBeDefined();
+    expect(within(dialog).getByText('Total Strikes')).toBeDefined();
+    expect(within(dialog).getByText('Takedowns')).toBeDefined();
+    expect(within(dialog).getByText('3/5')).toBeDefined();
+    expect(within(dialog).getByText('Control Time')).toBeDefined();
+    expect(within(dialog).getByText('4:12')).toBeDefined();
+    expect(within(dialog).getByText('Sig. Strikes by Target')).toBeDefined();
+    expect(within(dialog).getByText('Head')).toBeDefined();
+    expect(within(dialog).getByText('Body')).toBeDefined();
+    expect(within(dialog).getByText('Leg')).toBeDefined();
+    expect(within(dialog).getByText('Sig. Strikes by Position')).toBeDefined();
+    expect(within(dialog).getByText('Distance')).toBeDefined();
+    expect(within(dialog).getByText('Clinch')).toBeDefined();
+    expect(within(dialog).getByText('Ground')).toBeDefined();
   });
 });

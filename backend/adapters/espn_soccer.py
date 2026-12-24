@@ -58,6 +58,8 @@ PAST_DATE_TTL = 21600
 PAST_DATE_SWR = 86400
 STANDINGS_TTL = 1800
 STANDINGS_SWR = 86400
+CALENDAR_TTL = 21600
+CALENDAR_SWR = 86400
 DETAIL_LIVE_TTL = 25
 DETAIL_LIVE_SWR = 300
 DETAIL_FINAL_TTL = 604800     # 7 day soft
@@ -502,6 +504,134 @@ def _is_any_live(games: Any) -> bool:
     return any(str(g.get("status", "")).upper() in ("LIVE", "HT") for g in games if isinstance(g, dict))
 
 
+def _extract_calendar_dates(raw_scoreboard: dict[str, Any]) -> list[str]:
+    """Extract sorted unique YYYY-MM-DD dates from a scoreboard response calendar."""
+    cal = (raw_scoreboard.get("leagues") or [{}])[0].get("calendar") or []
+    return sorted({str(c)[:10] for c in cal if isinstance(c, str) and len(str(c)) >= 10})
+
+
+def get_league_calendar_dates(league_slug: str, *, cache_obj=None) -> list[str]:
+    """Fetch all scheduled matchday dates (past & future) from ESPN Core calendar/whitelist.
+
+    Essential for UCL, UEL, and UECL where scoreboard `leagues[0].calendar` contains
+    stage objects instead of flat date strings.
+    """
+    slug = league_slug.lower()
+    espn_code = LEAGUE_SLUG_TO_ESPN.get(slug)
+    if not espn_code:
+        return []
+
+    def _compute() -> Optional[list[str]]:
+        url = f"{ESPN_CORE_SOCCER}/{espn_code}/calendar/whitelist"
+        try:
+            resp = session.get(url)
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+        except (ProviderUnavailableError, Exception) as e:
+            print(f"[ESPN-SOCCER] Calendar whitelist error for {slug}: {e}")
+            return None
+        if not isinstance(data, dict):
+            return None
+        ev_dates = (data.get("eventDate") or {}).get("dates") or []
+        if not isinstance(ev_dates, list):
+            return None
+        dates = sorted({str(d)[:10] for d in ev_dates if isinstance(d, str) and len(str(d)) >= 10})
+        return dates or None
+
+    if cache_obj is not None:
+        return cache_obj.get_with_swr(
+            f"espn:soccer:{slug}:calendar_v1",
+            _compute,
+            ttl=CALENDAR_TTL,
+            swr_ttl=CALENDAR_SWR,
+        ) or []
+    return _compute() or []
+
+
+def get_league_matchdays(league_slug: str, *, cache_obj=None) -> dict[str, Any]:
+    """Return past & future matchday date clusters for any ESPN soccer competition."""
+    slug = league_slug.lower()
+    today_iso = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    cal_dates = get_league_calendar_dates(slug, cache_obj=cache_obj)
+
+    clusters: list[list[str]] = []
+    for d_str in cal_dates:
+        try:
+            d_obj = datetime.date.fromisoformat(d_str)
+        except ValueError:
+            continue
+        if clusters:
+            prev_obj = datetime.date.fromisoformat(clusters[-1][-1])
+            if (d_obj - prev_obj).days <= 2:
+                clusters[-1].append(d_str)
+                continue
+        clusters.append([d_str])
+
+    matchdays: list[dict[str, Any]] = []
+    for idx, dates in enumerate(clusters, start=1):
+        start_d, end_d = dates[0], dates[-1]
+        if end_d < today_iso:
+            status = "past"
+        elif start_d > today_iso:
+            status = "upcoming"
+        else:
+            status = "current"
+        matchdays.append({
+            "matchday": idx,
+            "label": f"Matchday {idx}",
+            "dates": dates,
+            "startDate": start_d,
+            "endDate": end_d,
+            "status": status,
+        })
+
+    return {
+        "league": slug,
+        "dates": cal_dates,
+        "pastDates": [d for d in cal_dates if d < today_iso],
+        "futureDates": [d for d in cal_dates if d >= today_iso],
+        "matchdays": matchdays,
+        "dataSource": "espn",
+    }
+
+
+def get_games_for_dates(
+    league_slug: str,
+    dates: list[str],
+    *,
+    cache_obj=None,
+    teams_by_slug: Optional[dict[str, dict[str, Any]]] = None,
+) -> list[dict[str, Any]]:
+    """Fetch and merge scoreboard events across multiple YYYY-MM-DD dates in parallel."""
+    clean_dates = sorted({str(d).strip()[:10] for d in dates if d and len(str(d).strip()) >= 10})
+    if not clean_dates:
+        return []
+    events_by_id: dict[str, dict[str, Any]] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(5, len(clean_dates))) as pool:
+        futures = {
+            pool.submit(
+                get_league_scoreboard,
+                league_slug,
+                cache_obj=cache_obj,
+                date_str=d,
+                teams_by_slug=teams_by_slug,
+            ): d
+            for d in clean_dates
+        }
+        for fut in concurrent.futures.as_completed(futures):
+            try:
+                day_games = fut.result() or []
+            except Exception:
+                continue
+            for g in day_games:
+                if isinstance(g, dict) and g.get("id"):
+                    events_by_id[g["id"]] = g
+    merged = list(events_by_id.values())
+    merged.sort(key=lambda g: str(g.get("isoDate") or ""))
+    return merged
+
+
 def get_league_scoreboard(
     league_slug: str,
     *,
@@ -572,8 +702,9 @@ def get_league_scoreboard(
             if norm:
                 events_by_id[norm["id"]] = norm
 
-        cal = (default_raw.get("leagues") or [{}])[0].get("calendar") or []
-        cal_dates = sorted({str(c)[:10] for c in cal if isinstance(c, str) and len(str(c)) >= 10})
+        cal_dates = _extract_calendar_dates(default_raw)
+        if not cal_dates:
+            cal_dates = get_league_calendar_dates(slug, cache_obj=cache_obj)
         past_dates = [d for d in cal_dates if d <= today_iso][-3:]
         next_dates = [d for d in cal_dates if d > today_iso][:2]
         target_dates = [d for d in past_dates + next_dates if d]
@@ -642,6 +773,9 @@ def _normalize_boxscore_stats(
 
     name_map = {
         "possessionpct": ("possession", False),
+        "expectedgoals": ("xG", False),
+        "expected_goals": ("xG", False),
+        "xg": ("xG", False),
         "totalshots": ("shots", False),
         "shotsontarget": ("shotsOnTarget", False),
         "woncorners": ("corners", False),
@@ -967,6 +1101,73 @@ def _normalize_key_events(
     return events, goals, cir_events
 
 
+def _extract_core_stat_map(payload: dict[str, Any]) -> dict[str, float]:
+    """Flatten ESPN Core competitor statistics into {statName: floatValue}."""
+    out: dict[str, float] = {}
+    splits = payload.get("splits") if isinstance(payload, dict) else None
+    categories = splits.get("categories") if isinstance(splits, dict) else None
+    if not isinstance(categories, list):
+        return out
+    for cat in categories:
+        if not isinstance(cat, dict):
+            continue
+        for st in (cat.get("stats") or []):
+            if not isinstance(st, dict):
+                continue
+            name = st.get("name")
+            val = st.get("value")
+            if not name or val is None:
+                continue
+            try:
+                out[str(name)] = float(val)
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _fetch_core_match_advanced_stats(
+    espn_code: str,
+    event_id: str,
+    home_id: str,
+    away_id: str,
+) -> dict[str, dict[str, Any]]:
+    """Fetch real xG (and big chances) from ESPN Core competitor statistics."""
+    if not espn_code or not event_id or not home_id or not away_id:
+        return {}
+
+    def _fetch_one(team_id: str) -> dict[str, float]:
+        url = (
+            f"{ESPN_CORE_SOCCER}/{espn_code}/events/{event_id}"
+            f"/competitions/{event_id}/competitors/{team_id}/statistics"
+        )
+        try:
+            resp = session.get(url)
+            if resp.status_code != 200:
+                return {}
+            return _extract_core_stat_map(resp.json())
+        except (ProviderUnavailableError, Exception):
+            return {}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        fut_h = pool.submit(_fetch_one, home_id)
+        fut_a = pool.submit(_fetch_one, away_id)
+        home_map = fut_h.result()
+        away_map = fut_a.result()
+
+    extra: dict[str, dict[str, Any]] = {}
+    if "expectedGoals" in home_map and "expectedGoals" in away_map:
+        extra["xG"] = {
+            "home": round(home_map["expectedGoals"], 2),
+            "away": round(away_map["expectedGoals"], 2),
+        }
+    if "bigChanceCreated" in home_map and "bigChanceCreated" in away_map:
+        extra["bigChances"] = {
+            "home": int(round(home_map["bigChanceCreated"])),
+            "away": int(round(away_map["bigChanceCreated"])),
+        }
+    return extra
+
+
 def get_game_detail(
     game_id: str,
     *,
@@ -979,7 +1180,7 @@ def get_game_detail(
         return None
     espn_code = LEAGUE_SLUG_TO_ESPN[league_slug]
 
-    final_key = f"espn:soccer:final_game:v3:{game_id}"
+    final_key = f"espn:soccer:final_game:v4:{game_id}"
     if cache_obj is not None:
         cached_final = cache_obj.get(final_key)
         if cached_final is not None:
@@ -1059,6 +1260,11 @@ def get_game_detail(
         lineups = _normalize_rosters(raw.get("rosters") or [], home_id, away_id)
         _enrich_lineups_from_events(lineups, events)
         stats = _normalize_boxscore_stats(raw.get("boxscore") or {}, home_id)
+        if status != "UPCOMING" and ("xG" not in stats or "bigChances" not in stats):
+            core_stats = _fetch_core_match_advanced_stats(espn_code, event_id, home_id, away_id)
+            for k, v in core_stats.items():
+                if k not in stats:
+                    stats[k] = v
 
         home_color = _extract_color(home_t, "#408a71")
         away_color = _extract_color(away_t, "#285a48")
@@ -1118,7 +1324,7 @@ def get_game_detail(
 
     if cache_obj is not None:
         return cache_obj.get_with_swr(
-            f"espn:soccer:game_detail:v3:{game_id}",
+            f"espn:soccer:game_detail:v4:{game_id}",
             _compute,
             ttl=DETAIL_LIVE_TTL,
             swr_ttl=DETAIL_LIVE_SWR,
@@ -1133,19 +1339,82 @@ def get_game_detail(
 
 def _infer_zone(description: str) -> str:
     desc = str(description or "").lower()
+    if "eliminated" in desc:
+        return "eliminated"
+    if "relegation" in desc and ("playoff" in desc or "play-off" in desc):
+        return "relegation_playoff"
     if "champions league" in desc:
         return "ucl"
     if "round of 16" in desc or "knockout" in desc:
+        if "playoff" in desc or "play-off" in desc:
+            return "playoff_unseeded" if "unseeded" in desc else "playoff"
         return "r16"
     if "europa league" in desc:
         return "uel"
     if "conference league" in desc:
         return "uecl"
     if "playoff" in desc or "play-off" in desc:
-        return "playoff"
+        return "playoff_unseeded" if "unseeded" in desc else "playoff"
     if "relegation" in desc:
         return "relegation"
     return ""
+
+
+def _sanitize_zone_color(raw_color: Any) -> str:
+    """Normalize ESPN note colors (handles malformed values like '##B5E7CE')."""
+    if not raw_color:
+        return ""
+    cleaned = str(raw_color).strip().lstrip("#")
+    return _normalize_hex(cleaned) or ""
+
+
+def _compute_recent_form(
+    league_slug: str,
+    *,
+    cache_obj=None,
+    teams_by_slug: Optional[dict[str, dict[str, Any]]] = None,
+    max_dates: int = 12,
+    form_len: int = 5,
+) -> dict[str, list[str]]:
+    """Derive recent W/D/L form (up to last 5 finished games) per ESPN teamId.
+
+    ESPN's v2 standings payload does not include a `form` stat, so we compute it
+    from the league's recent completed scoreboard dates (cached with standings).
+    """
+    today_iso = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    cal_dates = get_league_calendar_dates(league_slug, cache_obj=cache_obj)
+    past_dates = [d for d in cal_dates if d <= today_iso][-max_dates:]
+    if not past_dates:
+        return {}
+
+    games = get_games_for_dates(
+        league_slug,
+        past_dates,
+        cache_obj=cache_obj,
+        teams_by_slug=teams_by_slug,
+    )
+    results_by_team: dict[str, list[str]] = {}
+    for g in games:
+        if str(g.get("status") or "").upper() != "FINAL":
+            continue
+        home_id = str(g.get("homeId") or "")
+        away_id = str(g.get("awayId") or "")
+        hs = g.get("homeScore")
+        as_ = g.get("awayScore")
+        if hs is None or as_ is None:
+            continue
+        if hs > as_:
+            h_res, a_res = "W", "L"
+        elif hs < as_:
+            h_res, a_res = "L", "W"
+        else:
+            h_res = a_res = "D"
+        if home_id:
+            results_by_team.setdefault(home_id, []).append(h_res)
+        if away_id:
+            results_by_team.setdefault(away_id, []).append(a_res)
+
+    return {tid: seq[-form_len:] for tid, seq in results_by_team.items()}
 
 
 def get_standings(
@@ -1154,6 +1423,7 @@ def get_standings(
     cache_obj=None,
     league_meta: Optional[dict[str, Any]] = None,
     teams_by_slug: Optional[dict[str, dict[str, Any]]] = None,
+    include_form: bool = True,
 ) -> Optional[dict[str, Any]]:
     """Fetch real live 2026-27 standings from ESPN Soccer v2 API."""
     slug = league_slug.lower()
@@ -1179,6 +1449,24 @@ def get_standings(
         if not entries:
             return None
 
+        zone_color_map: dict[str, str] = {}
+        for z in (league_meta or {}).get("zones") or []:
+            if isinstance(z, dict) and z.get("key") and z.get("color"):
+                norm_c = _sanitize_zone_color(z.get("color"))
+                if norm_c:
+                    zone_color_map[str(z["key"]).lower()] = norm_c
+
+        form_by_team: dict[str, list[str]] = {}
+        if include_form:
+            try:
+                form_by_team = _compute_recent_form(
+                    slug,
+                    cache_obj=cache_obj,
+                    teams_by_slug=teams_by_slug,
+                )
+            except Exception as e:
+                print(f"[ESPN-SOCCER] Form computation error for {slug}: {e}")
+
         rows: list[dict[str, Any]] = []
         for idx, entry in enumerate(entries, start=1):
             if not isinstance(entry, dict):
@@ -1200,9 +1488,15 @@ def get_standings(
                     return default
 
             tname = str(team.get("displayName") or team.get("name") or "")
+            tid = str(team.get("id") or "")
             note = entry.get("note") or {}
             note_desc = str(note.get("description") or "")
-            note_color = str(note.get("color") or "")
+            zone_key = _infer_zone(note_desc)
+            zone_color = (
+                zone_color_map.get(zone_key)
+                or (zone_color_map.get("playoff") if zone_key == "playoff_unseeded" else "")
+                or _sanitize_zone_color(note.get("color"))
+            )
 
             rank = _stat_int("rank", idx)
             mp = _stat_int("gamesPlayed", 0)
@@ -1216,7 +1510,7 @@ def get_standings(
 
             rows.append({
                 "rank": rank,
-                "teamId": str(team.get("id") or ""),
+                "teamId": tid,
                 "teamSlug": _resolve_team_slug_match(tname, teams_by_slug),
                 "team": tname,
                 "shortName": str(team.get("shortDisplayName") or tname),
@@ -1231,10 +1525,10 @@ def get_standings(
                 "ga": ga,
                 "gd": gd,
                 "pts": pts,
-                "form": [],
-                "zone": _infer_zone(note_desc),
+                "form": form_by_team.get(tid, []),
+                "zone": zone_key,
                 "zoneLabel": note_desc,
-                "zoneColor": note_color if note_color.startswith("#") else "",
+                "zoneColor": zone_color,
             })
 
         rows.sort(key=lambda r: r["rank"])

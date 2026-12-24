@@ -269,8 +269,128 @@ function buildFighterCirData(fighter, baseFighter, liveEntry) {
   };
 }
 
+function formatLandedAttempted(landed, attempted) {
+  if (landed === null || landed === undefined) return '—';
+  if (attempted === null || attempted === undefined) return String(landed);
+  return `${landed}/${attempted}`;
+}
+
+function parseControlTimeSeconds(val) {
+  if (!val || typeof val !== 'string') return null;
+  const parts = val.trim().split(':');
+  if (parts.length !== 2) return null;
+  const mins = Number(parts[0]);
+  const secs = Number(parts[1]);
+  if (!Number.isFinite(mins) || !Number.isFinite(secs)) return null;
+  return mins * 60 + secs;
+}
+
+function buildFightStatsRows(s1, s2) {
+  const overview = [
+    {
+      label: 'Knockdowns',
+      v1: s1?.knockdowns ?? null,
+      v2: s2?.knockdowns ?? null,
+      n1: parseNumeric(s1?.knockdowns),
+      n2: parseNumeric(s2?.knockdowns),
+    },
+    {
+      label: 'Sig. Strikes',
+      v1: formatLandedAttempted(s1?.sigStrikesLanded, s1?.sigStrikesAttempted),
+      v2: formatLandedAttempted(s2?.sigStrikesLanded, s2?.sigStrikesAttempted),
+      n1: parseNumeric(s1?.sigStrikesLanded),
+      n2: parseNumeric(s2?.sigStrikesLanded),
+    },
+    {
+      label: 'Total Strikes',
+      v1: formatLandedAttempted(s1?.totalStrikesLanded, s1?.totalStrikesAttempted),
+      v2: formatLandedAttempted(s2?.totalStrikesLanded, s2?.totalStrikesAttempted),
+      n1: parseNumeric(s1?.totalStrikesLanded),
+      n2: parseNumeric(s2?.totalStrikesLanded),
+    },
+    {
+      label: 'Takedowns',
+      v1: formatLandedAttempted(s1?.takedownsLanded, s1?.takedownsAttempted),
+      v2: formatLandedAttempted(s2?.takedownsLanded, s2?.takedownsAttempted),
+      n1: parseNumeric(s1?.takedownsLanded),
+      n2: parseNumeric(s2?.takedownsLanded),
+    },
+    {
+      label: 'Sub. Attempts',
+      v1: s1?.submissions ?? null,
+      v2: s2?.submissions ?? null,
+      n1: parseNumeric(s1?.submissions),
+      n2: parseNumeric(s2?.submissions),
+    },
+    {
+      label: 'Control Time',
+      v1: s1?.controlTime ?? null,
+      v2: s2?.controlTime ?? null,
+      n1: parseControlTimeSeconds(s1?.controlTime),
+      n2: parseControlTimeSeconds(s2?.controlTime),
+    },
+    {
+      label: 'Reversals',
+      v1: s1?.reversals ?? null,
+      v2: s2?.reversals ?? null,
+      n1: parseNumeric(s1?.reversals),
+      n2: parseNumeric(s2?.reversals),
+    },
+  ].filter((r) => r.v1 !== null && r.v1 !== '—' || r.v2 !== null && r.v2 !== '—');
+
+  const targets = [
+    {
+      label: 'Head',
+      v1: formatLandedAttempted(s1?.headStrikesLanded, s1?.headStrikesAttempted),
+      v2: formatLandedAttempted(s2?.headStrikesLanded, s2?.headStrikesAttempted),
+      n1: parseNumeric(s1?.headStrikesLanded),
+      n2: parseNumeric(s2?.headStrikesLanded),
+    },
+    {
+      label: 'Body',
+      v1: formatLandedAttempted(s1?.bodyStrikesLanded, s1?.bodyStrikesAttempted),
+      v2: formatLandedAttempted(s2?.bodyStrikesLanded, s2?.bodyStrikesAttempted),
+      n1: parseNumeric(s1?.bodyStrikesLanded),
+      n2: parseNumeric(s2?.bodyStrikesLanded),
+    },
+    {
+      label: 'Leg',
+      v1: formatLandedAttempted(s1?.legStrikesLanded, s1?.legStrikesAttempted),
+      v2: formatLandedAttempted(s2?.legStrikesLanded, s2?.legStrikesAttempted),
+      n1: parseNumeric(s1?.legStrikesLanded),
+      n2: parseNumeric(s2?.legStrikesLanded),
+    },
+  ].filter((r) => r.v1 !== '—' || r.v2 !== '—');
+
+  const positions = [
+    {
+      label: 'Distance',
+      v1: formatLandedAttempted(s1?.distanceStrikesLanded, s1?.distanceStrikesAttempted),
+      v2: formatLandedAttempted(s2?.distanceStrikesLanded, s2?.distanceStrikesAttempted),
+      n1: parseNumeric(s1?.distanceStrikesLanded),
+      n2: parseNumeric(s2?.distanceStrikesLanded),
+    },
+    {
+      label: 'Clinch',
+      v1: formatLandedAttempted(s1?.clinchStrikesLanded, s1?.clinchStrikesAttempted),
+      v2: formatLandedAttempted(s2?.clinchStrikesLanded, s2?.clinchStrikesAttempted),
+      n1: parseNumeric(s1?.clinchStrikesLanded),
+      n2: parseNumeric(s2?.clinchStrikesLanded),
+    },
+    {
+      label: 'Ground',
+      v1: formatLandedAttempted(s1?.groundStrikesLanded, s1?.groundStrikesAttempted),
+      v2: formatLandedAttempted(s2?.groundStrikesLanded, s2?.groundStrikesAttempted),
+      n1: parseNumeric(s1?.groundStrikesLanded),
+      n2: parseNumeric(s2?.groundStrikesLanded),
+    },
+  ].filter((r) => r.v1 !== '—' || r.v2 !== '—');
+
+  return { overview, targets, positions };
+}
+
 /**
- * Accessible Matchup Inspector Modal: Tale of the Tape + Last 5 Fights.
+ * Accessible Matchup Inspector Modal: Fight Stats + Tale of the Tape + Last 5 Fights.
  */
 function UFCMatchupModal({ bout, event, onClose }) {
   const f1Base = bout?.fighter1 || {};
@@ -298,9 +418,34 @@ function UFCMatchupModal({ bout, event, onClose }) {
   const fetchError = fetchState.key === matchupKey ? fetchState.error : false;
 
   const boutStatus = String(bout?.status || event?.status || '').toUpperCase();
-  const shouldFetchRatings = Boolean(
-    bout?.id && (boutStatus === 'LIVE' || boutStatus === 'COMPLETED' || boutStatus === 'FINAL')
+  const hasBoutOutcome = Boolean(f1Base.winner || f2Base.winner);
+  const shouldFetchFightStats = Boolean(
+    bout?.id && (hasBoutOutcome || boutStatus === 'LIVE' || boutStatus === 'COMPLETED' || boutStatus === 'FINAL')
   );
+  const shouldFetchRatings = shouldFetchFightStats;
+
+  const statsParams = new URLSearchParams();
+  const resolvedEventId = bout?.eventId || event?.id || '';
+  if (resolvedEventId) statsParams.set('event_id', String(resolvedEventId));
+  if (f1Id) statsParams.set('f1_id', String(f1Id));
+  if (f2Id) statsParams.set('f2_id', String(f2Id));
+  if (f1Name) statsParams.set('f1_name', f1Name);
+  if (f2Name) statsParams.set('f2_name', f2Name);
+  const fightStatsUrl = bout?.id
+    ? `/api/ufc/bouts/${encodeURIComponent(String(bout.id))}/stats?${statsParams.toString()}`
+    : '';
+  const fightStatsKey = `${bout?.id || ''}::${resolvedEventId}`;
+
+  const [fightStatsState, setFightStatsState] = useState(() => {
+    if (!shouldFetchFightStats || !fightStatsUrl) return { key: fightStatsKey, data: null };
+    const cached = peekCachedFetch(fightStatsUrl);
+    return cached ? { key: fightStatsKey, data: cached } : { key: null, data: null };
+  });
+  const cachedFightStats = shouldFetchFightStats && fightStatsUrl
+    ? (fightStatsState.key === fightStatsKey ? fightStatsState.data : peekCachedFetch(fightStatsUrl))
+    : null;
+  const fightStatsLoading = shouldFetchFightStats && fightStatsState.key !== fightStatsKey && !cachedFightStats;
+  const fightStatsData = cachedFightStats || null;
   const { ratings: liveRatings, lastDeltas } = useLiveRatings(bout?.id, {
     sport: 'ufc',
     isLive: boutStatus === 'LIVE',
@@ -342,9 +487,35 @@ function UFCMatchupModal({ bout, event, onClose }) {
     };
   }, [matchupUrl, matchupKey]);
 
+  useEffect(() => {
+    if (!shouldFetchFightStats || !fightStatsUrl) return undefined;
+    let cancelled = false;
+
+    cachedFetch(fightStatsUrl)
+      .then((data) => {
+        if (cancelled) return;
+        setFightStatsState({ key: fightStatsKey, data: data || null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFightStatsState({ key: fightStatsKey, data: null });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchFightStats, fightStatsUrl, fightStatsKey]);
+
   const f1 = matchupData?.fighter1 || f1Base;
   const f2 = matchupData?.fighter2 || f2Base;
   const statsComp = matchupData?.stats_comparison || matchupData?.statsComparison || {};
+
+  const fightStatsS1 = fightStatsData?.fighter1?.stats || null;
+  const fightStatsS2 = fightStatsData?.fighter2?.stats || null;
+  const hasFightStats = Boolean(fightStatsData?.available && (fightStatsS1 || fightStatsS2));
+  const fightStatsRows = hasFightStats
+    ? buildFightStatsRows(fightStatsS1, fightStatsS2)
+    : { overview: [], targets: [], positions: [] };
 
   const f1LiveKey =
     [f1?.id, f1Base?.id, bout?.id != null ? `${bout.id}:red` : null]
@@ -565,6 +736,88 @@ function UFCMatchupModal({ bout, event, onClose }) {
                   Detailed Tale of the Tape metrics are unavailable for this bout right now. Showing available bout data.
                 </div>
               )}
+
+              {/* Fight Statistics (Live / Completed Bouts) */}
+              <div className="ufc-center-fight-stats-section">
+                <div className="ufc-center-tape-header">
+                  <h3>Fight Statistics</h3>
+                  <div className="ufc-center-legend">
+                    <span className="ufc-center-legend-item is-red">{f1?.name || f1Name}</span>
+                    <span className="ufc-center-legend-item is-blue">{f2?.name || f2Name}</span>
+                  </div>
+                </div>
+
+                {fightStatsLoading ? (
+                  <div className="ufc-center-modal-skeleton" aria-busy="true">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <div key={i} className="ufc-center-tape-skeleton-row" />
+                    ))}
+                  </div>
+                ) : hasFightStats ? (
+                  <>
+                    <div className="ufc-center-tape-table">
+                      {fightStatsRows.overview.map((row) => (
+                        <TapeRow
+                          key={row.label}
+                          label={row.label}
+                          v1={row.v1}
+                          v2={row.v2}
+                          n1={row.n1}
+                          n2={row.n2}
+                          higherIsBetter
+                          showBar
+                        />
+                      ))}
+                    </div>
+
+                    {fightStatsRows.targets.length > 0 && (
+                      <>
+                        <div className="ufc-center-tape-subhead">Sig. Strikes by Target</div>
+                        <div className="ufc-center-tape-table">
+                          {fightStatsRows.targets.map((row) => (
+                            <TapeRow
+                              key={row.label}
+                              label={row.label}
+                              v1={row.v1}
+                              v2={row.v2}
+                              n1={row.n1}
+                              n2={row.n2}
+                              higherIsBetter
+                              showBar
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {fightStatsRows.positions.length > 0 && (
+                      <>
+                        <div className="ufc-center-tape-subhead">Sig. Strikes by Position</div>
+                        <div className="ufc-center-tape-table">
+                          {fightStatsRows.positions.map((row) => (
+                            <TapeRow
+                              key={row.label}
+                              label={row.label}
+                              v1={row.v1}
+                              v2={row.v2}
+                              n1={row.n1}
+                              n2={row.n2}
+                              higherIsBetter
+                              showBar
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <div className="ufc-center-fight-stats-empty">
+                    {shouldFetchFightStats
+                      ? 'Official fight statistics are not available for this bout yet.'
+                      : 'Fight statistics will be available once this bout begins.'}
+                  </div>
+                )}
+              </div>
 
               {/* Tale of the Tape */}
               <div className="ufc-center-tape-section">

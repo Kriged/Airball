@@ -3306,3 +3306,129 @@
     opacity: 1;
   }
 }
+
+/* --- Form Badges (Football Tables & Team Hub) --- */
+.fb-form-list {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.fb-form-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  border: 1px solid transparent;
+  line-height: 1;
+}
+
+.fb-form-badge.is-win {
+  background: rgba(64, 138, 113, 0.22);
+  color: #b0e4cc;
+  border-color: #285a48;
+}
+
+.fb-form-badge.is-draw {
+  background: #171717;
+  color: #a3a3a3;
+  border-color: #2a2a2a;
+}
+
+.fb-form-badge.is-loss {
+  background: rgba(214, 69, 69, 0.16);
+  color: #f2a3a3;
+  border-color: #5c2626;
+}
+
+/* --- Match Stats xG Row Emphasis --- */
+.fb-stat-row.is-xg {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(64, 138, 113, 0.08);
+  border: 1px solid rgba(64, 138, 113, 0.2);
+}
+
+.fb-stat-row.is-xg .fb-stat-label {
+  color: var(--theme-accent);
+}
+
+/* --- European Competitions View Toggle & Matchday Navigation --- */
+.fb-europe-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.fb-europe-view-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+}
+
+.fb-europe-view-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--theme-text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.fb-europe-view-btn:hover {
+  color: var(--theme-text);
+  background: var(--theme-hover);
+}
+
+.fb-europe-view-btn.is-active {
+  color: var(--theme-accent);
+  background: var(--theme-active);
+  border-color: var(--theme-accent);
+}
+
+.fb-matchday-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fb-matchday-nav-btn {
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  color: var(--theme-text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.fb-matchday-nav-btn:hover:not(:disabled) {
+  color: var(--theme-accent);
+  border-color: var(--theme-accent);
+}
+
+.fb-matchday-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fb-date-chip.is-past:not(.is-selected) {
+  opacity: 0.82;
+}

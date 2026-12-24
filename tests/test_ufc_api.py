@@ -495,3 +495,141 @@ def test_ufc_rankings_endpoint(client, monkeypatch):
     assert data.get('_meta', {}).get('source') == 'ufc.com'
     assert len(data.get('Lightweight', [])) == 5
     cache.store.pop('ufc:rankings', None)
+
+
+def _sample_espn_core_fight_stats_payload(kd=1, sig_l=59, sig_a=121, tot_l=65, tot_a=129, td_l=2, td_a=4, sub=1, ctrl='3:25', rev=1):
+    return {
+        'splits': {
+            'categories': [
+                {
+                    'name': 'general',
+                    'stats': [
+                        {'name': 'knockDowns', 'value': float(kd), 'displayValue': str(kd)},
+                        {'name': 'sigStrikesLanded', 'value': float(sig_l), 'displayValue': str(sig_l)},
+                        {'name': 'sigStrikesAttempted', 'value': float(sig_a), 'displayValue': str(sig_a)},
+                        {'name': 'totalStrikesLanded', 'value': float(tot_l), 'displayValue': str(tot_l)},
+                        {'name': 'totalStrikesAttempted', 'value': float(tot_a), 'displayValue': str(tot_a)},
+                        {'name': 'sigDistanceHeadStrikesLanded', 'value': 20.0, 'displayValue': '20'},
+                        {'name': 'sigDistanceHeadStrikesAttempted', 'value': 50.0, 'displayValue': '50'},
+                        {'name': 'sigDistanceBodyStrikesLanded', 'value': 15.0, 'displayValue': '15'},
+                        {'name': 'sigDistanceBodyStrikesAttempted', 'value': 25.0, 'displayValue': '25'},
+                        {'name': 'sigDistanceLegStrikesLanded', 'value': 10.0, 'displayValue': '10'},
+                        {'name': 'sigDistanceLegStrikesAttempted', 'value': 12.0, 'displayValue': '12'},
+                        {'name': 'sigClinchHeadStrikesLanded', 'value': 4.0, 'displayValue': '4'},
+                        {'name': 'sigClinchHeadStrikesAttempted', 'value': 6.0, 'displayValue': '6'},
+                        {'name': 'sigClinchBodyStrikesLanded', 'value': 3.0, 'displayValue': '3'},
+                        {'name': 'sigClinchBodyStrikesAttempted', 'value': 4.0, 'displayValue': '4'},
+                        {'name': 'sigClinchLegStrikesLanded', 'value': 2.0, 'displayValue': '2'},
+                        {'name': 'sigClinchLegStrikesAttempted', 'value': 2.0, 'displayValue': '2'},
+                        {'name': 'sigGroundHeadStrikesLanded', 'value': 5.0, 'displayValue': '5'},
+                        {'name': 'sigGroundHeadStrikesAttempted', 'value': 8.0, 'displayValue': '8'},
+                        {'name': 'sigGroundBodyStrikesLanded', 'value': 0.0, 'displayValue': '0'},
+                        {'name': 'sigGroundBodyStrikesAttempted', 'value': 0.0, 'displayValue': '0'},
+                        {'name': 'sigGroundLegStrikesLanded', 'value': 0.0, 'displayValue': '0'},
+                        {'name': 'sigGroundLegStrikesAttempted', 'value': 0.0, 'displayValue': '0'},
+                        {'name': 'takedownsLanded', 'value': float(td_l), 'displayValue': str(td_l)},
+                        {'name': 'takedownsAttempted', 'value': float(td_a), 'displayValue': str(td_a)},
+                        {'name': 'takedownAccuracy', 'value': 0.5, 'displayValue': '0.50'},
+                        {'name': 'submissions', 'value': float(sub), 'displayValue': str(sub)},
+                        {'name': 'reversals', 'value': float(rev), 'displayValue': str(rev)},
+                        {'name': 'timeInControl', 'value': 205.0, 'displayValue': ctrl},
+                    ],
+                }
+            ]
+        }
+    }
+
+
+def test_parse_espn_core_fight_stats():
+    from backend.adapters.espn_ufc import _parse_espn_core_fight_stats
+
+    parsed = _parse_espn_core_fight_stats(_sample_espn_core_fight_stats_payload())
+    assert parsed is not None
+    assert parsed['knockdowns'] == 1
+    assert parsed['sigStrikesLanded'] == 59
+    assert parsed['sigStrikesAttempted'] == 121
+    assert parsed['totalStrikesLanded'] == 65
+    assert parsed['totalStrikesAttempted'] == 129
+    assert parsed['takedownsLanded'] == 2
+    assert parsed['takedownsAttempted'] == 4
+    assert parsed['takedownAccuracy'] == 50.0
+    assert parsed['submissions'] == 1
+    assert parsed['reversals'] == 1
+    assert parsed['controlTime'] == '3:25'
+    # Target breakdowns summed across distance + clinch + ground
+    assert parsed['headStrikesLanded'] == 29
+    assert parsed['headStrikesAttempted'] == 64
+    assert parsed['bodyStrikesLanded'] == 18
+    assert parsed['bodyStrikesAttempted'] == 29
+    assert parsed['legStrikesLanded'] == 12
+    assert parsed['legStrikesAttempted'] == 14
+    # Position breakdowns
+    assert parsed['distanceStrikesLanded'] == 45
+    assert parsed['distanceStrikesAttempted'] == 87
+    assert parsed['clinchStrikesLanded'] == 9
+    assert parsed['clinchStrikesAttempted'] == 12
+    assert parsed['groundStrikesLanded'] == 5
+    assert parsed['groundStrikesAttempted'] == 8
+
+    assert _parse_espn_core_fight_stats({'splits': {'categories': []}}) is None
+    assert _parse_espn_core_fight_stats({}) is None
+
+
+def test_ufc_bout_stats_endpoint(client, monkeypatch):
+    from types import SimpleNamespace
+    from backend.adapters import espn_ufc
+    from backend.core.cache import cache
+
+    cache_key = 'ufc:bout_stats_v1_600057024_401836543'
+    cache.store.pop(cache_key, None)
+
+    def fake_get(url, **kwargs):
+        if '/competitors/3022345/statistics' in url:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: _sample_espn_core_fight_stats_payload(kd=2, sig_l=144, sig_a=254, tot_l=200, tot_a=313, td_l=3, td_a=3, sub=0, ctrl='5:55', rev=0),
+            )
+        if '/competitors/4008549/statistics' in url:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: _sample_espn_core_fight_stats_payload(kd=0, sig_l=156, sig_a=311, tot_l=170, tot_a=326, td_l=0, td_a=5, sub=0, ctrl='0:48', rev=0),
+            )
+        return SimpleNamespace(status_code=404, json=lambda: {})
+
+    monkeypatch.setattr(espn_ufc.session, 'get', fake_get)
+
+    res = client.get('/api/ufc/bouts/401836543/stats?event_id=600057024&f1_id=3022345&f2_id=4008549&f1_name=Justin+Gaethje&f2_name=Paddy+Pimblett')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data['available'] is True
+    assert data['source'] == 'espn_core'
+    assert data['fighter1']['stats']['knockdowns'] == 2
+    assert data['fighter1']['stats']['sigStrikesLanded'] == 144
+    assert data['fighter1']['stats']['controlTime'] == '5:55'
+    assert data['fighter2']['stats']['sigStrikesLanded'] == 156
+    assert data['fighter2']['stats']['takedownsAttempted'] == 5
+    cache.store.pop(cache_key, None)
+
+
+def test_ufc_bout_stats_unavailable_never_fabricates(client, monkeypatch):
+    from types import SimpleNamespace
+    from backend.adapters import espn_ufc
+    from backend.core.cache import cache
+
+    cache_key = 'ufc:bout_stats_v1_999999_888888'
+    cache.store.pop(cache_key, None)
+    monkeypatch.setattr(espn_ufc.session, 'get', lambda url, **kwargs: SimpleNamespace(status_code=404, json=lambda: {}))
+
+    res = client.get('/api/ufc/bouts/888888/stats?event_id=999999&f1_id=111&f2_id=222')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data['available'] is False
+    assert data['source'] is None
+    assert data['fighter1']['stats'] is None
+    assert data['fighter2']['stats'] is None
+    cache.store.pop(cache_key, None)
+
+
+def test_ufc_bout_stats_invalid_id(client):
+    res = client.get('/api/ufc/bouts/bad$id!/stats')
+    assert res.status_code == 400

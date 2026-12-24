@@ -54,25 +54,52 @@ function formatGoalDiff(gd, gf, ga) {
   return '0';
 }
 
-function getZoneFallbackColor(zoneKeyOrLabel) {
-  const lower = String(zoneKeyOrLabel || '').toLowerCase();
-  if (lower.includes('champions') || lower.includes('ucl')) return '#408a71';
-  if (lower.includes('europa') || lower.includes('uel')) return '#e07b39';
-  if (lower.includes('conference') || lower.includes('uecl')) return '#3b82f6';
-  if (lower.includes('relegation') || lower.includes('drop')) return '#d64545';
-  if (lower.includes('playoff')) return '#d9a441';
+function sanitizeHexColor(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^#+/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned) || /^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned}`;
+  }
   return null;
 }
 
+function getZoneFallbackColor(zoneKeyOrLabel) {
+  const lower = String(zoneKeyOrLabel || '').toLowerCase();
+  if (!lower) return null;
+  if (lower.includes('relegation_playoff') || lower.includes('relegation play-off') || lower.includes('relegation playoff')) {
+    return '#e07b39';
+  }
+  if (lower.includes('playoff_unseeded') || lower.includes('unseeded')) {
+    return '#b8860b';
+  }
+  if (lower.includes('champions') || lower === 'ucl' || lower.includes('ucl')) return '#408a71';
+  if (lower.includes('europa') || lower === 'uel' || lower.includes('uel')) return '#e07b39';
+  if (lower.includes('conference') || lower === 'uecl' || lower.includes('uecl')) return '#3b82f6';
+  if (lower.includes('relegation') || lower.includes('drop') || lower.includes('eliminated')) return '#d64545';
+  if (lower.includes('playoff') || lower.includes('play-off')) return '#d9a441';
+  return null;
+}
+
+function getLegendZoneColor(zone) {
+  if (!zone || typeof zone !== 'object') return '#525252';
+  return (
+    sanitizeHexColor(zone.color) ||
+    getZoneFallbackColor(zone.key || zone.id || zone.label || zone.name) ||
+    '#525252'
+  );
+}
+
 function resolveRowZoneColor(row, zones, pos) {
-  if (row?.zoneColor) return row.zoneColor;
   if (Array.isArray(zones)) {
-    const rowZoneKey = String(row?.zone || '').toLowerCase();
+    const rowZoneKey = String(row?.zone || '').trim().toLowerCase();
+    const rowZoneLabel = String(row?.zoneLabel || '').trim().toLowerCase();
     for (const z of zones) {
       if (!z || typeof z !== 'object') continue;
-      const zKey = String(z.key || z.id || z.zone || z.type || '').toLowerCase();
-      const zLabel = String(z.label || z.name || '').toLowerCase();
-      const matchByName = rowZoneKey && (rowZoneKey === zKey || rowZoneKey === zLabel);
+      const zKey = String(z.key || z.id || z.zone || z.type || '').trim().toLowerCase();
+      const zLabel = String(z.label || z.name || '').trim().toLowerCase();
+      const matchByName =
+        (rowZoneKey && (rowZoneKey === zKey || rowZoneKey === zLabel)) ||
+        (rowZoneLabel && (rowZoneLabel === zLabel || rowZoneLabel === zKey));
       const from = z.from ?? z.minPos ?? z.start ?? null;
       const to = z.to ?? z.maxPos ?? z.end ?? null;
       const matchByRange =
@@ -82,26 +109,35 @@ function resolveRowZoneColor(row, zones, pos) {
         (Array.isArray(z.ranks) && z.ranks.includes(pos));
 
       if (matchByName || matchByRange || matchByList) {
-        return z.color || getZoneFallbackColor(zLabel || zKey);
+        return getLegendZoneColor(z);
       }
     }
   }
-  return getZoneFallbackColor(row?.zone);
+  return sanitizeHexColor(row?.zoneColor) || getZoneFallbackColor(row?.zoneLabel || row?.zone);
 }
 
-function getFormPillStyle(result) {
+function getFormBadgeClass(result) {
   const r = String(result || '').toUpperCase();
-  if (r === 'W') {
-    return { background: 'rgba(64, 138, 113, 0.22)', color: '#b0e4cc', borderColor: '#285a48' };
+  if (r === 'W') return 'is-win';
+  if (r === 'L') return 'is-loss';
+  return 'is-draw';
+}
+
+function normalizeFormChar(item) {
+  if (item && typeof item === 'object') {
+    return normalizeFormChar(item.result ?? item.outcome ?? item.value ?? '');
   }
-  if (r === 'L') {
-    return { background: 'rgba(214, 69, 69, 0.16)', color: '#f2a3a3', borderColor: '#5c2626' };
-  }
-  return { background: '#171717', color: '#a3a3a3', borderColor: '#2a2a2a' };
+  const s = String(item || '').trim().toUpperCase();
+  if (s === 'W' || s === 'WIN') return 'W';
+  if (s === 'D' || s === 'DRAW' || s === 'TIE') return 'D';
+  if (s === 'L' || s === 'LOSS' || s === 'LOSE') return 'L';
+  return null;
 }
 
 function normalizeFormList(form) {
-  if (Array.isArray(form)) return form.slice(-5);
+  if (Array.isArray(form)) {
+    return form.map(normalizeFormChar).filter(Boolean).slice(-5);
+  }
   if (typeof form === 'string') {
     const cleaned = form.replace(/[^WDLwdl]/g, '').toUpperCase();
     return cleaned.split('').slice(-5);
@@ -342,27 +378,15 @@ function FootballDomestic() {
                         {pts}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: '4px', justifyContent: 'flex-end' }}>
+                        <div className="fb-form-list">
                           {formList.length > 0 ? (
                             formList.map((res, idx) => (
                               <span
                                 key={`${teamSlug || pos}-form-${idx}`}
-                                style={{
-                                  width: '20px',
-                                  height: '20px',
-                                  borderRadius: '4px',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontFamily: 'var(--font-mono)',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 800,
-                                  border: '1px solid transparent',
-                                  ...getFormPillStyle(res),
-                                }}
+                                className={`fb-form-badge ${getFormBadgeClass(res)}`}
                                 aria-label={res === 'W' ? 'Win' : res === 'D' ? 'Draw' : 'Loss'}
                               >
-                                {String(res).toUpperCase()}
+                                {res}
                               </span>
                             ))
                           ) : (
@@ -381,7 +405,7 @@ function FootballDomestic() {
             <div className="standings-legend" style={{ flexWrap: 'wrap' }} id="football-domestic-legend">
               {zones.map((zone, idx) => {
                 const label = zone.label || zone.name || zone.key || `Zone ${idx + 1}`;
-                const color = zone.color || getZoneFallbackColor(label) || '#525252';
+                const color = getLegendZoneColor(zone);
                 const from = zone.from ?? zone.minPos ?? zone.start;
                 const to = zone.to ?? zone.maxPos ?? zone.end;
                 const rangeText =

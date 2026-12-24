@@ -269,6 +269,15 @@ export function FootballTopPerformers({
   );
 }
 
+function sanitizeHexColor(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^#+/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned) || /^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned}`;
+  }
+  return null;
+}
+
 /**
  * Compact top-6 league table widget linking to team pages and /football/domestic.
  */
@@ -325,10 +334,20 @@ export function FootballMiniTable({ table = [], leagueName = 'League Table', loa
                 const played = row.played ?? row.mp ?? row.p ?? 0;
                 const gd = Number(row.gd ?? row.goalDiff ?? row.goalDifference ?? 0);
                 const pts = row.pts ?? row.points ?? 0;
+                const zoneColor = sanitizeHexColor(row.zoneColor);
 
                 return (
                   <tr key={teamSlug || idx}>
-                    <td className={`fb-mini-table-pos ${pos <= 4 ? 'is-top' : ''}`}>{pos}</td>
+                    <td
+                      className={`fb-mini-table-pos ${!zoneColor && pos <= 4 ? 'is-top' : ''}`}
+                      style={
+                        zoneColor
+                          ? { boxShadow: `inset 3px 0 0 ${zoneColor}`, color: zoneColor }
+                          : undefined
+                      }
+                    >
+                      {pos}
+                    </td>
                     <td className="is-left">
                       <Link to={`/football/teams/${teamSlug}`} className="fb-mini-table-team-link">
                         <FootballCrest

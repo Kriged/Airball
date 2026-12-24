@@ -2,7 +2,7 @@ import FootballCrest from './FootballCrest';
 
 const STAT_DEFS = [
   { key: 'possession', aliases: ['possession', 'ballPossession'], label: 'Possession', suffix: '%' },
-  { key: 'xg', aliases: ['xg', 'xG', 'expectedGoals'], label: 'Expected Goals (xG)', decimals: 2 },
+  { key: 'xg', aliases: ['xg', 'xG', 'expectedGoals', 'expected_goals'], label: 'Expected Goals (xG)', decimals: 2 },
   { key: 'shots', aliases: ['shots', 'totalShots'], label: 'Total Shots' },
   { key: 'shotsOnTarget', aliases: ['shotsOnTarget', 'shots_on_target', 'onTarget'], label: 'Shots on Target' },
   { key: 'corners', aliases: ['corners', 'cornerKicks'], label: 'Corners' },
@@ -63,6 +63,11 @@ function buildRows(stats) {
 function formatDisplay(val, suffix, decimals) {
   if (typeof val === 'number' && Number.isFinite(val)) {
     const formatted = decimals !== undefined ? val.toFixed(decimals) : val.toLocaleString();
+    return suffix ? `${formatted}${suffix}` : formatted;
+  }
+  const num = parseNumeric(val);
+  if (decimals !== undefined && Number.isFinite(num)) {
+    const formatted = num.toFixed(decimals);
     return suffix ? `${formatted}${suffix}` : formatted;
   }
   const str = String(val);
@@ -144,7 +149,7 @@ function FootballMatchStats({ game, stats, loading = false }) {
               const awayLeads = Number.isFinite(homeNum) && Number.isFinite(awayNum) && awayNum > homeNum;
 
               return (
-                <div key={row.key} className="fb-stat-row">
+                <div key={row.key} className={`fb-stat-row${row.key === 'xg' ? ' is-xg' : ''}`}>
                   <div className="fb-stat-values">
                     <span className={`fb-stat-val is-home ${homeLeads ? 'is-leader' : ''}`}>
                       {formatDisplay(row.home, row.suffix, row.decimals)}

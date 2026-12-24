@@ -38,6 +38,8 @@ const STATUS_LABELS = {
   FINAL: 'Final',
 };
 
+const EUROPE_SLUGS = new Set(['ucl', 'uel', 'uecl']);
+
 const GAMES_CACHE_TTL_MS = 30 * 1000;
 
 function getLeagueCacheKey(leagueSlug) {
@@ -194,6 +196,8 @@ function FootballGames() {
   const [search, setSearch] = useState('');
   const [retryCount, setRetryCount] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [europeMatchdaysByLeague, setEuropeMatchdaysByLeague] = useState({});
+  const [loadingDateKey, setLoadingDateKey] = useState(null);
   const prefetchedGamesRef = useRef(new Set());
 
   const [gamesByLeague, setGamesByLeague] = useState(() => {
@@ -302,12 +306,123 @@ function FootballGames() {
 
   const error = errorByLeague[activeLeague] || null;
   const loading =
-    loadingLeague === activeLeague || (leagueGames === null && !error);
+    loadingLeague === activeLeague ||
+    loadingDateKey === `${activeLeague}:${selectedDate}` ||
+    (leagueGames === null && !error);
 
-  const gameDates = useMemo(
-    () => (leagueGames ? buildGameDateEntries(leagueGames, timezone, todayStr) : []),
-    [leagueGames, timezone, todayStr]
-  );
+  // Fetch past & future matchday dates for UEFA competitions (UCL, UEL, UECL)
+  useEffect(() => {
+    if (!EUROPE_SLUGS.has(activeLeague)) return undefined;
+    if (europeMatchdaysByLeague[activeLeague]) return undefined;
+
+    let isMounted = true;
+    cachedResponseFetch(`/api/football/matchdays/${encodeURIComponent(activeLeague)}`, {
+      ttlMs: FINAL_TTL_MS,
+      swr: true,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data || !Array.isArray(data.dates)) return;
+        setEuropeMatchdaysByLeague((prev) => ({ ...prev, [activeLeague]: data }));
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeLeague, europeMatchdaysByLeague]);
+
+  // Fetch fixtures for a selected UEFA matchday date not yet present in leagueGames
+  useEffect(() => {
+    if (!EUROPE_SLUGS.has(activeLeague) || !selectedDate) return undefined;
+    const hasLoadedDate = (gamesByLeague[activeLeague] || []).some(
+      (g) => getGameDateInTz(g, timezone) === selectedDate
+    );
+    if (hasLoadedDate) return undefined;
+
+    let isMounted = true;
+    const key = `${activeLeague}:${selectedDate}`;
+    setLoadingDateKey(key);
+
+    cachedResponseFetch(
+      `/api/football/games?league=${encodeURIComponent(activeLeague)}&date=${encodeURIComponent(selectedDate)}`,
+      { ttlMs: GAMES_CACHE_TTL_MS, swr: true }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !data) return;
+        const dateGames = extractGamesList(data);
+        if (dateGames.length > 0) {
+          setGamesByLeague((prev) => {
+            const existing = prev[activeLeague] || [];
+            const seen = new Set(existing.map((g) => g.id));
+            const merged = [...existing, ...dateGames.filter((g) => !seen.has(g.id))];
+            return { ...prev, [activeLeague]: merged };
+          });
+        }
+        setLoadingDateKey((cur) => (cur === key ? null : cur));
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setLoadingDateKey((cur) => (cur === key ? null : cur));
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeLeague, selectedDate, gamesByLeague, timezone]);
+
+  const gameDates = useMemo(() => {
+    const entries = leagueGames ? buildGameDateEntries(leagueGames, timezone, todayStr) : [];
+    const mdData = EUROPE_SLUGS.has(activeLeague) ? europeMatchdaysByLeague[activeLeague] : null;
+    if (!mdData || !Array.isArray(mdData.dates) || mdData.dates.length === 0) {
+      return entries;
+    }
+
+    const byDate = new Map(entries.map((e) => [e.date, e]));
+    const labelMap = new Map();
+    if (Array.isArray(mdData.matchdays)) {
+      for (const md of mdData.matchdays) {
+        if (!md || !Array.isArray(md.dates)) continue;
+        for (const d of md.dates) {
+          if (md.label) labelMap.set(d, md.label);
+        }
+      }
+    }
+
+    for (const iso of mdData.dates) {
+      if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+      if (byDate.has(iso)) {
+        const existing = byDate.get(iso);
+        const label = labelMap.get(iso);
+        if (label && !existing.matchdayLabel) {
+          byDate.set(iso, { ...existing, matchdayLabel: label });
+        }
+        continue;
+      }
+      const [y, m, d] = iso.split('-').map(Number);
+      const utcMidday = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      let weekday = '';
+      let shortLabel = iso;
+      try {
+        weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(utcMidday);
+        shortLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(utcMidday);
+      } catch {
+        // Fallback to ISO date
+      }
+      byDate.set(iso, {
+        date: iso,
+        weekday,
+        shortLabel,
+        matchdayLabel: labelMap.get(iso) || '',
+        isToday: iso === todayStr,
+        isPast: iso < todayStr,
+        isUpcoming: iso > todayStr,
+      });
+    }
+
+    return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }, [leagueGames, activeLeague, europeMatchdaysByLeague, timezone, todayStr]);
 
   const nextGameDate = useMemo(() => {
     const found = gameDates.find((d) => d.date >= todayStr);

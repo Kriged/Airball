@@ -174,13 +174,37 @@ def test_get_game_detail_parses_summary_and_caches_final_immutably():
             {"homeAway": "away", "uniform": {"type": "away", "color": "f5f2dc", "alternateColor": "000000"}},
         ]
     }
-    with patch.object(espn_soccer.session, "get", side_effect=[_mock_resp(SAMPLE_SUMMARY), _mock_resp(uniform_payload)]) as mock_get:
+    core_stats_home = {
+        "splits": {"categories": [{"name": "offensive", "stats": [
+            {"name": "expectedGoals", "value": 1.42},
+            {"name": "bigChanceCreated", "value": 2.0},
+        ]}]}
+    }
+    core_stats_away = {
+        "splits": {"categories": [{"name": "offensive", "stats": [
+            {"name": "expectedGoals", "value": 0.876},
+            {"name": "bigChanceCreated", "value": 1.0},
+        ]}]}
+    }
+
+    def _fake_get(url, *args, **kwargs):
+        if "/summary" in url:
+            return _mock_resp(SAMPLE_SUMMARY)
+        if "/competitors/363/statistics" in url:
+            return _mock_resp(core_stats_home)
+        if "/competitors/362/statistics" in url:
+            return _mock_resp(core_stats_away)
+        return _mock_resp(uniform_payload)
+
+    with patch.object(espn_soccer.session, "get", side_effect=_fake_get) as mock_get:
         first = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
         second = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
 
-    assert mock_get.call_count == 2
+    assert mock_get.call_count == 4
     assert first["stats"]["possession"] == {"home": 68.1, "away": 31.9}
     assert first["stats"]["passAccuracy"] == {"home": 90, "away": 70}
+    assert first["stats"]["xG"] == {"home": 1.42, "away": 0.88}
+    assert first["stats"]["bigChances"] == {"home": 2, "away": 1}
     assert len(first["events"]) == 2
     assert first["events"][0]["detail"] == "Assist: J. Manzambi"
     assert first["lineups"]["home"]["starters"][0]["formationPlace"] == "1"
@@ -387,3 +411,101 @@ def test_football_home_preserves_lkg_espn_when_provider_returns_empty(client):
 
     app_cache.store.pop("football:espn:home:epl", None)
     app_cache.store.pop("football:espn:home:lkg:epl", None)
+
+
+def test_get_standings_computes_form_and_normalizes_zone_colors():
+    local_cache = Cache()
+    league_meta = {
+        "slug": "epl",
+        "name": "Premier League",
+        "zones": [
+            {"key": "ucl", "label": "Champions League", "color": "#2563EB", "from": 1, "to": 4},
+            {"key": "uel", "label": "Europa League", "color": "#EA580C", "from": 5, "to": 5},
+        ],
+    }
+    standings_payload = {
+        "children": [
+            {
+                "standings": {
+                    "seasonDisplayName": "2026-27 English Premier League",
+                    "entries": [
+                        {
+                            "team": {"id": "359", "displayName": "Arsenal", "abbreviation": "ARS"},
+                            "note": {"color": "#81D6AC", "description": "Champions League"},
+                            "stats": [{"name": "rank", "value": 1}, {"name": "gamesPlayed", "value": 2}, {"name": "wins", "value": 2}, {"name": "points", "value": 6}],
+                        },
+                        {
+                            "team": {"id": "357", "displayName": "Leeds United", "abbreviation": "LEE"},
+                            "note": {"color": "##B5E7CE", "description": "Europa League"},
+                            "stats": [{"name": "rank", "value": 5}, {"name": "gamesPlayed", "value": 2}, {"name": "wins", "value": 1}, {"name": "losses", "value": 1}, {"name": "points", "value": 3}],
+                        },
+                    ],
+                }
+            }
+        ]
+    }
+    mock_games = [
+        {"id": "espn-epl-1", "status": "FINAL", "isoDate": "2026-12-01T15:00Z", "homeId": "359", "awayId": "357", "homeScore": 2, "awayScore": 0},
+        {"id": "espn-epl-2", "status": "FINAL", "isoDate": "2026-12-08T15:00Z", "homeId": "357", "awayId": "359", "homeScore": 1, "awayScore": 1},
+    ]
+
+    with patch.object(espn_soccer.session, "get", return_value=_mock_resp(standings_payload)), \
+         patch.object(espn_soccer, "get_league_calendar_dates", return_value=["2026-12-01", "2026-12-08"]), \
+         patch.object(espn_soccer, "get_games_for_dates", return_value=mock_games):
+        table = espn_soccer.get_standings("epl", cache_obj=local_cache, league_meta=league_meta)
+
+    assert table["standings"][0]["form"] == ["W", "D"]
+    assert table["standings"][0]["zone"] == "ucl"
+    assert table["standings"][0]["zoneColor"] == "#2563eb"
+    assert table["standings"][1]["form"] == ["L", "D"]
+    assert table["standings"][1]["zone"] == "uel"
+    assert table["standings"][1]["zoneColor"] == "#ea580c"
+
+    assert espn_soccer._sanitize_zone_color("##B5E7CE") == "#b5e7ce"
+    assert espn_soccer._infer_zone("Knockout phase playoffs - unseeded") == "playoff_unseeded"
+    assert espn_soccer._infer_zone("Eliminated") == "eliminated"
+
+
+def test_normalize_boxscore_stats_extracts_xg_only_when_present():
+    with_xg = {
+        "teams": [
+            {"team": {"id": "1"}, "statistics": [{"name": "possessionPct", "displayValue": "55"}, {"name": "expectedGoals", "displayValue": "1.84"}]},
+            {"team": {"id": "2"}, "statistics": [{"name": "possessionPct", "displayValue": "45"}, {"name": "expectedGoals", "displayValue": "0.72"}]},
+        ]
+    }
+    stats = espn_soccer._normalize_boxscore_stats(with_xg, "1")
+    assert stats["xG"] == {"home": 1.84, "away": 0.72}
+
+    without_xg = {
+        "teams": [
+            {"team": {"id": "1"}, "statistics": [{"name": "possessionPct", "displayValue": "55"}]},
+            {"team": {"id": "2"}, "statistics": [{"name": "possessionPct", "displayValue": "45"}]},
+        ]
+    }
+    stats_no_xg = espn_soccer._normalize_boxscore_stats(without_xg, "1")
+    assert "xG" not in stats_no_xg
+
+
+def test_get_league_matchdays_clusters_uefa_dates():
+    local_cache = Cache()
+    whitelist = {
+        "eventDate": {
+            "dates": [
+                "2026-09-08T07:00Z",
+                "2026-09-09T07:00Z",
+                "2026-09-10T07:00Z",
+                "2027-01-19T08:00Z",
+                "2027-01-20T08:00Z",
+            ]
+        }
+    }
+    with patch.object(espn_soccer.session, "get", return_value=_mock_resp(whitelist)):
+        md = espn_soccer.get_league_matchdays("ucl", cache_obj=local_cache)
+
+    assert md["league"] == "ucl"
+    assert len(md["dates"]) == 5
+    assert len(md["matchdays"]) == 2
+    assert md["matchdays"][0]["dates"] == ["2026-09-08", "2026-09-09", "2026-09-10"]
+    assert md["matchdays"][1]["dates"] == ["2027-01-19", "2027-01-20"]
+    assert md["matchdays"][0]["label"] == "Matchday 1"
+    assert md["matchdays"][1]["label"] == "Matchday 2"

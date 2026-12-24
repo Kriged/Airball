@@ -1208,25 +1208,42 @@ def register_routes(app, cache):
         if date_arg and not parsed_date:
             return jsonify({'error': 'Invalid date format; expected YYYY-MM-DD'}), 400
 
+        dates_arg = request.args.get('dates')
+        parsed_dates: list[str] = []
+        if dates_arg:
+            for part in dates_arg.split(','):
+                p = _parse_date_param(part.strip())
+                if not p:
+                    return jsonify({'error': 'Invalid date in dates param; expected YYYY-MM-DD'}), 400
+                parsed_dates.append(p)
+
         status_arg = request.args.get('status')
         norm_status = _normalize_status(status_arg) if status_arg else None
 
         if espn_soccer.is_live_api_enabled():
             target_slug = league_arg if league_arg in espn_soccer.LEAGUE_SLUG_TO_ESPN else 'epl'
             try:
-                real_games = espn_soccer.get_league_scoreboard(
-                    target_slug,
-                    cache_obj=cache,
-                    date_str=parsed_date,
-                    teams_by_slug=TEAMS_BY_SLUG,
-                )
+                if parsed_dates:
+                    real_games = espn_soccer.get_games_for_dates(
+                        target_slug,
+                        parsed_dates,
+                        cache_obj=cache,
+                        teams_by_slug=TEAMS_BY_SLUG,
+                    )
+                else:
+                    real_games = espn_soccer.get_league_scoreboard(
+                        target_slug,
+                        cache_obj=cache,
+                        date_str=parsed_date,
+                        teams_by_slug=TEAMS_BY_SLUG,
+                    )
                 if real_games:
-                    if cache is not None and not parsed_date:
+                    if cache is not None and not parsed_date and not parsed_dates:
                         _maybe_update_lkg(cache, f'football:espn:games:lkg:{target_slug}', real_games)
                     if norm_status:
                         real_games = [g for g in real_games if _normalize_status(g.get('status')) == norm_status]
                     return jsonify(real_games)
-                if cache is not None and not parsed_date:
+                if cache is not None and not parsed_date and not parsed_dates:
                     lkg_games = cache.get(f'football:espn:games:lkg:{target_slug}')
                     if lkg_games:
                         if norm_status:
@@ -1240,6 +1257,8 @@ def register_routes(app, cache):
             if league_arg and _extract_game_league(g) != league_arg:
                 continue
             hydrated = _strip_heavy_fields_for_list(g)
+            if parsed_dates and hydrated.get('date') not in parsed_dates:
+                continue
             if parsed_date and hydrated.get('date') != parsed_date:
                 continue
             if norm_status and _normalize_status(hydrated.get('status')) != norm_status:
@@ -1248,6 +1267,60 @@ def register_routes(app, cache):
 
         results.sort(key=lambda g: str(g.get('isoDate') or ''))
         return jsonify(results)
+
+    @app.route('/api/football/matchdays/<league_slug>')
+    def football_matchdays(league_slug):
+        _ensure_data_loaded()
+        slug = str(league_slug or '').strip().lower()
+        if not slug or not SAFE_SLUG_REGEX.match(slug):
+            return jsonify({'error': 'Invalid league slug'}), 400
+        if slug not in LEAGUES_BY_SLUG:
+            return jsonify({'error': f"League '{slug}' not found"}), 404
+
+        if espn_soccer.is_live_api_enabled():
+            try:
+                md = espn_soccer.get_league_matchdays(slug, cache_obj=cache)
+                if md and md.get('dates'):
+                    return jsonify(md)
+            except Exception as e:
+                print(f"[FOOTBALL] ESPN matchdays error for {slug}: {e}")
+
+        today_iso = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        md_map: dict[Any, set[str]] = {}
+        for g in GAMES:
+            if _extract_game_league(g) != slug:
+                continue
+            hydrated = _hydrate_game_dates(g)
+            d_str = hydrated.get('date')
+            if not d_str:
+                continue
+            md_key = hydrated.get('matchday') or d_str
+            md_map.setdefault(md_key, set()).add(d_str)
+
+        all_dates = sorted({d for ds in md_map.values() for d in ds})
+        matchdays = []
+        for idx, (md_key, dset) in enumerate(sorted(md_map.items(), key=lambda kv: min(kv[1])), start=1):
+            dates = sorted(dset)
+            start_d, end_d = dates[0], dates[-1]
+            status = 'past' if end_d < today_iso else ('upcoming' if start_d > today_iso else 'current')
+            label = f"Matchday {md_key}" if str(md_key).isdigit() else str(md_key)
+            matchdays.append({
+                'matchday': idx,
+                'label': label,
+                'dates': dates,
+                'startDate': start_d,
+                'endDate': end_d,
+                'status': status,
+            })
+
+        return jsonify({
+            'league': slug,
+            'dates': all_dates,
+            'pastDates': [d for d in all_dates if d < today_iso],
+            'futureDates': [d for d in all_dates if d >= today_iso],
+            'matchdays': matchdays,
+            'dataSource': 'mock',
+        })
 
     @app.route('/api/football/games/<game_id>')
     def football_game_detail(game_id):
