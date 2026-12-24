@@ -12,6 +12,7 @@ Datasets:
 """
 from __future__ import annotations
 
+import concurrent.futures
 import copy
 import datetime
 import json
@@ -54,6 +55,14 @@ _STATUS_CANONICAL_MAP = {
 
 _ISO_DATE_RE = re.compile(r'^(\d{4})-?(\d{2})-?(\d{2})$')
 _KICKOFF_RE = re.compile(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?Z?$', re.IGNORECASE)
+
+_FINAL_SNAPSHOT_TOKENS = frozenset({'FT', 'AET', 'PEN', 'FINAL', 'COMPLETED', 'FINISHED'})
+_CIR_FINAL_TTL = 604800       # 7 day soft
+_CIR_FINAL_SWR = 2592000      # 30 day hard
+_CIR_LIVE_TTL = 25
+_CIR_LIVE_SWR = 300
+_CIR_UPCOMING_TTL = 300
+_CIR_UPCOMING_SWR = 1800
 
 _CIR_PLAYER_FIELDS = (
     'rating',
@@ -353,6 +362,35 @@ load_football_data()
 def _normalize_status(raw_status: Any) -> str:
     token = str(raw_status or '').strip().upper().replace('-', '_').replace(' ', '_')
     return _STATUS_CANONICAL_MAP.get(token, token or 'UPCOMING')
+
+
+def _is_final_game(game: Optional[dict[str, Any]]) -> bool:
+    if not isinstance(game, dict):
+        return False
+    raw_status = str(game.get('status') or '').strip().upper().replace('-', '_').replace(' ', '_')
+    if raw_status in _FINAL_SNAPSHOT_TOKENS:
+        return True
+    if raw_status != 'LIVE':
+        raw_clock = str(game.get('clock') or '').strip().upper()
+        if raw_clock in ('FT', 'AET', 'PEN'):
+            return True
+    return False
+
+
+def _cir_cache_ttls(game: Optional[dict[str, Any]]) -> tuple[int, int]:
+    if _is_final_game(game):
+        return _CIR_FINAL_TTL, _CIR_FINAL_SWR
+    if _normalize_status((game or {}).get('status')) == 'LIVE':
+        return _CIR_LIVE_TTL, _CIR_LIVE_SWR
+    return _CIR_UPCOMING_TTL, _CIR_UPCOMING_SWR
+
+
+def _maybe_update_lkg(cache, key: str, value: Any, ttl: int = 86400, swr_ttl: int = 604800) -> None:
+    """Persist LKG only when missing or changed so cache hits never trigger disk writes."""
+    if cache is None or not value:
+        return
+    if cache.get(key) != value:
+        cache.set(key, value, ttl=ttl, swr_ttl=swr_ttl)
 
 
 def _parse_date_param(raw_date: Optional[str]) -> Optional[str]:
@@ -671,6 +709,69 @@ def _compute_cir_snapshot_from_game(
     return snapshot
 
 
+def _fetch_live_game(mid: str, cache=None) -> Optional[dict[str, Any]]:
+    if espn_soccer.is_espn_game_id(mid):
+        return espn_soccer.get_game_detail(mid, cache_obj=cache, teams_by_slug=TEAMS_BY_SLUG)
+    if apisports_football.is_apisports_game_id(mid):
+        return apisports_football.get_fixture_detail(mid, cache_obj=cache)
+    return None
+
+
+def _get_or_compute_live_cir_snapshot(
+    mid: str,
+    game: Optional[dict[str, Any]] = None,
+    cache=None,
+) -> Optional[dict[str, Any]]:
+    """Cache live-provider (ESPN / API-Sports) CIR snapshots in SWR cache without deepcopy."""
+    final_cir_key = f'football:cir:snapshot:final:{mid}'
+    live_cir_key = f'football:cir:snapshot:{mid}'
+
+    if cache is None:
+        target_game = game if game is not None else _fetch_live_game(mid, cache=None)
+        if target_game is None:
+            return None
+        return _compute_cir_snapshot_from_game(mid, target_game, cache_key=None)
+
+    cached_final = cache.get(final_cir_key)
+    if cached_final is not None:
+        return cached_final
+
+    holder: dict[str, Optional[dict[str, Any]]] = {'game': game}
+
+    def _compute() -> Optional[dict[str, Any]]:
+        target_game = holder['game']
+        if target_game is None:
+            target_game = _fetch_live_game(mid, cache=cache)
+            holder['game'] = target_game
+        if target_game is None:
+            return None
+        snap = _compute_cir_snapshot_from_game(mid, target_game, cache_key=None)
+        if snap is not None and _is_final_game(target_game):
+            cache.set(live_cir_key, snap, ttl=_CIR_FINAL_TTL, swr_ttl=_CIR_FINAL_SWR)
+            cache.set(final_cir_key, snap, ttl=_CIR_FINAL_TTL, swr_ttl=_CIR_FINAL_SWR)
+        return snap
+
+    if game is not None and _is_final_game(game):
+        return cache.get_with_swr(
+            final_cir_key,
+            _compute,
+            ttl=_CIR_FINAL_TTL,
+            swr_ttl=_CIR_FINAL_SWR,
+        )
+
+    def _resolver(_snap):
+        return _cir_cache_ttls(holder['game'])
+
+    ttl, swr_ttl = _cir_cache_ttls(game) if game is not None else (_CIR_LIVE_TTL, _CIR_LIVE_SWR)
+    return cache.get_with_swr(
+        live_cir_key,
+        _compute,
+        ttl=ttl,
+        swr_ttl=swr_ttl,
+        ttl_resolver=_resolver,
+    )
+
+
 def compute_football_cir_snapshot(match_id: str, cache=None) -> Optional[dict[str, Any]]:
     """Compute a real CIR v1.0 RATING_SNAPSHOT for a football match."""
     _ensure_data_loaded()
@@ -684,17 +785,8 @@ def compute_football_cir_snapshot(match_id: str, cache=None) -> Optional[dict[st
         if manual_snapshot is not None:
             return manual_snapshot
 
-    if espn_soccer.is_espn_game_id(mid):
-        espn_game = espn_soccer.get_game_detail(mid, cache_obj=cache, teams_by_slug=TEAMS_BY_SLUG)
-        if espn_game is None:
-            return None
-        return _compute_cir_snapshot_from_game(mid, espn_game, cache_key=None)
-
-    if apisports_football.is_apisports_game_id(mid):
-        live_game = apisports_football.get_fixture_detail(mid, cache_obj=cache)
-        if live_game is None:
-            return None
-        return _compute_cir_snapshot_from_game(mid, live_game, cache_key=None)
+    if espn_soccer.is_espn_game_id(mid) or apisports_football.is_apisports_game_id(mid):
+        return _get_or_compute_live_cir_snapshot(mid, game=None, cache=cache)
 
     game = GAMES_BY_ID.get(mid)
     if game is None:
@@ -878,16 +970,39 @@ def register_routes(app, cache):
             espn_on = espn_soccer.is_live_api_enabled()
 
             real_league_games: list[dict[str, Any]] = []
+            live_standings = None
             if espn_on:
-                try:
-                    real_league_games = espn_soccer.get_league_scoreboard(
-                        league_slug,
-                        cache_obj=cache,
-                        teams_by_slug=TEAMS_BY_SLUG,
-                    )
-                except Exception as e:
-                    print(f"[FOOTBALL] ESPN error on /home for {league_slug}: {e}")
-                    real_league_games = []
+                def _fetch_scoreboard():
+                    try:
+                        return espn_soccer.get_league_scoreboard(
+                            league_slug,
+                            cache_obj=cache,
+                            teams_by_slug=TEAMS_BY_SLUG,
+                        )
+                    except Exception as e:
+                        print(f"[FOOTBALL] ESPN error on /home for {league_slug}: {e}")
+                        return []
+
+                def _fetch_standings():
+                    try:
+                        return espn_soccer.get_standings(
+                            league_slug,
+                            cache_obj=cache,
+                            league_meta=league_meta,
+                            teams_by_slug=TEAMS_BY_SLUG,
+                        )
+                    except Exception as e:
+                        print(f"[FOOTBALL] ESPN standings error for {league_slug}: {e}")
+                        return None
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_games = pool.submit(_fetch_scoreboard)
+                    fut_standings = pool.submit(_fetch_standings)
+                    real_league_games = fut_games.result() or []
+                    if not real_league_games:
+                        fut_standings.cancel()
+                    else:
+                        live_standings = fut_standings.result()
 
             if espn_on and not real_league_games:
                 # Preserve last-known-good live payload instead of replacing real games with mock samples.
@@ -938,19 +1053,6 @@ def register_routes(app, cache):
                 else:
                     current = []
 
-            live_standings = None
-            if espn_on:
-                try:
-                    live_standings = espn_soccer.get_standings(
-                        league_slug,
-                        cache_obj=cache,
-                        league_meta=league_meta,
-                        teams_by_slug=TEAMS_BY_SLUG,
-                    )
-                except Exception as e:
-                    print(f"[FOOTBALL] ESPN standings error for {league_slug}: {e}")
-                    live_standings = None
-
             table_entry = live_standings or STANDINGS.get(league_slug) or {}
             mini_standings = (table_entry.get('standings') or [])[:6]
             top_performers = _compute_top_performers(league_slug, raw_league_games, cache=cache, limit=6)
@@ -971,7 +1073,7 @@ def register_routes(app, cache):
                 'dataSource': data_source,
             }
             if data_source == 'espn' and cache is not None and (current or upcoming or recent):
-                cache.set(f'football:espn:home:lkg:{league_slug}', payload, ttl=86400, swr_ttl=604800)
+                _maybe_update_lkg(cache, f'football:espn:home:lkg:{league_slug}', payload)
             return payload
 
         def _build_mock_home_fallback():
@@ -1045,6 +1147,8 @@ def register_routes(app, cache):
         if date_arg and not parsed_date:
             return jsonify({'error': 'Invalid date format; expected YYYY-MM-DD'}), 400
 
+        status_arg = request.args.get('status')
+        norm_status = _normalize_status(status_arg) if status_arg else None
         today_str = _today_in_tz(tz_arg)
 
         if espn_soccer.is_live_api_enabled():
@@ -1058,7 +1162,9 @@ def register_routes(app, cache):
                 )
                 if real_games:
                     if cache is not None and not parsed_date:
-                        cache.set(f'football:espn:games:lkg:{target_slug}', real_games, ttl=86400, swr_ttl=604800)
+                        _maybe_update_lkg(cache, f'football:espn:games:lkg:{target_slug}', real_games)
+                    if norm_status:
+                        real_games = [g for g in real_games if _normalize_status(g.get('status')) == norm_status]
                     return jsonify(real_games)
                 if cache is not None and not parsed_date:
                     lkg_games = cache.get(f'football:espn:games:lkg:{target_slug}')
@@ -1084,6 +1190,8 @@ def register_routes(app, cache):
             ]
             if not filtered:
                 filtered = candidates
+        if norm_status:
+            filtered = [g for g in filtered if _normalize_status(g.get('status')) == norm_status]
 
         filtered.sort(key=lambda g: str(g.get('isoDate') or ''))
         return jsonify(filtered)
@@ -1112,11 +1220,11 @@ def register_routes(app, cache):
                     date_str=parsed_date,
                     teams_by_slug=TEAMS_BY_SLUG,
                 )
-                if norm_status:
-                    real_games = [g for g in real_games if _normalize_status(g.get('status')) == norm_status]
                 if real_games:
                     if cache is not None and not parsed_date:
-                        cache.set(f'football:espn:games:lkg:{target_slug}', real_games, ttl=86400, swr_ttl=604800)
+                        _maybe_update_lkg(cache, f'football:espn:games:lkg:{target_slug}', real_games)
+                    if norm_status:
+                        real_games = [g for g in real_games if _normalize_status(g.get('status')) == norm_status]
                     return jsonify(real_games)
                 if cache is not None and not parsed_date:
                     lkg_games = cache.get(f'football:espn:games:lkg:{target_slug}')
@@ -1152,25 +1260,34 @@ def register_routes(app, cache):
             espn_game = espn_soccer.get_game_detail(gid, cache_obj=cache, teams_by_slug=TEAMS_BY_SLUG)
             if espn_game is None:
                 return jsonify({'error': 'Game not found', 'id': gid}), 404
-            snapshot = _compute_cir_snapshot_from_game(gid, espn_game, cache_key=None)
+            snapshot = _get_or_compute_live_cir_snapshot(gid, game=espn_game, cache=cache)
             hydrated = _hydrate_game_with_cir(espn_game, cache=cache, snapshot=snapshot)
             hydrated.pop('cirEvents', None)
-            return jsonify(hydrated)
+            resp = jsonify(hydrated)
+            if _is_final_game(espn_game):
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
 
         if apisports_football.is_apisports_game_id(gid):
             live_game = apisports_football.get_fixture_detail(gid, cache_obj=cache)
             if live_game is None:
                 return jsonify({'error': 'Game not found', 'id': gid}), 404
-            snapshot = _compute_cir_snapshot_from_game(gid, live_game, cache_key=None)
+            snapshot = _get_or_compute_live_cir_snapshot(gid, game=live_game, cache=cache)
             hydrated = _hydrate_game_with_cir(live_game, cache=cache, snapshot=snapshot)
             hydrated.pop('cirEvents', None)
-            return jsonify(hydrated)
+            resp = jsonify(hydrated)
+            if _is_final_game(live_game):
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
 
         game = GAMES_BY_ID.get(gid)
         if game is None:
             return jsonify({'error': 'Game not found', 'id': gid}), 404
 
-        return jsonify(_hydrate_game_with_cir(game, cache=cache))
+        resp = jsonify(_hydrate_game_with_cir(game, cache=cache))
+        if _is_final_game(game):
+            resp.headers['X-Airball-Cache-Profile'] = 'final'
+        return resp
 
     @app.route('/api/football/standings/<league_slug>')
     def football_standings(league_slug):

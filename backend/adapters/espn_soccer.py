@@ -60,8 +60,10 @@ STANDINGS_TTL = 1800
 STANDINGS_SWR = 86400
 DETAIL_LIVE_TTL = 25
 DETAIL_LIVE_SWR = 300
-DETAIL_FINAL_TTL = 21600
-DETAIL_FINAL_SWR = 86400
+DETAIL_FINAL_TTL = 604800     # 7 day soft
+DETAIL_FINAL_SWR = 2592000    # 30 day hard
+UNIFORMS_TTL = 604800         # 7 day soft
+UNIFORMS_SWR = 2592000        # 30 day hard
 
 _POS_MAP: dict[str, str] = {
     "G": "GK",
@@ -177,12 +179,18 @@ def _relative_luminance(hex_color: str) -> float:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
 
 
-def _fetch_match_uniforms(espn_code: str, event_id: str) -> dict[str, dict[str, str]]:
+def _fetch_match_uniforms(espn_code: str, event_id: str, cache_obj=None) -> dict[str, dict[str, str]]:
     """Fetch actual match-worn uniform kit colors from ESPN Core API.
 
     Fails silently to {} so match detail responses stay resilient when ESPN
     hasn't published uniform data (e.g. upcoming fixtures) or is slow/down.
     """
+    uniform_key = f"espn:soccer:uniforms:{event_id}"
+    if cache_obj is not None:
+        cached = cache_obj.get(uniform_key)
+        if isinstance(cached, dict) and cached:
+            return cached
+
     url = f"{ESPN_CORE_SOCCER}/{espn_code}/events/{event_id}/competitions/{event_id}/competitors"
     try:
         resp = session.get(url)
@@ -214,7 +222,22 @@ def _fetch_match_uniforms(espn_code: str, event_id: str) -> dict[str, dict[str, 
         if alt_color:
             entry["alternateColor"] = alt_color
         uniforms[side] = entry
+    if uniforms and cache_obj is not None:
+        cache_obj.set(uniform_key, uniforms, ttl=UNIFORMS_TTL, swr_ttl=UNIFORMS_SWR)
     return uniforms
+
+
+def _is_cached_upcoming(cache_obj, league_slug: str, game_id: str) -> bool:
+    """Check cached league slate to avoid burning a Core API uniforms call pre-kickoff."""
+    if cache_obj is None:
+        return False
+    slate = cache_obj.get(f"espn:soccer:{league_slug}:slate_v1")
+    if not isinstance(slate, list):
+        return False
+    for g in slate:
+        if isinstance(g, dict) and g.get("id") == game_id:
+            return str(g.get("status") or "").upper() == "UPCOMING"
+    return False
 
 
 def _resolve_match_kit_colors(
@@ -963,13 +986,32 @@ def get_game_detail(
             return cached_final
 
     def _compute() -> Optional[dict[str, Any]]:
-        try:
-            resp = session.get(f"{ESPN_SITE_SOCCER}/{espn_code}/summary", params={"event": event_id})
-            if resp.status_code != 200:
+        def _fetch_summary() -> Optional[dict[str, Any]]:
+            try:
+                resp = session.get(f"{ESPN_SITE_SOCCER}/{espn_code}/summary", params={"event": event_id})
+                if resp.status_code != 200:
+                    return None
+                return resp.json()
+            except (ProviderUnavailableError, Exception) as e:
+                print(f"[ESPN-SOCCER] Summary fetch error for {game_id}: {e}")
                 return None
-            raw = resp.json()
-        except (ProviderUnavailableError, Exception) as e:
-            print(f"[ESPN-SOCCER] Summary fetch error for {game_id}: {e}")
+
+        uniform_key = f"espn:soccer:uniforms:{event_id}"
+        cached_uniforms = cache_obj.get(uniform_key) if cache_obj is not None else None
+        has_cached_uniforms = isinstance(cached_uniforms, dict) and bool(cached_uniforms)
+        skip_uniforms = has_cached_uniforms or _is_cached_upcoming(cache_obj, league_slug, game_id)
+
+        if skip_uniforms:
+            raw = _fetch_summary()
+            uniforms = cached_uniforms if has_cached_uniforms else {}
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                fut_summary = pool.submit(_fetch_summary)
+                fut_uniforms = pool.submit(_fetch_match_uniforms, espn_code, event_id, cache_obj)
+                raw = fut_summary.result()
+                uniforms = fut_uniforms.result() if raw else {}
+
+        if not raw:
             return None
 
         header = raw.get("header") or {}
@@ -1022,7 +1064,6 @@ def get_game_detail(
         away_color = _extract_color(away_t, "#285a48")
         home_alt = _extract_color(home_t, "", field="alternateColor")
         away_alt = _extract_color(away_t, "", field="alternateColor")
-        uniforms = _fetch_match_uniforms(espn_code, event_id)
         kits = _resolve_match_kit_colors(home_color, home_alt, away_color, away_alt, uniforms=uniforms)
 
         detail: dict[str, Any] = {

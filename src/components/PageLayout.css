@@ -274,14 +274,49 @@
 }
 
 @media (max-width: 768px) {
+  .page-layout {
+    padding-top: 0;
+  }
   .page-banner {
-    height: 240px;
+    height: auto;
+    min-height: 180px;
+    padding-top: 28px;
+  }
+  .banner-content {
+    padding-bottom: 24px;
   }
   .banner-icon {
     font-size: 1.8rem;
   }
   .page-content {
     padding: 24px 0 calc(60px + var(--safe-area-bottom));
+  }
+  .search-bar input {
+    font-size: 16px;
+  }
+  .filter-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .filter-tab {
+    flex: 0 0 auto;
+    min-height: 40px;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    display: inline-flex;
+    align-items: center;
+  }
+  .data-table-wrapper {
+    max-width: 100%;
+    border-radius: var(--radius-lg);
   }
   .data-table th,
   .data-table td {
@@ -295,7 +330,9 @@
 
 @media (max-width: 480px) {
   .page-banner {
-    height: 200px;
+    height: auto;
+    min-height: 160px;
+    padding-top: 22px;
   }
 
   .banner-content {
@@ -304,16 +341,19 @@
 
   .back-link {
     margin-bottom: 10px;
-    min-height: 38px;
+    min-height: 40px;
     padding-inline: 10px;
   }
 
   .banner-title-row {
     gap: 10px;
+    flex-wrap: wrap;
   }
 
   .banner-title {
-    font-size: clamp(1.65rem, 8vw, 2.1rem);
+    font-size: clamp(1.6rem, 7.5vw, 2.1rem);
+    overflow-wrap: break-word;
+    min-width: 0;
   }
 
   .banner-subtitle {
@@ -327,18 +367,5 @@
 
   .data-card {
     padding: 16px;
-  }
-
-  .filter-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .filter-tab {
-    flex: 0 0 auto;
-    min-height: 40px;
   }
 }

@@ -13,7 +13,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from flask import jsonify
+from backend.core.provider_client import (
+    ProviderRateLimitedError,
+    ProviderUnavailableError,
+    fetch_with_circuit_breaker,
+)
 from backend.core.security import sanitize_string
+
+PHOTO_HIT_TTL = 86400        # 24h soft for confirmed photo hits
+PHOTO_MISS_TTL = 21600       # 6h soft for confirmed photo misses
+PHOTO_CONFIRMED_SWR = 604800 # 7d hard for confirmed hits/misses
 
 def get_tsdb_base():
     """Retrieve TheSportsDB base URL using configured environment key."""
@@ -149,29 +158,48 @@ def _fetch_team_logo(team_name):
     return None
 
 
-def _fetch_player_photo(player_name, cache=None):
-    """Look up a player/fighter by name and return their thumb URL or None."""
+def _lookup_player_photo(player_name, cache=None):
+    """Look up a player/fighter photo via circuit breaker.
+
+    Returns (photo_url_or_none, is_transient_error). Transient errors (timeouts,
+    5xx, 429, circuit open, or request/JSON failures) must not be cached for 7d.
+    """
     cooldown_key = 'tsdb_player_photo'
     if cache is not None and time.time() < cache.cooldown_until(cooldown_key):
-        return None
+        return None, True
     try:
         url = f"{get_tsdb_base()}/searchplayers.php"
-        resp = _session.get(url, params={'p': player_name}, timeout=3)
-        status = getattr(resp, 'status_code', 200)
-        if status in (403, 429):
-            if cache is not None:
-                cache.set_cooldown(cooldown_key, time.time() + 600, persist=False)
-            return None
-        resp.raise_for_status()
+        resp = fetch_with_circuit_breaker(
+            "thesportsdb",
+            url,
+            request_session=_session,
+            params={'p': player_name},
+            timeout=(2.0, 3.0),
+        )
         players = resp.json().get('player') or []
         if players:
-            return players[0].get('strThumb') or players[0].get('strCutout')
+            return (players[0].get('strThumb') or players[0].get('strCutout')), False
+        return None, False
+    except ProviderRateLimitedError as e:
+        if cache is not None:
+            cache.set_cooldown(cooldown_key, time.time() + 600, persist=False)
+        print(f"[TSDB] fetch_player_photo rate-limited for '{player_name}': {e}")
+        return None, True
+    except ProviderUnavailableError as e:
+        print(f"[TSDB] fetch_player_photo unavailable for '{player_name}': {e}")
+        return None, True
     except Exception as e:
         msg = str(e)
         if cache is not None and ('403' in msg or '429' in msg):
             cache.set_cooldown(cooldown_key, time.time() + 600, persist=False)
         print(f"[TSDB] fetch_player_photo error for '{player_name}': {e}")
-    return None
+        return None, True
+
+
+def _fetch_player_photo(player_name, cache=None):
+    """Look up a player/fighter by name and return their thumb URL or None."""
+    photo_url, _is_transient_error = _lookup_player_photo(player_name, cache=cache)
+    return photo_url
 
 
 def _compute_logos(team_map):
@@ -240,16 +268,27 @@ def register_routes(app, cache):
             return jsonify({'photoUrl': ''}), 400
 
         cache_key = f'ufc:photo_{clean_name.lower()}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
         try:
-            photo_url = _fetch_player_photo(clean_name, cache=cache)
-            result = {'photoUrl': photo_url or ''}
-            # Cache hits for 24h; cache misses for 6h so dead lookups don't storm TSDB.
-            ttl = 86400 if photo_url else 21600
-            cache.set(cache_key, result, ttl=ttl, swr_ttl=604800)
-            return jsonify(result)
+            def _compute():
+                photo_url, is_transient_error = _lookup_player_photo(clean_name, cache=cache)
+                if is_transient_error:
+                    # Do not poison cache on timeouts, 5xx, 429, or circuit-open failures.
+                    return None
+                return {'photoUrl': photo_url or ''}
+
+            def _ttl_resolver(val):
+                if isinstance(val, dict) and val.get('photoUrl'):
+                    return PHOTO_HIT_TTL, PHOTO_CONFIRMED_SWR
+                return PHOTO_MISS_TTL, PHOTO_CONFIRMED_SWR
+
+            result = cache.get_with_swr(
+                cache_key,
+                _compute,
+                ttl=PHOTO_MISS_TTL,
+                swr_ttl=PHOTO_CONFIRMED_SWR,
+                ttl_resolver=_ttl_resolver,
+            )
+            return jsonify(result if result is not None else {'photoUrl': ''})
         except Exception as e:
             print(f"ERROR ufc fighter photo for '{clean_name}':", e)
             return jsonify({'photoUrl': ''}), 500

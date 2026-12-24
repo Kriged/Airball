@@ -1,5 +1,16 @@
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
-import { cachedFetch, getCached, setCached } from '../../utils/cache';
+import {
+  cachedFetch,
+  getCached,
+  setCached,
+  peekCachedFetch,
+  prefetchCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  STANDINGS_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import { courtAudio } from '../../utils/audio';
 import { useSportPolling } from '../../utils/polling';
 import { useStreamDelay } from '../../utils/streamDelay';
@@ -64,62 +75,38 @@ function formatPbpQuarter(q) {
   return `Q${num}`;
 }
 
+function hydrateGameFromCache(game) {
+  if (!game || !game.id) return game;
+  const id = game.id;
+  const cachedGame = peekCachedFetch(`/api/games/${id}`);
+  const cachedBox = peekCachedFetch(`/api/games/${id}/boxscore`);
+  const cachedShots = peekCachedFetch(`/api/games/${id}/shots`);
+  const next = { ...game };
+  if (cachedGame && typeof cachedGame === 'object') {
+    if (hasNonEmptyArray(cachedGame.homeQuarters)) next.homeQuarters = cachedGame.homeQuarters;
+    if (hasNonEmptyArray(cachedGame.awayQuarters)) next.awayQuarters = cachedGame.awayQuarters;
+    if (typeof cachedGame.homeOvertime === 'number' && cachedGame.homeOvertime > 0) next.homeOvertime = cachedGame.homeOvertime;
+    if (typeof cachedGame.awayOvertime === 'number' && cachedGame.awayOvertime > 0) next.awayOvertime = cachedGame.awayOvertime;
+  }
+  if (hasBoxScoreData(cachedBox) && !hasBoxScoreData(next.boxScore)) {
+    next.boxScore = cachedBox;
+  }
+  if (hasNonEmptyArray(cachedShots) && !hasNonEmptyArray(next.shots)) {
+    next.shots = cachedShots;
+  }
+  return next;
+}
+
+function getGameDetailTtl(status) {
+  const upper = String(status || '').toUpperCase();
+  if (isFinalStatus(upper)) return FINAL_TTL_MS;
+  if (upper === 'LIVE' || upper === 'HALFTIME' || upper === 'IN_PROGRESS') return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
 function Home() {
   const { timezone, formatTime, dateCarouselLabels, getDateForFilter } = useTimezone();
   const [dateFilter, setDateFilter] = useState('TODAY');
-  const cacheKey = `today_games_${dateFilter}_${timezone}`;
-  const cached = getCached(cacheKey, 30000);
-  const [games, setGames] = useState(cached && Array.isArray(cached.data) ? cached.data : []);
-  const [activeGameId, setActiveGameId] = useState(games[0]?.id || null);
-  const [activeTab, setActiveTab] = useState('tabShotChart');
-  const [quickFilter, setQuickFilter] = useState('ALL');
-  const [pbpFilter, setPbpFilter] = useState('ALL');
-  const [boxScoreTeam, setBoxScoreTeam] = useState('HOME');
-  const [liveStandings, setLiveStandings] = useState(null);
-  const [standingsLoading, setStandingsLoading] = useState(true);
-  const [selectedPlayer, setSelectedPlayer] = useState(null);
-  const [playerModalTeam, setPlayerModalTeam] = useState('');
-  const [scoreFlashing, setScoreFlashing] = useState(false);
-  const [antiSpoilerDelay, setAntiSpoilerDelay] = useStreamDelay();
-
-  // Play-by-play state scoped by gameId so stale plays never render across switches
-  const [pbpState, setPbpState] = useState({ gameId: null, items: [] });
-  const [detailLoadedGameId, setDetailLoadedGameId] = useState(null);
-  const [livePollTick, setLivePollTick] = useState(0);
-
-  // Team logos from TheSportsDB (fetched once per session)
-  const teamLogos = useTeamLogos('nba');
-
-  const activeGame = games.find((g) => g.id === activeGameId) || games[0] || null;
-  const hasLiveGame = games.some((g) => g.status === 'LIVE');
-  const pbpList = activeGameId && pbpState.gameId === activeGameId ? pbpState.items : [];
-
-  const { ratings: liveRatings, lastDeltas } = useLiveRatings(activeGameId, {
-    sport: 'nba',
-    isLive: activeGame?.status === 'LIVE',
-    enabled: Boolean(activeGameId),
-  });
-
-  const activeGameIdRef = useRef(activeGameId);
-  const activeGameStatusRef = useRef(activeGame?.status ?? null);
-  const hasPolledOnceRef = useRef(false);
-  const lastDetailFetchAtRef = useRef(0);
-
-  useEffect(() => {
-    activeGameIdRef.current = activeGameId;
-    activeGameStatusRef.current = activeGame?.status ?? null;
-  }, [activeGameId, activeGame?.status]);
-
-  const selectGame = (nextId) => {
-    if (nextId !== activeGameId) {
-      activeGameIdRef.current = nextId;
-      setPbpState({ gameId: nextId, items: [] });
-      setPbpFilter('ALL');
-      setScoreFlashing(false);
-    }
-    setActiveGameId(nextId);
-  };
-
   const getDateString = useCallback((filter) => {
     let offset = 0;
     if (filter === 'YESTERDAY') offset = -1;
@@ -127,12 +114,104 @@ function Home() {
     return getDateForFilter ? getDateForFilter(offset) : '';
   }, [getDateForFilter]);
 
+  const cacheKey = `today_games_${dateFilter}_${timezone}`;
+  const initialDateStr = getDateString(dateFilter);
+  const initialGamesUrl = `/api/games/today?date=${initialDateStr}&tz=${encodeURIComponent(timezone)}`;
+  const [games, setGames] = useState(() => {
+    const cached = getCached(cacheKey, 30000);
+    if (cached && Array.isArray(cached.data)) return cached.data.map(hydrateGameFromCache);
+    const persisted = peekCachedFetch(initialGamesUrl);
+    return Array.isArray(persisted) ? persisted.map(hydrateGameFromCache) : [];
+  });
+  const [activeGameId, setActiveGameId] = useState(() => games[0]?.id || null);
+  const [activeTab, setActiveTab] = useState('tabShotChart');
+  const [quickFilter, setQuickFilter] = useState('ALL');
+  const [pbpFilter, setPbpFilter] = useState('ALL');
+  const [boxScoreTeam, setBoxScoreTeam] = useState('HOME');
+  const [liveStandings, setLiveStandings] = useState(() => peekCachedFetch('/api/standings'));
+  const [standingsLoading, setStandingsLoading] = useState(() => !peekCachedFetch('/api/standings'));
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [playerModalTeam, setPlayerModalTeam] = useState('');
+  const [scoreFlashing, setScoreFlashing] = useState(false);
+  const [antiSpoilerDelay, setAntiSpoilerDelay] = useStreamDelay();
+
+  // Play-by-play state scoped by gameId so stale plays never render across switches
+  const [pbpState, setPbpState] = useState(() => {
+    const firstId = games[0]?.id || null;
+    const cachedPbp = firstId ? peekCachedFetch(`/api/games/${firstId}/playbyplay`) : null;
+    return { gameId: firstId, items: Array.isArray(cachedPbp) ? cachedPbp : [] };
+  });
+  const [detailLoadedGameId, setDetailLoadedGameId] = useState(null);
+  const [livePollState, setLivePollState] = useState({ gameId: null, tick: 0 });
+
+  // Team logos from TheSportsDB (fetched once per session)
+  const teamLogos = useTeamLogos('nba');
+
+  const activeGame = games.find((g) => g.id === activeGameId) || games[0] || null;
+  const activeStatusUpper = String(activeGame?.status || '').toUpperCase();
+  const hasLiveGame = games.some((g) => g.status === 'LIVE');
+  const pbpList = activeGameId && pbpState.gameId === activeGameId ? pbpState.items : [];
+
+  const { ratings: liveRatings, lastDeltas } = useLiveRatings(activeGameId, {
+    sport: 'nba',
+    isLive: activeStatusUpper === 'LIVE',
+    isFinal: isFinalStatus(activeStatusUpper),
+    enabled: Boolean(activeGameId && activeStatusUpper !== 'UPCOMING'),
+  });
+
+  const activeGameIdRef = useRef(activeGameId);
+  const activeGameStatusRef = useRef(activeGame?.status ?? null);
+  const hasLiveGameRef = useRef(hasLiveGame);
+  const hasPolledOnceRef = useRef(false);
+  const lastDetailFetchAtRef = useRef(0);
+  const prefetchedGamesRef = useRef(new Set());
+
+  useEffect(() => {
+    activeGameIdRef.current = activeGameId;
+    activeGameStatusRef.current = activeGame?.status ?? null;
+    hasLiveGameRef.current = hasLiveGame;
+  }, [activeGameId, activeGame?.status, hasLiveGame]);
+
+  const prefetchGameDetails = useCallback((game) => {
+    if (!game || !game.id) return;
+    const statusUpper = String(game.status || '').toUpperCase();
+    if (statusUpper === 'UPCOMING') return;
+    const key = `${game.id}:${statusUpper}`;
+    if (prefetchedGamesRef.current.has(key)) return;
+    prefetchedGamesRef.current.add(key);
+
+    const ttlMs = getGameDetailTtl(statusUpper);
+    prefetchCachedFetch(`/api/games/${game.id}`, { ttlMs });
+    prefetchCachedFetch(`/api/games/${game.id}/boxscore`, { ttlMs });
+    prefetchCachedFetch(`/api/games/${game.id}/playbyplay`, { ttlMs });
+    prefetchCachedFetch(`/api/games/${game.id}/shots`, { ttlMs });
+  }, []);
+
+  const selectGame = (nextId) => {
+    if (nextId !== activeGameId) {
+      activeGameIdRef.current = nextId;
+      const cachedPbp = peekCachedFetch(`/api/games/${nextId}/playbyplay`);
+      setPbpState({ gameId: nextId, items: Array.isArray(cachedPbp) ? cachedPbp : [] });
+      setGames((prev) =>
+        prev.map((g) => (g.id === nextId ? hydrateGameFromCache(g) : g))
+      );
+      setPbpFilter('ALL');
+      setScoreFlashing(false);
+    }
+    setActiveGameId(nextId);
+  };
+
   const fetchGames = useCallback(() => {
     const ds = getDateString(dateFilter);
-    return cachedFetch(`/api/games/today?date=${ds}&tz=${encodeURIComponent(timezone)}`, { force: true });
+    const url = `/api/games/today?date=${ds}&tz=${encodeURIComponent(timezone)}`;
+    const isPast = dateFilter === 'YESTERDAY';
+    const isFuture = dateFilter === 'TOMORROW';
+    const ttlMs = isPast ? FINAL_TTL_MS : (isFuture ? UPCOMING_TTL_MS : LIVE_TTL_MS);
+    const shouldForce = hasPolledOnceRef.current && !isPast && !isFuture && hasLiveGameRef.current;
+    return cachedFetch(url, { force: shouldForce, ttlMs });
   }, [dateFilter, getDateString, timezone]);
 
-  // Fetch games using sport-aware polling hook (15s live / 60s idle)
+  // Fetch games using sport-aware polling hook (15s live / 900s idle)
   const { loading: gamesPollingLoading } = useSportPolling(
     fetchGames,
     {
@@ -142,7 +221,7 @@ function Home() {
       delaySeconds: antiSpoilerDelay,
       onData: (data) => {
         if (!Array.isArray(data)) return;
-        setGames((prev) => mergeGamesList(prev, data));
+        setGames((prev) => mergeGamesList(prev, data).map(hydrateGameFromCache));
         setCached(cacheKey, data);
         if (data.length > 0) {
           const currentActiveId = activeGameIdRef.current;
@@ -161,14 +240,22 @@ function Home() {
           activeGameIdRef.current = nextActiveId;
           activeGameStatusRef.current = nextActiveGame?.status ?? null;
           if (nextActiveId !== currentActiveId) {
-            setPbpState({ gameId: nextActiveId, items: [] });
+            const cachedPbp = peekCachedFetch(`/api/games/${nextActiveId}/playbyplay`);
+            setPbpState({ gameId: nextActiveId, items: Array.isArray(cachedPbp) ? cachedPbp : [] });
             setPbpFilter('ALL');
           }
           setActiveGameId(nextActiveId);
 
           if (shouldRefreshDetail) {
-            setLivePollTick((t) => t + 1);
+            setLivePollState((prev) => ({ gameId: nextActiveId, tick: prev.tick + 1 }));
           }
+
+          // Eagerly prefetch up to 2 other LIVE/FINAL games so switching feels 0ms instant
+          const candidates = data
+            .filter((g) => g.id !== nextActiveId && String(g.status || '').toUpperCase() !== 'UPCOMING')
+            .sort((a, b) => (a.status === 'LIVE' ? 0 : 1) - (b.status === 'LIVE' ? 0 : 1))
+            .slice(0, 2);
+          candidates.forEach(prefetchGameDetails);
         } else {
           hasPolledOnceRef.current = true;
           activeGameIdRef.current = null;
@@ -183,7 +270,13 @@ function Home() {
   // Fetch Standings
   useEffect(() => {
     let cancelled = false;
-    cachedFetch('/api/standings')
+    cachedFetch('/api/standings', {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (fresh) => {
+        if (!cancelled && fresh) setLiveStandings(fresh);
+      },
+    })
       .then((data) => data || null)
       .then((d) => {
         if (!cancelled && d) setLiveStandings(d);
@@ -197,35 +290,39 @@ function Home() {
     };
   }, []);
 
-  // Fetch Play-by-play, Boxscore, and Shots for selected game (and refresh on live polls)
+  // Fetch Play-by-play, Boxscore, and Shots independently (no Promise.all blocking!)
   useEffect(() => {
     if (!activeGameId) {
       return;
     }
+    const controller = new AbortController();
     let cancelled = false;
     const requestedGameId = activeGameId;
+    const statusUpper = String(activeGameStatusRef.current || '').toUpperCase();
+    const isActiveLive = statusUpper === 'LIVE';
+    const isForcedLiveRefresh =
+      isActiveLive &&
+      livePollState.gameId === requestedGameId &&
+      livePollState.tick > 0;
+    const detailTtl = getGameDetailTtl(statusUpper);
     lastDetailFetchAtRef.current = Date.now();
-    const fetchOpts =
-      livePollTick > 0 || activeGameStatusRef.current === 'LIVE'
-        ? { force: true }
-        : undefined;
+    const fetchOpts = {
+      force: isForcedLiveRefresh,
+      ttlMs: detailTtl,
+      signal: controller.signal,
+    };
 
-    Promise.all([
-      cachedFetch(`/api/games/${requestedGameId}`, { force: true })
-        .catch(() => null),
-      cachedFetch(`/api/games/${requestedGameId}/playbyplay`, fetchOpts)
-        .catch(() => null),
-      cachedFetch(`/api/games/${requestedGameId}/boxscore`, fetchOpts)
-        .catch(() => null),
-      cachedFetch(`/api/games/${requestedGameId}/shots`, fetchOpts)
-        .catch(() => null)
-    ]).then(([gameRes, pbpRes, boxRes, shotsRes]) => {
-      if (cancelled) return;
-      if (Array.isArray(pbpRes)) {
-        setPbpState({ gameId: requestedGameId, items: pbpRes });
-      }
-      const updates = {};
-      if (gameRes && typeof gameRes === 'object') {
+    const applyGameUpdates = (updates) => {
+      if (cancelled || Object.keys(updates).length === 0) return;
+      setGames((prev) =>
+        prev.map((g) => (g.id === requestedGameId ? { ...g, ...updates } : g))
+      );
+    };
+
+    const gameReq = cachedFetch(`/api/games/${requestedGameId}`, fetchOpts)
+      .then((gameRes) => {
+        if (cancelled || !gameRes || typeof gameRes !== 'object') return;
+        const updates = {};
         if (Array.isArray(gameRes.homeQuarters) && gameRes.homeQuarters.length > 0) {
           updates.homeQuarters = gameRes.homeQuarters;
         }
@@ -238,25 +335,43 @@ function Home() {
         if (typeof gameRes.awayOvertime === 'number' && gameRes.awayOvertime > 0) {
           updates.awayOvertime = gameRes.awayOvertime;
         }
-      }
-      if (boxRes && (boxRes.home?.length > 0 || boxRes.away?.length > 0)) {
-        updates.boxScore = boxRes;
-      }
-      if (Array.isArray(shotsRes) && shotsRes.length > 0) {
-        updates.shots = shotsRes;
-      }
-      if (Object.keys(updates).length > 0) {
-        setGames((prev) =>
-          prev.map((g) => (g.id === requestedGameId ? { ...g, ...updates } : g))
-        );
-      }
-      setDetailLoadedGameId(requestedGameId);
+        applyGameUpdates(updates);
+      })
+      .catch(() => null);
+
+    const pbpReq = cachedFetch(`/api/games/${requestedGameId}/playbyplay`, fetchOpts)
+      .then((pbpRes) => {
+        if (!cancelled && Array.isArray(pbpRes)) {
+          setPbpState({ gameId: requestedGameId, items: pbpRes });
+        }
+      })
+      .catch(() => null);
+
+    const boxReq = cachedFetch(`/api/games/${requestedGameId}/boxscore`, fetchOpts)
+      .then((boxRes) => {
+        if (!cancelled && boxRes && (boxRes.home?.length > 0 || boxRes.away?.length > 0)) {
+          applyGameUpdates({ boxScore: boxRes });
+        }
+      })
+      .catch(() => null);
+
+    const shotsReq = cachedFetch(`/api/games/${requestedGameId}/shots`, fetchOpts)
+      .then((shotsRes) => {
+        if (!cancelled && Array.isArray(shotsRes) && shotsRes.length > 0) {
+          applyGameUpdates({ shots: shotsRes });
+        }
+      })
+      .catch(() => null);
+
+    Promise.allSettled([gameReq, pbpReq, boxReq, shotsReq]).then(() => {
+      if (!cancelled) setDetailLoadedGameId(requestedGameId);
     });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [activeGameId, livePollTick]);
+  }, [activeGameId, livePollState]);
 
   // Flash & chime audio when real live scores change
   const prevScoresRef = useRef({ gameId: null, home: null, away: null });
@@ -539,6 +654,8 @@ function Home() {
                     key={g.id}
                     className={`match-card ${isActive ? 'active' : ''}`}
                     onClick={() => selectGame(g.id)}
+                    onMouseEnter={() => prefetchGameDetails(g)}
+                    onFocus={() => prefetchGameDetails(g)}
                     id={`match-card-${g.id}`}
                   >
                     <div className="match-card-top">
@@ -568,7 +685,7 @@ function Home() {
                         ) : (
                           <span className="match-card-abbr">{g.awayAbbr}</span>
                         )}
-                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 90 }}>
+                        <span className="match-card-team-name">
                           {g.away}
                         </span>
                       </div>
@@ -590,7 +707,7 @@ function Home() {
                         ) : (
                           <span className="match-card-abbr">{g.homeAbbr}</span>
                         )}
-                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 90 }}>
+                        <span className="match-card-team-name">
                           {g.home}
                         </span>
                       </div>
@@ -796,7 +913,7 @@ function Home() {
             {activeTab === 'tabPBP' && (
               <div className="pbp-view-wrapper">
                 <div className="glass-panel pbp-filters-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="pbp-q-group">
                     <span style={{ color: 'var(--court-text-muted)', fontWeight: 600 }}>Period:</span>
                     {pbpQuarterFilters.map((q) => (
                       <button
@@ -809,7 +926,7 @@ function Home() {
                     ))}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="pbp-feed-status">
                     {isGameDetailLoading && pbpList.length === 0 ? (
                       <span
                         role="status"

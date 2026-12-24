@@ -54,22 +54,12 @@ function SettingsModal({ delaySeconds, setDelaySeconds, onClose }) {
             All game times, schedules, and event kickoffs adapt automatically to this timezone.
           </p>
           <select
+            className="settings-select"
             value={selectedTz}
             onChange={(e) => setSelectedTz(e.target.value)}
-            style={{
-              width: '100%',
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.2)',
-              color: '#ffffff',
-              padding: '10px 14px',
-              borderRadius: '8px',
-              fontSize: '0.85rem',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
           >
             {popularTimezones.map((tz) => (
-              <option key={tz.value} value={tz.value} style={{ background: '#1c1c1e', color: '#ffffff' }}>
+              <option key={tz.value} value={tz.value}>
                 {tz.value === 'auto' ? `Auto-Detect (${detectedTimezone})` : tz.label}
               </option>
             ))}

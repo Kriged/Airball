@@ -371,6 +371,15 @@
   .nfl-widget-card {
     padding: 16px;
   }
+
+  .nfl-mini-table-scroll {
+    overscroll-behavior-inline: contain;
+  }
+
+  .nfl-mini-footer-link {
+    min-height: 40px;
+    padding: 4px 6px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -383,12 +392,67 @@
   .nfl-widget-card {
     padding: 14px;
   }
+
+  .nfl-widget-header {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
   .nfl-performer-row {
-    padding: 8px 10px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 9px 10px;
+    gap: 6px 10px;
     min-height: 48px;
   }
+
+  .nfl-performer-left {
+    flex: 1 1 180px;
+  }
+
+  .nfl-performer-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 0.76rem;
+  }
+
+  .nfl-performer-name-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .nfl-performer-name {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .nfl-performer-stats {
+    width: 100%;
+    padding-left: 44px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    text-align: left;
+  }
+
+  .nfl-performer-sub {
+    max-width: none;
+    margin-top: 0;
+  }
+
   .nfl-mini-conf-btn {
-    min-height: 32px;
-    padding: 4px 10px;
+    min-height: 36px;
+    min-width: 44px;
+    padding: 5px 12px;
+  }
+
+  .nfl-mini-team-cell {
+    min-height: 36px;
+  }
+
+  .nfl-mini-team-name {
+    max-width: 96px;
   }
 }

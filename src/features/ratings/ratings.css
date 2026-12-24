@@ -373,21 +373,31 @@
 @media (max-width: 640px) {
   .cir-tooltip {
     position: fixed;
-    left: 12px;
-    right: 12px;
+    left: max(12px, var(--safe-area-left, env(safe-area-inset-left, 0px)));
+    right: max(12px, var(--safe-area-right, env(safe-area-inset-right, 0px)));
     bottom: max(12px, env(safe-area-inset-bottom, 0px));
     top: auto;
     width: auto;
-    max-height: 70vh;
+    max-height: min(70dvh, calc(100dvh - 24px - env(safe-area-top, 0px) - env(safe-area-bottom, 0px)));
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     transform: none;
     border-radius: 12px;
     padding: 14px;
+    z-index: 1200;
   }
 
   .cir-tooltip-close {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .cir-tooltip-close {
+    width: 44px;
+    height: 44px;
   }
 }
 

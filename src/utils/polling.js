@@ -28,17 +28,52 @@ function documentIsVisible() {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
 }
 
+function extractPollItems(result) {
+  if (Array.isArray(result)) return result;
+  if (Array.isArray(result?.games)) return result.games;
+  if (Array.isArray(result?.events)) return result.events;
+  if (Array.isArray(result?.data)) return result.data;
+  if (result?.data && typeof result.data === 'object') {
+    const current = Array.isArray(result.data.currentGames) ? result.data.currentGames : null;
+    const upcoming = Array.isArray(result.data.upcomingGames) ? result.data.upcomingGames : null;
+    if (current || upcoming) {
+      return [...(current || []), ...(upcoming || [])];
+    }
+    const live = Array.isArray(result.data.live) ? result.data.live : null;
+    const recent = Array.isArray(result.data.recent) ? result.data.recent : null;
+    if (live || recent) {
+      return [...(live || []), ...(recent || [])];
+    }
+    const nestedCurrent = Array.isArray(result.data.current) ? result.data.current : null;
+    const nestedUpcoming = Array.isArray(result.data.upcoming) ? result.data.upcoming : null;
+    if (nestedCurrent || nestedUpcoming) {
+      return [...(nestedCurrent || []), ...(nestedUpcoming || [])];
+    }
+  }
+  const current = Array.isArray(result?.currentGames) ? result.currentGames : null;
+  const upcoming = Array.isArray(result?.upcomingGames) ? result.upcomingGames : null;
+  if (current || upcoming) {
+    return [...(current || []), ...(upcoming || [])];
+  }
+  const live = Array.isArray(result?.live) ? result.live : null;
+  const recent = Array.isArray(result?.recent) ? result.recent : null;
+  if (live || recent) {
+    return [...(live || []), ...(recent || [])];
+  }
+  return [];
+}
+
 function containsLiveGame(result) {
-  const games = Array.isArray(result) ? result : (result?.games || result?.data || []);
+  const games = extractPollItems(result);
   if (!Array.isArray(games)) return false;
   return games.some((game) => {
     const status = String(game?.status || game?.state || '').toUpperCase();
-    return ['LIVE', 'IN_PROGRESS', 'IN PROGRESS', 'HALFTIME'].includes(status);
+    return ['LIVE', 'IN_PROGRESS', 'IN PROGRESS', 'HALFTIME', 'HT'].includes(status);
   });
 }
 
 function isEmptyResult(result) {
-  const games = Array.isArray(result) ? result : (result?.games || result?.data || []);
+  const games = extractPollItems(result);
   return Array.isArray(games) && games.length === 0;
 }
 
@@ -71,6 +106,8 @@ export function useSportPolling(fetchFn, {
   const intervalRef            = useRef(null);
   const delayTimersRef         = useRef(new Set());
   const hasDeliveredInitial    = useRef(false);
+  const hasInitialFetchedRef   = useRef(false);
+  const lastExecuteRef         = useRef(null);
   const onDataRef              = useRef(onData);
   useEffect(() => {
     onDataRef.current = onData;
@@ -127,22 +164,35 @@ export function useSportPolling(fetchFn, {
     return () => document?.removeEventListener?.('visibilitychange', updateVisibility);
   }, []);
 
-  // Re-schedule whenever interval or disabled flag changes
+  // Re-schedule whenever interval or disabled flag changes without double-fetching
+  // when interval updates dynamically (e.g., detectedLive/retrying flips after initial response).
   useEffect(() => {
     mountedRef.current = true;
 
     if (disabled || !visible) {
+      hasInitialFetchedRef.current = false;
       return;
     }
 
-    // Schedule the first fetch after this effect commits. This avoids a
-    // state update during effect setup while still fetching immediately.
-    const initialFetchTimer = setTimeout(execute, 0);
+    let initialFetchTimer = null;
+    let initialPending = false;
+    if (!hasInitialFetchedRef.current || lastExecuteRef.current !== execute) {
+      lastExecuteRef.current = execute;
+      initialPending = true;
+      initialFetchTimer = setTimeout(() => {
+        initialPending = false;
+        hasInitialFetchedRef.current = true;
+        execute();
+      }, 0);
+    }
 
     intervalRef.current = setInterval(execute, interval);
 
     return () => {
-      clearTimeout(initialFetchTimer);
+      if (initialFetchTimer) clearTimeout(initialFetchTimer);
+      if (initialPending) {
+        hasInitialFetchedRef.current = false;
+      }
       clearInterval(intervalRef.current);
     };
   }, [execute, interval, disabled, visible]);

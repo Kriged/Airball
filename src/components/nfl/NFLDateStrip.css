@@ -205,3 +205,96 @@
   color: var(--theme-text-muted);
   padding: 4px 8px;
 }
+
+/* Mobile Responsive */
+@media (max-width: 768px) {
+  .nfl-date-strip-shell {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .nfl-date-strip-brand {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    min-width: 0;
+  }
+
+  .nfl-date-today-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .nfl-date-nav-btn {
+    width: 36px;
+    height: 44px;
+  }
+
+  .nfl-date-strip-track {
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    touch-action: pan-x;
+  }
+
+  .nfl-date-chip {
+    min-height: 44px;
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 480px) {
+  .nfl-date-strip-shell {
+    padding: 10px;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .nfl-date-strip-controls {
+    gap: 6px 8px;
+  }
+
+  .nfl-date-strip-title {
+    font-size: 0.72rem;
+  }
+
+  .nfl-date-today-pill {
+    min-height: 40px;
+    padding: 6px 11px;
+    font-size: 0.7rem;
+  }
+
+  .nfl-date-strip-row {
+    gap: 4px;
+  }
+
+  .nfl-date-nav-btn {
+    width: 34px;
+    height: 44px;
+  }
+
+  .nfl-date-chip {
+    min-width: 60px;
+    padding: 6px 9px;
+  }
+
+  .nfl-date-chip-day {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .nfl-date-strip-shell {
+    padding: 8px;
+  }
+
+  .nfl-date-nav-btn {
+    width: 30px;
+    height: 44px;
+  }
+
+  .nfl-date-chip {
+    min-width: 56px;
+    padding: 6px 7px;
+  }
+}

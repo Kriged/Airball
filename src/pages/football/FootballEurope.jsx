@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
 import { FootballLeagueBar, FootballCrest } from '../../components/football';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import { cachedResponseFetch, getCached, setCached, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import './Football.css';
 
 const EUROPE_COMPETITIONS = [
@@ -12,10 +12,29 @@ const EUROPE_COMPETITIONS = [
   { slug: 'uecl', label: 'Conference League', shortName: 'UECL', abbr: 'UECL', color: '#3b82f6' },
 ];
 
-const STANDINGS_CACHE_TTL_MS = 120 * 1000;
+const STANDINGS_CACHE_TTL_MS = STANDINGS_TTL_MS;
 
 function getCacheKey(compSlug) {
   return `football:standings:${compSlug}`;
+}
+
+function normalizeStandingsPayload(data) {
+  if (!data || typeof data !== 'object' || data.error) return null;
+  return {
+    league: data.league || null,
+    zones: Array.isArray(data.zones) ? data.zones : [],
+    standings: Array.isArray(data.standings)
+      ? data.standings
+      : (Array.isArray(data) ? data : []),
+    dataSource: data.dataSource || null,
+    season: data.season || data.league?.season || null,
+  };
+}
+
+function readInitialStandings(compSlug) {
+  const cached = getCached(getCacheKey(compSlug), STANDINGS_CACHE_TTL_MS);
+  if (cached?.data) return cached.data;
+  return normalizeStandingsPayload(peekCachedFetch(`/api/football/standings/${encodeURIComponent(compSlug)}`));
 }
 
 function formatGoalDiff(gd, gf, ga) {
@@ -95,14 +114,11 @@ function normalizeFormList(form) {
 function FootballEurope() {
   const [activeComp, setActiveComp] = useState('ucl');
   const [dataByComp, setDataByComp] = useState(() => {
-    const cached = getCached(getCacheKey('ucl'), STANDINGS_CACHE_TTL_MS);
-    return cached?.data ? { ucl: cached.data } : {};
+    const initial = readInitialStandings('ucl');
+    return initial ? { ucl: initial } : {};
   });
   const [errorByComp, setErrorByComp] = useState({});
-  const [loadingComp, setLoadingComp] = useState(() => {
-    const cached = getCached(getCacheKey('ucl'), STANDINGS_CACHE_TTL_MS);
-    return cached?.data ? null : 'ucl';
-  });
+  const [loadingComp, setLoadingComp] = useState(() => (readInitialStandings('ucl') ? null : 'ucl'));
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -115,25 +131,28 @@ function FootballEurope() {
     let isMounted = true;
     const url = `/api/football/standings/${encodeURIComponent(activeComp)}`;
 
-    cachedResponseFetch(url, retryCount > 0 ? { force: true } : undefined)
+    cachedResponseFetch(url, {
+      force: retryCount > 0,
+      ttlMs: STANDINGS_TTL_MS,
+      swr: retryCount === 0,
+      onRevalidate: (fresh) => {
+        if (!isMounted) return;
+        const norm = normalizeStandingsPayload(fresh);
+        if (!norm) return;
+        setDataByComp((prev) => ({ ...prev, [activeComp]: norm }));
+        setCached(cacheKey, norm);
+      },
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();
       })
       .then((data) => {
         if (!isMounted) return;
-        if (!data || typeof data !== 'object' || data.error) {
+        const normalized = normalizeStandingsPayload(data);
+        if (!normalized) {
           throw new Error(data?.error || 'Failed to load competition standings');
         }
-        const normalized = {
-          league: data.league || null,
-          zones: Array.isArray(data.zones) ? data.zones : [],
-          standings: Array.isArray(data.standings)
-            ? data.standings
-            : (Array.isArray(data) ? data : []),
-          dataSource: data.dataSource || null,
-          season: data.season || data.league?.season || null,
-        };
         setDataByComp((prev) => ({ ...prev, [activeComp]: normalized }));
         setErrorByComp((prev) => ({ ...prev, [activeComp]: null }));
         setCached(cacheKey, normalized);
@@ -156,8 +175,7 @@ function FootballEurope() {
     };
   }, [activeComp, retryCount]);
 
-  const cachedForComp = getCached(getCacheKey(activeComp), STANDINGS_CACHE_TTL_MS);
-  const currentData = dataByComp[activeComp] ?? cachedForComp?.data ?? null;
+  const currentData = dataByComp[activeComp] ?? readInitialStandings(activeComp) ?? null;
   const error = errorByComp[activeComp] || null;
   const loading = loadingComp === activeComp || (!currentData && !error);
 

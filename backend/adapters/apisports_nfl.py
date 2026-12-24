@@ -117,6 +117,29 @@ def _request_headers():
     }
 
 
+def _has_api_errors(data):
+    """Mirror apisports_football.py: detect HTTP-200 error payloads from API-Sports."""
+    if not isinstance(data, dict):
+        return True
+    errors = data.get("errors")
+    if isinstance(errors, dict) and len(errors) > 0:
+        return True
+    if isinstance(errors, list) and len(errors) > 0:
+        return True
+    return False
+
+
+def _is_fallback_response(raw):
+    if not isinstance(raw, dict):
+        return True
+    return bool(
+        raw.get("unconfigured")
+        or raw.get("quota_exhausted")
+        or raw.get("error")
+        or _has_api_errors(raw)
+    )
+
+
 def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
     """Execute authenticated call to API-Sports with cache & daily quota guard."""
     cache_key = f"{endpoint}:{str(params)}"
@@ -126,6 +149,14 @@ def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
         cached = _MEMORY_CACHE.get(cache_key)
         if cached and now < cached[1]:
             return cached[0]
+
+    # Guard against burning daily quota tokens or hitting HTTP when key is missing.
+    if not get_api_key():
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
+        return {"response": [], "results": 0, "unconfigured": True}
 
     # Guard against exceeding the 100 req/day free quota
     if not api_sports_limiter.can_call():
@@ -143,8 +174,15 @@ def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
             params=params, timeout=timeout,
         )
         data = resp.json()
-        with _MEMORY_CACHE_LOCK:
-            _MEMORY_CACHE[cache_key] = (data, now + ttl)
+        if not _has_api_errors(data):
+            with _MEMORY_CACHE_LOCK:
+                _MEMORY_CACHE[cache_key] = (data, now + ttl)
+        else:
+            print(f"[API-SPORTS] Upstream API errors for {endpoint}: {data.get('errors')}")
+            with _MEMORY_CACHE_LOCK:
+                cached = _MEMORY_CACHE.get(cache_key)
+                if cached:
+                    return cached[0]
         return data
     except (ProviderUnavailableError, requests.RequestException, ValueError) as e:
         print(f"[API-SPORTS] Error fetching {endpoint}: {e}")
@@ -158,14 +196,17 @@ def fetch_apisports(endpoint, params=None, timeout=(2.0, 3.0), ttl=3600):
 def get_status():
     """Check API-Sports account status and daily remaining quota."""
     is_configured = bool(get_api_key())
-    raw = fetch_apisports('status', ttl=300)
-    resp = raw.get('response', {})
-    # The provider's status endpoint returns an object, while our standard
-    # fallback response uses an empty list. Treat malformed responses as empty.
-    if isinstance(resp, list):
-        resp = resp[0] if resp and isinstance(resp[0], dict) else {}
-    if not isinstance(resp, dict):
-        resp = {}
+    resp = {}
+    if is_configured:
+        raw = fetch_apisports('status', ttl=300)
+        if not _is_fallback_response(raw):
+            candidate = raw.get('response', {})
+            # The provider's status endpoint returns an object, while our standard
+            # fallback response uses an empty list. Treat malformed responses as empty.
+            if isinstance(candidate, list):
+                candidate = candidate[0] if candidate and isinstance(candidate[0], dict) else {}
+            if isinstance(candidate, dict):
+                resp = candidate
     sub = resp.get('subscription', {})
     reqs = resp.get('requests', {})
     if not isinstance(sub, dict):
@@ -193,15 +234,23 @@ def get_status():
     }
 
 
-def get_teams(season=2024):
-    """Fetch all official NFL teams with stadiums, coaches, logos."""
+def _get_teams_result(season=2024):
     raw = fetch_apisports('teams', params={'league': LEAGUE_NFL_ID, 'season': season}, ttl=86400)
-    teams = raw.get('response', [])
+    is_live = not _is_fallback_response(raw)
+    teams = raw.get('response', []) if is_live else []
     if not isinstance(teams, list):
         teams = []
     # Filter out NFC/AFC conference entries
     teams = [t for t in teams if isinstance(t, dict) and t.get('code') and t.get('name') not in ('NFC', 'AFC')]
-    return teams or _fallback_teams()
+    if teams:
+        return teams, True
+    return _fallback_teams(), False
+
+
+def get_teams(season=2024):
+    """Fetch all official NFL teams with stadiums, coaches, logos."""
+    teams, _ = _get_teams_result(season=season)
+    return teams
 
 
 def format_game(raw_g):
@@ -255,8 +304,7 @@ def format_game(raw_g):
     }
 
 
-def get_games(season=2024, date=None, team_id=None, limit=50):
-    """Fetch games with quarter-by-quarter line scores."""
+def _get_games_result(season=2024, date=None, team_id=None, limit=50):
     params = {'league': LEAGUE_NFL_ID, 'season': season}
     if date:
         params['date'] = date
@@ -264,19 +312,28 @@ def get_games(season=2024, date=None, team_id=None, limit=50):
         params['team'] = team_id
 
     raw = fetch_apisports('games', params=params, ttl=1800)
+    if _is_fallback_response(raw):
+        return [], False
     data = raw.get('response', [])
     if not isinstance(data, list):
-        data = []
+        return [], False
     formatted = [format_game(g) for g in data]
-    return formatted[:limit]
+    return formatted[:limit], True
 
 
-def get_standings(season=2024):
-    """Fetch NFL conference and division standings."""
+def get_games(season=2024, date=None, team_id=None, limit=50):
+    """Fetch games with quarter-by-quarter line scores."""
+    games, _ = _get_games_result(season=season, date=date, team_id=team_id, limit=limit)
+    return games
+
+
+def _get_standings_result(season=2024):
     raw = fetch_apisports('standings', params={'league': LEAGUE_NFL_ID, 'season': season}, ttl=3600)
+    if _is_fallback_response(raw):
+        return _fallback_standings(), False
     data = raw.get('response', [])
     if not isinstance(data, list) or not data:
-        return _fallback_standings()
+        return _fallback_standings(), False
     standings = {'AFC': [], 'NFC': []}
 
     for item in data:
@@ -310,6 +367,12 @@ def get_standings(season=2024):
 
     standings['AFC'].sort(key=lambda x: x['rank'])
     standings['NFC'].sort(key=lambda x: x['rank'])
+    return standings, True
+
+
+def get_standings(season=2024):
+    """Fetch NFL conference and division standings."""
+    standings, _ = _get_standings_result(season=season)
     return standings
 
 
@@ -340,23 +403,34 @@ def format_player(raw_p, team_name=None):
     }
 
 
-def search_players(query):
-    """Search NFL players by name with fallback support."""
+def _search_players_result(query):
     if not query:
-        return FALLBACK_NFL_PLAYERS
+        return FALLBACK_NFL_PLAYERS, False
 
-    q = query.strip().lower()
-    raw = fetch_apisports('players', params={'search': query.strip()}, ttl=86400)
-    data = raw.get('response', [])
+    cleaned = query.strip()
+    q = cleaned.lower()
+    if len(q) < 2:
+        matching = [p for p in FALLBACK_NFL_PLAYERS if q in p['name'].lower()]
+        return (matching if matching else FALLBACK_NFL_PLAYERS[:5]), False
+
+    raw = fetch_apisports('players', params={'search': cleaned}, ttl=86400)
+    is_live = not _is_fallback_response(raw)
+    data = raw.get('response', []) if is_live else []
     if not isinstance(data, list):
         data = []
 
     if data:
-        return [format_player(p) for p in data]
+        return [format_player(p) for p in data], True
 
     # Fallback search matching
     matching = [p for p in FALLBACK_NFL_PLAYERS if q in p['name'].lower()]
-    return matching if matching else FALLBACK_NFL_PLAYERS[:5]
+    return (matching if matching else FALLBACK_NFL_PLAYERS[:5]), False
+
+
+def search_players(query):
+    """Search NFL players by name with fallback support."""
+    players, _ = _search_players_result(query)
+    return players
 
 
 def get_player_by_id(player_id):
@@ -366,6 +440,8 @@ def get_player_by_id(player_id):
             return fp
 
     raw = fetch_apisports('players', params={'id': player_id}, ttl=86400)
+    if _is_fallback_response(raw):
+        return None
     data = raw.get('response', [])
     return format_player(data[0]) if data else None
 
@@ -382,13 +458,25 @@ def register_routes(app, cache):
     def nfl_api_teams():
         season = request.args.get('season', default=2024, type=int)
         cache_key = f'nfl:apisports:teams_{season}'
-        return jsonify(cache.get_with_swr(cache_key, lambda: get_teams(season), ttl=86400, swr_ttl=604800))
+
+        def _load():
+            teams, is_live = _get_teams_result(season=season)
+            return teams if is_live else None
+
+        data = cache.get_with_swr(cache_key, _load, ttl=86400, swr_ttl=604800)
+        return jsonify(data if data is not None else _fallback_teams())
 
     @app.route('/api/nfl/apisports/standings')
     def nfl_api_standings():
         season = request.args.get('season', default=2024, type=int)
         cache_key = f'nfl:apisports:standings_{season}'
-        return jsonify(cache.get_with_swr(cache_key, lambda: get_standings(season), ttl=3600, swr_ttl=86400))
+
+        def _load():
+            standings, is_live = _get_standings_result(season=season)
+            return standings if is_live else None
+
+        data = cache.get_with_swr(cache_key, _load, ttl=3600, swr_ttl=86400)
+        return jsonify(data if data is not None else _fallback_standings())
 
     @app.route('/api/nfl/apisports/games')
     def nfl_api_games():
@@ -403,8 +491,9 @@ def register_routes(app, cache):
             return jsonify(cached)
 
         try:
-            games = get_games(season=season, date=date, team_id=team_id, limit=limit)
-            cache.set(cache_key, games, ttl=300, swr_ttl=3600)
+            games, is_live = _get_games_result(season=season, date=date, team_id=team_id, limit=limit)
+            if is_live and games:
+                cache.set(cache_key, games, ttl=300, swr_ttl=3600)
             return jsonify(games)
         except Exception as e:
             print("[API-SPORTS] Games error:", e)
@@ -412,15 +501,21 @@ def register_routes(app, cache):
 
     @app.route('/api/nfl/apisports/players')
     def nfl_api_players():
-        query = request.args.get('search') or request.args.get('q')
-        cache_key = f"nfl:apisports:players_{query or 'all'}"
+        raw_query = request.args.get('search') or request.args.get('q')
+        cleaned = raw_query.strip().lower() if raw_query else ''
+        if raw_query is not None and len(cleaned) < 2:
+            players, _ = _search_players_result(cleaned)
+            return jsonify(players)
+
+        cache_key = f"nfl:apisports:players_{cleaned or 'all'}"
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
 
         try:
-            players = search_players(query)
-            cache.set(cache_key, players, ttl=1800, swr_ttl=86400)
+            players, is_live = _search_players_result(cleaned or None)
+            if is_live and players:
+                cache.set(cache_key, players, ttl=1800, swr_ttl=86400)
             return jsonify(players)
         except Exception as e:
             print("[API-SPORTS] Players error:", e)

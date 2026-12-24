@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { cachedFetch, peekCachedFetch, FINAL_TTL_MS, LIVE_TTL_MS } from '../../utils/cache.js';
 import { mergeRatingSnapshot } from './ratingUtils.js';
 
 const DELTA_PULSE_MS = 3000;
@@ -14,9 +15,27 @@ function roundOneDecimal(value) {
   return Math.round(num * 10) / 10;
 }
 
+function buildRatingsUrl(matchId, sport) {
+  if (!matchId) return null;
+  return `/api/matches/${encodeURIComponent(String(matchId))}/ratings?sport=${encodeURIComponent(String(sport || 'nba'))}`;
+}
+
+function getSeededPlayers(matchId, sport, initialPlayers) {
+  if (initialPlayers && typeof initialPlayers === 'object') {
+    return { ...initialPlayers };
+  }
+  const url = buildRatingsUrl(matchId, sport);
+  if (!url) return {};
+  const cached = peekCachedFetch(url);
+  if (cached && typeof cached === 'object' && cached.players && typeof cached.players === 'object') {
+    return mergeRatingSnapshot({}, cached);
+  }
+  return {};
+}
+
 /**
  * Live CIR rating state hook.
- * Hydrates initial ratings from REST snapshot, polls while live & tab visible,
+ * Hydrates initial ratings from cache/REST snapshot, polls while live & tab visible,
  * accepts WebSocket/SSE delta updates via `applyDelta`, and tracks 3-second
  * `lastDeltas` pulse indicators per player.
  *
@@ -24,6 +43,7 @@ function roundOneDecimal(value) {
  * @param {object} [options]
  * @param {string} [options.sport='nba']
  * @param {boolean} [options.isLive=false]
+ * @param {boolean} [options.isFinal=false]
  * @param {boolean} [options.enabled=true]
  * @param {number} [options.pollIntervalMs=15000]
  * @param {Record<string, object>|null} [options.initialPlayers=null]
@@ -33,6 +53,7 @@ export function useLiveRatings(
   {
     sport = 'nba',
     isLive = false,
+    isFinal = false,
     enabled = true,
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     initialPlayers = null,
@@ -40,20 +61,38 @@ export function useLiveRatings(
 ) {
   const [ratingsState, setRatingsState] = useState(() => ({
     matchId: matchId ?? null,
-    map: initialPlayers && typeof initialPlayers === 'object' ? { ...initialPlayers } : {},
+    map: getSeededPlayers(matchId, sport, initialPlayers),
   }));
-  const [metaState, setMetaState] = useState(() => ({
-    matchId: matchId ?? null,
-    meta: null,
-  }));
+  const [metaState, setMetaState] = useState(() => {
+    const url = buildRatingsUrl(matchId, sport);
+    const cached = !initialPlayers && url ? peekCachedFetch(url) : null;
+    if (cached && typeof cached === 'object' && (cached.match_id != null || cached.clock_minute != null || cached.leverage != null || cached.type != null)) {
+      return {
+        matchId: matchId ?? null,
+        meta: {
+          ...(cached.match_id != null ? { match_id: cached.match_id } : {}),
+          ...(cached.clock_minute != null ? { clock_minute: cached.clock_minute } : {}),
+          ...(cached.leverage != null ? { leverage: cached.leverage } : {}),
+          ...(cached.type != null ? { type: cached.type } : {}),
+        },
+      };
+    }
+    return {
+      matchId: matchId ?? null,
+      meta: null,
+    };
+  });
   const [deltasState, setDeltasState] = useState(() => ({
     matchId: matchId ?? null,
     deltas: {},
   }));
-  const [loadingState, setLoadingState] = useState(() => ({
-    matchId: matchId ?? null,
-    loading: Boolean(enabled && matchId && !initialPlayers),
-  }));
+  const [loadingState, setLoadingState] = useState(() => {
+    const seeded = getSeededPlayers(matchId, sport, initialPlayers);
+    return {
+      matchId: matchId ?? null,
+      loading: Boolean(enabled && matchId && Object.keys(seeded).length === 0),
+    };
+  });
   const [errorState, setErrorState] = useState(() => ({
     matchId: matchId ?? null,
     error: null,
@@ -62,9 +101,7 @@ export function useLiveRatings(
 
   const mountedRef = useRef(true);
   const currentMatchIdRef = useRef(matchId ?? null);
-  const ratingsRef = useRef(
-    initialPlayers && typeof initialPlayers === 'object' ? { ...initialPlayers } : {},
-  );
+  const ratingsRef = useRef(getSeededPlayers(matchId, sport, initialPlayers));
   const deltaTimersRef = useRef(new Map());
   const abortControllerRef = useRef(null);
 
@@ -79,8 +116,7 @@ export function useLiveRatings(
     const normalizedId = matchId ?? null;
     if (currentMatchIdRef.current !== normalizedId) {
       currentMatchIdRef.current = normalizedId;
-      ratingsRef.current =
-        initialPlayers && typeof initialPlayers === 'object' ? { ...initialPlayers } : {};
+      ratingsRef.current = getSeededPlayers(normalizedId, sport, initialPlayers);
       clearAllDeltaTimers();
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
@@ -92,7 +128,7 @@ export function useLiveRatings(
       abortControllerRef.current = null;
       clearAllDeltaTimers();
     };
-  }, [matchId, initialPlayers, clearAllDeltaTimers]);
+  }, [matchId, sport, initialPlayers, clearAllDeltaTimers]);
 
   // Listen for browser tab visibility changes
   useEffect(() => {
@@ -240,17 +276,35 @@ export function useLiveRatings(
         setLoadingState({ matchId: targetMatchId, loading: true });
       }
 
-      const url = `/api/matches/${encodeURIComponent(String(targetMatchId))}/ratings?sport=${encodeURIComponent(String(sport || 'nba'))}`;
+      const url = buildRatingsUrl(targetMatchId, sport);
 
       try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response || typeof response.ok !== 'boolean') {
+        let data;
+        if (isLive) {
+          data = await cachedFetch(url, {
+            force: true,
+            ttlMs: LIVE_TTL_MS,
+            signal: controller.signal,
+          });
+        } else if (isFinal) {
+          data = await cachedFetch(url, {
+            ttlMs: FINAL_TTL_MS,
+            signal: controller.signal,
+          });
+        } else {
+          const response = await fetch(url, { signal: controller.signal });
+          if (!response || typeof response.ok !== 'boolean') {
+            return null;
+          }
+          if (!response.ok) {
+            throw new Error(`Failed to fetch ratings (${response.status})`);
+          }
+          data = await response.json();
+        }
+
+        if (!data || typeof data !== 'object') {
           return null;
         }
-        if (!response.ok) {
-          throw new Error(`Failed to fetch ratings (${response.status})`);
-        }
-        const data = await response.json();
 
         if (!mountedRef.current || currentMatchIdRef.current !== targetMatchId) {
           return null;
@@ -280,7 +334,7 @@ export function useLiveRatings(
         }
       }
     },
-    [sport, applyDelta],
+    [sport, isLive, isFinal, applyDelta],
   );
 
   // Initial snapshot fetch on mount / matchId / enabled change
@@ -314,18 +368,20 @@ export function useLiveRatings(
   }, [matchId, enabled, isLive, isVisible, pollIntervalMs, fetchSnapshot]);
 
   const normalizedMatchId = matchId ?? null;
+  const fallbackSeeded =
+    ratingsState.matchId !== normalizedMatchId
+      ? getSeededPlayers(normalizedMatchId, sport, initialPlayers)
+      : null;
   const ratings =
     ratingsState.matchId === normalizedMatchId
       ? ratingsState.map
-      : initialPlayers && typeof initialPlayers === 'object'
-        ? initialPlayers
-        : {};
+      : fallbackSeeded;
   const matchMeta = metaState.matchId === normalizedMatchId ? metaState.meta : null;
   const lastDeltas = deltasState.matchId === normalizedMatchId ? deltasState.deltas : {};
   const loading =
     loadingState.matchId === normalizedMatchId
       ? loadingState.loading
-      : Boolean(enabled && normalizedMatchId && !initialPlayers);
+      : Boolean(enabled && normalizedMatchId && Object.keys(fallbackSeeded || {}).length === 0);
   const error = errorState.matchId === normalizedMatchId ? errorState.error : null;
 
   return {

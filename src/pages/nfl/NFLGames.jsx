@@ -1,9 +1,19 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
 import NFLDateStrip from '../../components/nfl/NFLDateStrip';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import {
+  cachedResponseFetch,
+  getCached,
+  setCached,
+  peekCachedFetch,
+  prefetchCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import { parseGameDateTime, getDateInTimezone } from '../../utils/timezone';
 import { useTimezone } from '../../context/useTimezone';
 import { useTeamLogos } from '../../utils/useTeamLogos';
@@ -16,10 +26,23 @@ function getDateCacheKey(dateStr, timezone) {
 }
 
 function getDateCacheTtlMs(dateStr, todayStr) {
-  if (!dateStr || !todayStr) return 20000;
-  if (dateStr < todayStr) return 30 * 60 * 1000;
-  if (dateStr === todayStr) return 20 * 1000;
-  return 5 * 60 * 1000;
+  if (!dateStr || !todayStr) return LIVE_TTL_MS;
+  if (dateStr < todayStr) return FINAL_TTL_MS;
+  if (dateStr === todayStr) return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
+function isFreshScheduleWindow(games, todayStr) {
+  if (!Array.isArray(games) || games.length === 0) return false;
+  const todayMs = Date.parse(`${todayStr}T12:00:00Z`);
+  if (!Number.isFinite(todayMs)) return true;
+  return games.some((g) => {
+    const raw = String(g?.isoDate || g?.date || '').trim();
+    const ms = Date.parse(raw.length === 10 ? `${raw}T12:00:00Z` : raw);
+    if (!Number.isFinite(ms)) return false;
+    const diffDays = (ms - todayMs) / (24 * 60 * 60 * 1000);
+    return diffDays >= -14 && diffDays <= 21;
+  });
 }
 
 function getGameDateInTz(game, timezone) {
@@ -114,7 +137,13 @@ function NFLGames() {
   const teamLogos = useTeamLogos('nfl');
 
   const todayStr = useMemo(() => getDateInTimezone(0, timezone), [timezone]);
-  const [scheduleGames, setScheduleGames] = useState(null);
+  const validateSchedule = useMemo(
+    () => (d) => isFreshScheduleWindow(d, todayStr),
+    [todayStr]
+  );
+  const [scheduleGames, setScheduleGames] = useState(() =>
+    peekCachedFetch('/api/nfl/games', { validate: (d) => isFreshScheduleWindow(d, todayStr) })
+  );
   const [scheduleError, setScheduleError] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
 
@@ -126,17 +155,38 @@ function NFLGames() {
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
   const scheduleGamesRef = useRef(scheduleGames);
+  const prefetchedGamesRef = useRef(new Set());
 
   useEffect(() => {
     scheduleGamesRef.current = scheduleGames;
   }, [scheduleGames]);
 
+  const prefetchGame = useCallback((game) => {
+    if (!game || !game.id) return;
+    const statusUpper = String(game.status || '').toUpperCase();
+    if (statusUpper === 'UPCOMING') return;
+    const key = `${game.id}:${statusUpper}`;
+    if (prefetchedGamesRef.current.has(key)) return;
+    prefetchedGamesRef.current.add(key);
+
+    prefetchCachedFetch(`/api/nfl/games/${game.id}`, {
+      ttlMs: isFinalStatus(statusUpper) ? FINAL_TTL_MS : LIVE_TTL_MS,
+    });
+  }, []);
+
   // Fetch NFL schedule window to populate ONLY dates that actually have games
   useEffect(() => {
     let isMounted = true;
     cachedResponseFetch('/api/nfl/games', {
-      force: true,
-      validate: (d) => Array.isArray(d) && d.length > 0,
+      force: retryCount > 0,
+      ttlMs: UPCOMING_TTL_MS,
+      swr: retryCount === 0,
+      validate: validateSchedule,
+      onRevalidate: (fresh) => {
+        if (isMounted && Array.isArray(fresh) && fresh.length > 0) {
+          setScheduleGames(fresh);
+        }
+      },
     })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
@@ -158,7 +208,7 @@ function NFLGames() {
     return () => {
       isMounted = false;
     };
-  }, [retryCount]);
+  }, [retryCount, validateSchedule]);
 
   const gameDates = useMemo(
     () => (scheduleGames ? buildGameDateEntries(scheduleGames, timezone, todayStr) : []),
@@ -180,7 +230,10 @@ function NFLGames() {
   }, [scheduleGames, selectedDate, gameDates, todayStr]);
 
   const cacheKey = effectiveDate ? getDateCacheKey(effectiveDate, timezone) : null;
-  const ttlMs = effectiveDate ? getDateCacheTtlMs(effectiveDate, todayStr) : 20000;
+  const ttlMs = effectiveDate ? getDateCacheTtlMs(effectiveDate, todayStr) : LIVE_TTL_MS;
+  const dayUrl = effectiveDate
+    ? `/api/nfl/games/today?date=${encodeURIComponent(effectiveDate)}&tz=${encodeURIComponent(timezone)}`
+    : null;
 
   useEffect(() => {
     if (!effectiveDate || !cacheKey) return undefined;
@@ -194,7 +247,8 @@ function NFLGames() {
     const url = `/api/nfl/games/today?date=${encodeURIComponent(effectiveDate)}&tz=${encodeURIComponent(timezone)}`;
 
     cachedResponseFetch(url, {
-      force: true,
+      force: retryCount > 0,
+      ttlMs,
       validate: (d) => Array.isArray(d) && d.length > 0,
     })
       .then((res) => {
@@ -221,6 +275,12 @@ function NFLGames() {
         }
         setLastUpdated(new Date());
         setLoadingKey((cur) => (cur === cacheKey ? null : cur));
+
+        validGames
+          .filter((g) => String(g.status || '').toUpperCase() !== 'UPCOMING')
+          .sort((a, b) => (a.status === 'LIVE' ? 0 : 1) - (b.status === 'LIVE' ? 0 : 1))
+          .slice(0, 2)
+          .forEach(prefetchGame);
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -234,13 +294,16 @@ function NFLGames() {
     return () => {
       isMounted = false;
     };
-  }, [cacheKey, effectiveDate, timezone, ttlMs, retryCount]);
+  }, [cacheKey, effectiveDate, timezone, ttlMs, retryCount, prefetchGame]);
 
   const cachedForView = cacheKey ? getCached(cacheKey, ttlMs) : null;
+  const persistedForView = dayUrl
+    ? peekCachedFetch(dayUrl, { validate: (d) => Array.isArray(d) && d.length > 0 })
+    : null;
   const validCachedGames =
     Array.isArray(cachedForView?.data) && cachedForView.data.length > 0
       ? cachedForView.data
-      : null;
+      : persistedForView;
   const games = (cacheKey ? gamesByKey[cacheKey] : null) ?? validCachedGames ?? [];
   const error = (cacheKey ? errorByKey[cacheKey] : null) || (gameDates.length === 0 ? scheduleError : null);
   const loading =
@@ -318,7 +381,7 @@ function NFLGames() {
         />
       </div>
 
-      <div className="games-toolbar">
+      <div className="games-toolbar nfl-games-toolbar">
         <div className="filter-tabs" id="nfl-game-status-filters">
           {statusFilters.map((s) => (
             <button
@@ -374,10 +437,12 @@ function NFLGames() {
             return (
               <Link
                 to={`/nfl/games/${game.id}`}
-                className="data-card game-card game-card-link"
+                className="data-card game-card game-card-link nfl-games-list-card"
                 key={game.id}
                 id={`nfl-game-${game.id}`}
                 aria-label={`${game.away} at ${game.home}`}
+                onMouseEnter={() => prefetchGame(game)}
+                onFocus={() => prefetchGame(game)}
               >
                 <div className="game-date">
                   {statusUpper === 'UPCOMING'

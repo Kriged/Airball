@@ -1,9 +1,19 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import NBADateStrip from '../../components/nba/NBADateStrip';
 import LoadingState from '../../components/LoadingState';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import {
+  cachedResponseFetch,
+  getCached,
+  setCached,
+  peekCachedFetch,
+  prefetchCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import { useTimezone } from '../../context/useTimezone';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 
@@ -15,10 +25,10 @@ function getDateCacheKey(dateStr, timezone) {
 }
 
 function getDateCacheTtlMs(dateStr, todayStr) {
-  if (!dateStr || !todayStr) return 20000;
-  if (dateStr < todayStr) return 30 * 60 * 1000;
-  if (dateStr === todayStr) return 20 * 1000;
-  return 5 * 60 * 1000;
+  if (!dateStr || !todayStr) return LIVE_TTL_MS;
+  if (dateStr < todayStr) return FINAL_TTL_MS;
+  if (dateStr === todayStr) return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
 }
 
 function TeamLogo({ src, name, abbr }) {
@@ -62,17 +72,36 @@ function Games() {
 
   const cacheKey = getDateCacheKey(effectiveDate, timezone);
   const ttlMs = getDateCacheTtlMs(effectiveDate, visibleRange.today);
+  const gamesUrl = `/api/nba/games/today?date=${encodeURIComponent(effectiveDate)}&tz=${encodeURIComponent(timezone)}`;
+  const prefetchedGamesRef = useRef(new Set());
 
   const [gamesByKey, setGamesByKey] = useState(() => {
     const cached = getCached(cacheKey, ttlMs);
-    return cached ? { [cacheKey]: cached.data } : {};
+    if (cached) return { [cacheKey]: cached.data };
+    const persisted = peekCachedFetch(gamesUrl);
+    return Array.isArray(persisted) ? { [cacheKey]: persisted } : {};
   });
   const [errorByKey, setErrorByKey] = useState({});
-  const [loadingKey, setLoadingKey] = useState(() => (getCached(cacheKey, ttlMs) ? null : cacheKey));
+  const [loadingKey, setLoadingKey] = useState(() => (getCached(cacheKey, ttlMs) || Array.isArray(peekCachedFetch(gamesUrl)) ? null : cacheKey));
   const [retryCount, setRetryCount] = useState(0);
   const [activeStatus, setActiveStatus] = useState('All');
   const [search, setSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
+
+  const prefetchGameDetails = useCallback((game) => {
+    if (!game || !game.id) return;
+    const statusUpper = String(game.status || '').toUpperCase();
+    if (statusUpper === 'UPCOMING') return;
+    const key = `${game.id}:${statusUpper}`;
+    if (prefetchedGamesRef.current.has(key)) return;
+    prefetchedGamesRef.current.add(key);
+
+    const detailTtl = isFinalStatus(statusUpper) ? FINAL_TTL_MS : LIVE_TTL_MS;
+    prefetchCachedFetch(`/api/games/${game.id}`, { ttlMs: detailTtl });
+    prefetchCachedFetch(`/api/games/${game.id}/boxscore`, { ttlMs: detailTtl });
+    prefetchCachedFetch(`/api/games/${game.id}/playbyplay`, { ttlMs: detailTtl });
+    prefetchCachedFetch(`/api/games/${game.id}/shots`, { ttlMs: detailTtl });
+  }, []);
 
   useEffect(() => {
     const cached = getCached(cacheKey, ttlMs);
@@ -83,7 +112,7 @@ function Games() {
     let isMounted = true;
     const url = `/api/nba/games/today?date=${encodeURIComponent(effectiveDate)}&tz=${encodeURIComponent(timezone)}`;
 
-    cachedResponseFetch(url, { force: true })
+    cachedResponseFetch(url, { force: retryCount > 0, ttlMs })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();
@@ -99,6 +128,12 @@ function Games() {
         setCached(cacheKey, validGames);
         setLastUpdated(new Date());
         setLoadingKey((cur) => (cur === cacheKey ? null : cur));
+
+        validGames
+          .filter((g) => String(g.status || '').toUpperCase() !== 'UPCOMING')
+          .sort((a, b) => (a.status === 'LIVE' ? 0 : 1) - (b.status === 'LIVE' ? 0 : 1))
+          .slice(0, 2)
+          .forEach(prefetchGameDetails);
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -112,12 +147,13 @@ function Games() {
     return () => {
       isMounted = false;
     };
-  }, [cacheKey, effectiveDate, timezone, ttlMs, retryCount]);
+  }, [cacheKey, effectiveDate, timezone, ttlMs, retryCount, prefetchGameDetails]);
 
   const cachedForView = getCached(cacheKey, ttlMs);
-  const games = gamesByKey[cacheKey] ?? cachedForView?.data ?? [];
+  const persistedForView = peekCachedFetch(gamesUrl);
+  const games = gamesByKey[cacheKey] ?? cachedForView?.data ?? (Array.isArray(persistedForView) ? persistedForView : []);
   const error = errorByKey[cacheKey] || null;
-  const loading = loadingKey === cacheKey || (gamesByKey[cacheKey] === undefined && !cachedForView && !error);
+  const loading = loadingKey === cacheKey || (gamesByKey[cacheKey] === undefined && !cachedForView && !Array.isArray(persistedForView) && !error);
 
   const handleSelectDate = (nextDate) => {
     const clamped = clampToVisibleRange(nextDate);
@@ -241,6 +277,8 @@ function Games() {
                 key={game.id}
                 id={`game-${game.id}`}
                 aria-label={`${game.away} at ${game.home}`}
+                onMouseEnter={() => prefetchGameDetails(game)}
+                onFocus={() => prefetchGameDetails(game)}
               >
                 <div className="game-date">
                   {statusUpper === 'UPCOMING'

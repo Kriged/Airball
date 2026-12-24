@@ -205,3 +205,105 @@
   color: var(--theme-text-muted);
   padding: 4px 8px;
 }
+
+@media (max-width: 768px) {
+  .nba-date-strip-shell {
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px 12px;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .nba-date-strip-controls {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .nba-date-strip-brand {
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .nba-date-today-pill {
+    min-height: 40px;
+    padding: 6px 14px;
+    font-size: 0.75rem;
+  }
+
+  .nba-date-strip-row {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .nba-date-nav-btn {
+    width: 34px;
+    min-height: 44px;
+    height: auto;
+    align-self: stretch;
+  }
+
+  .nba-date-strip-track {
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    padding: 2px;
+  }
+
+  .nba-date-chip {
+    min-width: 64px;
+    min-height: 48px;
+    padding: 7px 10px;
+    scroll-snap-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .nba-date-strip-shell {
+    padding: 10px;
+    border-radius: var(--radius-md, 10px);
+  }
+
+  .nba-date-strip-title {
+    font-size: 0.74rem;
+  }
+
+  .nba-date-strip-window {
+    font-size: 0.66rem;
+  }
+
+  .nba-date-nav-btn {
+    width: 30px;
+    min-height: 44px;
+  }
+
+  .nba-date-chip {
+    min-width: 60px;
+    min-height: 46px;
+    padding: 6px 8px;
+  }
+
+  .nba-date-chip-skeleton {
+    width: 60px;
+    height: 46px;
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 360px) {
+  .nba-date-strip-controls {
+    align-items: center;
+  }
+
+  .nba-date-today-pill {
+    padding: 6px 11px;
+    font-size: 0.72rem;
+  }
+
+  .nba-date-chip {
+    min-width: 56px;
+    padding: 6px 7px;
+  }
+}

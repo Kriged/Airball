@@ -1,5 +1,17 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { cachedFetch, getCached, setCached, getSportCacheKey } from '../../utils/cache';
+import {
+  cachedFetch,
+  getCached,
+  setCached,
+  getSportCacheKey,
+  peekCachedFetch,
+  prefetchCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  STANDINGS_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import { useSportPolling } from '../../utils/polling';
 import { useStreamDelay } from '../../utils/streamDelay';
 import * as teamLogoUtils from '../../utils/useTeamLogos';
@@ -196,25 +208,34 @@ function filterGamesList(gamesList, filter) {
   });
 }
 
+function getNflDetailTtl(status) {
+  const upper = String(status || '').toUpperCase();
+  if (isFinalStatus(upper)) return FINAL_TTL_MS;
+  if (upper === 'LIVE' || upper === 'IN_PROGRESS' || upper === 'HALFTIME') return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
+function readInitialMatchCenter(cacheKey) {
+  const cached = getCached(cacheKey, 30000);
+  if (cached?.data) return normalizeMatchCenterData(cached.data);
+  const persisted = peekCachedFetch('/api/nfl/games/matchcenter') || peekCachedFetch('/api/nfl/games/today');
+  return normalizeMatchCenterData(persisted);
+}
+
 function NFLHome() {
   const { formatTime } = useTimezone();
   const cacheKey = getSportCacheKey(SPORT, 'matchcenter_games_v3');
 
-  const [schedule, setSchedule] = useState(() => {
-    const cached = getCached(cacheKey, 30000);
-    return normalizeMatchCenterData(cached?.data);
-  });
+  const [schedule, setSchedule] = useState(() => readInitialMatchCenter(cacheKey));
 
   const [matchBlock, setMatchBlock] = useState(() => {
-    const cached = getCached(cacheKey, 30000);
-    const initial = normalizeMatchCenterData(cached?.data);
+    const initial = readInitialMatchCenter(cacheKey);
     return initial.recent.length === 0 && initial.upcoming.length > 0 ? 'UPCOMING' : 'RECENT';
   });
 
   const [quickFilter, setQuickFilter] = useState('ALL');
   const [activeGameId, setActiveGameId] = useState(() => {
-    const cached = getCached(cacheKey, 30000);
-    const initial = normalizeMatchCenterData(cached?.data);
+    const initial = readInitialMatchCenter(cacheKey);
     const initialBlock = initial.recent.length === 0 && initial.upcoming.length > 0
       ? initial.upcoming
       : initial.recent;
@@ -222,15 +243,22 @@ function NFLHome() {
   });
 
   const [activeTab, setActiveTab] = useState('tabOverview');
-  const [gameDetailsById, setGameDetailsById] = useState({});
+  const [gameDetailsById, setGameDetailsById] = useState(() => {
+    const initial = readInitialMatchCenter(cacheKey);
+    const firstId = initial.recent[0]?.id || initial.upcoming[0]?.id || null;
+    const cachedDetail = firstId ? peekCachedFetch(`/api/nfl/games/${firstId}`) : null;
+    return cachedDetail && typeof cachedDetail === 'object' && !cachedDetail.error
+      ? { [firstId]: cachedDetail }
+      : {};
+  });
   const [loadingDetailGameId, setLoadingDetailGameId] = useState(null);
   const [seasonInfoByGameId, setSeasonInfoByGameId] = useState({});
-  const [standings, setStandings] = useState(null);
-  const [standingsLoading, setStandingsLoading] = useState(true);
-  const [seasonLeaders, setSeasonLeaders] = useState(null);
-  const [leadersLoading, setLeadersLoading] = useState(true);
+  const [standings, setStandings] = useState(() => peekCachedFetch('/api/nfl/standings'));
+  const [standingsLoading, setStandingsLoading] = useState(() => !peekCachedFetch('/api/nfl/standings'));
+  const [seasonLeaders, setSeasonLeaders] = useState(() => peekCachedFetch('/api/nfl/stats/leaders'));
+  const [leadersLoading, setLeadersLoading] = useState(() => !peekCachedFetch('/api/nfl/stats/leaders'));
   const [scoreFlashing, setScoreFlashing] = useState(false);
-  const [livePollTick, setLivePollTick] = useState(0);
+  const [livePollState, setLivePollState] = useState({ gameId: null, tick: 0 });
   const [streamDelay, setStreamDelay] = useStreamDelay();
 
   const teamLogos = useTeamLogos('nfl');
@@ -264,14 +292,17 @@ function NFLHome() {
     ? seasonInfoByGameId[effectiveActiveGameId] || null
     : null;
 
+  const activeStatusUpper = String(activeGame?.status || '').toUpperCase();
   const { ratings: liveRatings, lastDeltas } = useLiveRatings(effectiveActiveGameId, {
     sport: 'nfl',
-    isLive: activeGame?.status === 'LIVE',
-    enabled: Boolean(effectiveActiveGameId && activeGame?.status !== 'UPCOMING'),
+    isLive: activeStatusUpper === 'LIVE',
+    isFinal: isFinalStatus(activeStatusUpper),
+    enabled: Boolean(effectiveActiveGameId && activeStatusUpper !== 'UPCOMING'),
   });
 
   const activeGameIdRef = useRef(effectiveActiveGameId);
   const activeGameStatusRef = useRef(activeGame?.status ?? null);
+  const hasLiveGameRef = useRef(hasLiveGame);
   const matchBlockRef = useRef(matchBlock);
   const quickFilterRef = useRef(quickFilter);
   const hasAutoSelectedBlockRef = useRef(false);
@@ -280,6 +311,7 @@ function NFLHome() {
   const lastDetailFetchAtRef = useRef(0);
   const gameDetailsRef = useRef(gameDetailsById);
   const forcedBoxScoreGamesRef = useRef(new Set());
+  const prefetchedGamesRef = useRef(new Set());
 
   useEffect(() => {
     gameDetailsRef.current = gameDetailsById;
@@ -288,7 +320,8 @@ function NFLHome() {
   useEffect(() => {
     activeGameIdRef.current = effectiveActiveGameId;
     activeGameStatusRef.current = activeGame?.status ?? null;
-  }, [effectiveActiveGameId, activeGame?.status]);
+    hasLiveGameRef.current = hasLiveGame;
+  }, [effectiveActiveGameId, activeGame?.status, hasLiveGame]);
 
   useEffect(() => {
     matchBlockRef.current = matchBlock;
@@ -298,9 +331,26 @@ function NFLHome() {
     quickFilterRef.current = quickFilter;
   }, [quickFilter]);
 
+  const prefetchGame = useCallback((game) => {
+    if (!game || !game.id) return;
+    const statusUpper = String(game.status || '').toUpperCase();
+    if (statusUpper === 'UPCOMING') return;
+    const key = `${game.id}:${statusUpper}`;
+    if (prefetchedGamesRef.current.has(key)) return;
+    prefetchedGamesRef.current.add(key);
+
+    prefetchCachedFetch(`/api/nfl/games/${game.id}`, {
+      ttlMs: getNflDetailTtl(statusUpper),
+    });
+  }, []);
+
   const selectGame = (nextId) => {
     if (nextId !== activeGameIdRef.current) {
       activeGameIdRef.current = nextId;
+      const cachedDetail = peekCachedFetch(`/api/nfl/games/${nextId}`);
+      if (cachedDetail && typeof cachedDetail === 'object' && !cachedDetail.error && !gameDetailsRef.current[nextId]) {
+        setGameDetailsById((prev) => ({ ...prev, [nextId]: cachedDetail }));
+      }
       setScoreFlashing(false);
     }
     setActiveGameId(nextId);
@@ -348,9 +398,12 @@ function NFLHome() {
               (d.games?.length || 0) > 0)
       );
 
+    const shouldForce = hasPolledOnceRef.current && hasLiveGameRef.current;
+
     try {
       const data = await cachedFetch('/api/nfl/games/matchcenter', {
-        force: true,
+        force: shouldForce,
+        ttlMs: LIVE_TTL_MS,
         validate: hasMatchCenterGames,
       });
       if (data) return data;
@@ -358,7 +411,8 @@ function NFLHome() {
       // Fallback to /api/nfl/games/today when /matchcenter fails
     }
     return cachedFetch('/api/nfl/games/today', {
-      force: true,
+      force: shouldForce,
+      ttlMs: LIVE_TTL_MS,
       validate: (d) => Array.isArray(d) && d.length > 0,
     });
   }, []);
@@ -416,8 +470,15 @@ function NFLHome() {
         setActiveGameId(nextActiveId);
 
         if (shouldRefreshDetail) {
-          setLivePollTick((t) => t + 1);
+          setLivePollState((prev) => ({ gameId: nextActiveId, tick: prev.tick + 1 }));
         }
+
+        // Eagerly prefetch up to 2 other LIVE/FINAL games
+        visibleGames
+          .filter((g) => g.id !== nextActiveId && String(g.status || '').toUpperCase() !== 'UPCOMING')
+          .sort((a, b) => (a.status === 'LIVE' ? 0 : 1) - (b.status === 'LIVE' ? 0 : 1))
+          .slice(0, 2)
+          .forEach(prefetchGame);
       } else {
         hasPolledOnceRef.current = true;
         activeGameIdRef.current = null;
@@ -430,7 +491,13 @@ function NFLHome() {
   // Fetch Standings and Season Leaders on mount
   useEffect(() => {
     let cancelled = false;
-    cachedFetch('/api/nfl/standings')
+    cachedFetch('/api/nfl/standings', {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (fresh) => {
+        if (!cancelled && fresh) setStandings(fresh);
+      },
+    })
       .then((d) => {
         if (!cancelled && d) setStandings(d);
       })
@@ -439,7 +506,13 @@ function NFLHome() {
         if (!cancelled) setStandingsLoading(false);
       });
 
-    cachedFetch('/api/nfl/stats/leaders')
+    cachedFetch('/api/nfl/stats/leaders', {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (fresh) => {
+        if (!cancelled && fresh) setSeasonLeaders(fresh);
+      },
+    })
       .then((d) => {
         if (!cancelled && d) setSeasonLeaders(d);
       })
@@ -456,28 +529,38 @@ function NFLHome() {
   // Fetch full game detail whenever activeGameId changes or on live poll tick
   useEffect(() => {
     if (!effectiveActiveGameId) return undefined;
+    const controller = new AbortController();
     let cancelled = false;
     const requestedGameId = effectiveActiveGameId;
-    const existingDetail = gameDetailsRef.current[requestedGameId];
+    const cachedDetail = peekCachedFetch(`/api/nfl/games/${requestedGameId}`);
+    const existingDetail = gameDetailsRef.current[requestedGameId] || cachedDetail;
     const status = String(activeGameStatusRef.current || existingDetail?.status || '').toUpperCase();
     const isLive = status === 'LIVE';
+    const isForcedLiveRefresh =
+      isLive &&
+      livePollState.gameId === requestedGameId &&
+      livePollState.tick > 0;
     const needsBoxScoreForce =
       status !== 'UPCOMING' &&
+      Boolean(existingDetail) &&
       !hasUsableBoxScore(existingDetail?.boxScore) &&
       !forcedBoxScoreGamesRef.current.has(requestedGameId);
-    const shouldForce = Boolean(
-      !existingDetail || isLive || livePollTick > 0 || needsBoxScoreForce
-    );
+    const shouldForce = Boolean(isForcedLiveRefresh || needsBoxScoreForce);
     if (shouldForce && status !== 'UPCOMING') {
       forcedBoxScoreGamesRef.current.add(requestedGameId);
     }
+    const detailTtl = getNflDetailTtl(status);
     lastDetailFetchAtRef.current = Date.now();
 
     const loadingTimer = setTimeout(() => {
       if (!cancelled) setLoadingDetailGameId(requestedGameId);
     }, 0);
 
-    cachedFetch(`/api/nfl/games/${requestedGameId}`, { force: shouldForce })
+    cachedFetch(`/api/nfl/games/${requestedGameId}`, {
+      force: shouldForce,
+      ttlMs: detailTtl,
+      signal: controller.signal,
+    })
       .then(async (detail) => {
         if (cancelled || !detail || typeof detail !== 'object' || detail.error) return;
         let resolvedDetail = detail;
@@ -492,6 +575,8 @@ function NFLHome() {
           try {
             const freshDetail = await cachedFetch(`/api/nfl/games/${requestedGameId}`, {
               force: true,
+              ttlMs: getNflDetailTtl(detailStatus),
+              signal: controller.signal,
             });
             if (!cancelled && freshDetail && typeof freshDetail === 'object' && !freshDetail.error) {
               resolvedDetail = freshDetail;
@@ -515,9 +600,10 @@ function NFLHome() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(loadingTimer);
     };
-  }, [effectiveActiveGameId, livePollTick]);
+  }, [effectiveActiveGameId, livePollState]);
 
   // Fetch away & home season info keyed by gameId for Matchup Preview & Team Context
   const activeAwayAbbr = activeGame?.awayAbbr || '';
@@ -532,10 +618,10 @@ function NFLHome() {
 
     Promise.all([
       activeAwayAbbr
-        ? cachedFetch(`/api/nfl/team/${encodeURIComponent(activeAwayAbbr)}/info`).catch(() => null)
+        ? cachedFetch(`/api/nfl/team/${encodeURIComponent(activeAwayAbbr)}/info`, { ttlMs: STANDINGS_TTL_MS }).catch(() => null)
         : Promise.resolve(null),
       activeHomeAbbr
-        ? cachedFetch(`/api/nfl/team/${encodeURIComponent(activeHomeAbbr)}/info`).catch(() => null)
+        ? cachedFetch(`/api/nfl/team/${encodeURIComponent(activeHomeAbbr)}/info`, { ttlMs: STANDINGS_TTL_MS }).catch(() => null)
         : Promise.resolve(null),
     ]).then(([away, home]) => {
       if (cancelled || (!away && !home)) return;
@@ -736,6 +822,8 @@ function NFLHome() {
                     id={`match-card-${g.id}`}
                     className={`match-card ${isActive ? 'active' : ''}`}
                     onClick={() => selectGame(g.id)}
+                    onMouseEnter={() => prefetchGame(g)}
+                    onFocus={() => prefetchGame(g)}
                     aria-pressed={isActive}
                   >
                     <div className="match-card-top">
@@ -773,14 +861,7 @@ function NFLHome() {
                         ) : (
                           <span className="match-card-abbr">{g.awayAbbr}</span>
                         )}
-                        <span
-                          style={{
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            maxWidth: 96,
-                          }}
-                        >
+                        <span className="match-card-team-name">
                           {g.away}
                         </span>
                       </div>
@@ -809,14 +890,7 @@ function NFLHome() {
                         ) : (
                           <span className="match-card-abbr">{g.homeAbbr}</span>
                         )}
-                        <span
-                          style={{
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            maxWidth: 96,
-                          }}
-                        >
+                        <span className="match-card-team-name">
                           {g.home}
                         </span>
                       </div>
@@ -865,7 +939,7 @@ function NFLHome() {
                 label="Loading NFL match center..."
               />
             ) : (
-              <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', marginBottom: 8 }}>
+              <div className="glass-panel nfl-home-empty-card">
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: 8 }}>NFL Match Center</h2>
                 <p style={{ color: 'var(--court-text-muted)', fontSize: '0.85rem' }}>
                   No games selected in this view. Choose Recent or Upcoming Matches above to explore live telemetry, yardage splits, and box scores.

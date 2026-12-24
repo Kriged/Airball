@@ -148,6 +148,20 @@
   object-fit: contain;
 }
 
+.scorebug-team-info {
+  min-width: 0;
+}
+
+.scorebug-team-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scorebug-team-name-row.home {
+  justify-content: flex-end;
+}
+
 .scorebug-team-name {
   font-size: 1.25rem;
   font-weight: 900;
@@ -346,19 +360,30 @@
 
 @media (max-width: 640px) {
   .scorebug-hero {
-    padding: 12px;
+    padding: 14px 12px;
+  }
+
+  .scorebug-top-row {
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+
+  .scorebug-status-group {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .scorebug-matchup-grid {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 6px;
+    gap: 8px;
     margin: 8px 0 12px;
   }
 
   .scorebug-team-side,
   .scorebug-team-side.home {
     justify-content: flex-start;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     text-align: left;
   }
@@ -368,37 +393,36 @@
     text-align: right;
   }
 
-  .scorebug-team-side > div:not(.scorebug-team-badge) {
+  .scorebug-team-info {
     flex: 1 1 0;
-    width: 0;
     min-width: 0;
   }
 
   .scorebug-team-badge {
-    width: 42px;
-    height: 42px;
-    font-size: 1rem;
+    width: 44px;
+    height: 44px;
+    font-size: 0.95rem;
   }
 
   .scorebug-badge-logo {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
   }
 
   .scorebug-team-name {
-    font-size: 0.85rem;
-    line-height: 1.1;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 0.88rem;
+    line-height: 1.15;
+    overflow-wrap: break-word;
   }
 
   .scorebug-team-record,
   .scorebug-team-indicators {
-    font-size: 0.6rem;
+    font-size: 0.64rem;
   }
 
   .scorebug-team-indicators {
     gap: 4px;
+    flex-wrap: wrap;
   }
 
   .scorebug-team-side.home .scorebug-team-indicators {
@@ -407,11 +431,13 @@
 
   .scorebug-center-score {
     order: 0;
+    flex-shrink: 0;
   }
 
   .scorebug-numbers-row {
     gap: 5px;
-    font-size: 1.8rem;
+    font-size: 1.85rem;
+    white-space: nowrap;
   }
 
   .scorebug-score-sep {
@@ -419,51 +445,188 @@
   }
 
   .scorebug-lead-pill {
-    font-size: 0.58rem;
-    padding: 2px 6px;
+    font-size: 0.62rem;
+    padding: 2px 7px;
     margin-top: 5px;
+    white-space: nowrap;
   }
 
   .scorebug-broadcast {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .scorebug-linescore-wrapper {
+    margin-top: 12px;
+    padding-top: 10px;
   }
 
   .scorebug-linescore-table {
-    min-width: 0;
+    min-width: 300px;
     width: 100%;
     table-layout: fixed;
-    font-size: 0.62rem;
+    font-size: 0.68rem;
   }
 
   .scorebug-linescore-table th,
   .scorebug-linescore-table td {
-    padding: 4px 2px;
+    padding: 5px 2px;
   }
 
+  .scorebug-linescore-table th:first-child,
   .scorebug-linescore-table td.team-cell {
-    max-width: 64px;
+    width: 34%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-}
 
-@media (max-width: 400px) {
-  .scorebug-top-row {
+  .scorebug-momentum-banner {
+    padding: 10px 12px;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .scorebug-momentum-text-box {
+    min-width: 0;
+    flex: 1;
     align-items: flex-start;
   }
 
-  .scorebug-status-group {
+  .scorebug-momentum-desc {
+    white-space: normal;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+}
+
+@media (max-width: 480px) {
+  .scorebug-matchup-grid {
+    gap: 6px;
+  }
+
+  .scorebug-team-side {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .scorebug-team-side.home {
+    flex-direction: column-reverse;
+    align-items: center;
+    text-align: center;
+  }
+
+  .scorebug-team-info {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .scorebug-team-name-row,
+  .scorebug-team-name-row.home {
+    justify-content: center;
+    gap: 4px;
     flex-wrap: wrap;
   }
 
   .scorebug-team-name {
+    font-size: 0.82rem;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .scorebug-team-record {
+    font-size: 0.62rem;
+    margin-top: 2px;
+    text-align: center;
+  }
+
+  .scorebug-team-indicators,
+  .scorebug-team-side.home .scorebug-team-indicators {
+    justify-content: center;
+    margin-top: 4px;
+  }
+
+  .scorebug-numbers-row {
+    font-size: 1.75rem;
+    gap: 4px;
+  }
+
+  .scorebug-score-sep {
     font-size: 1.1rem;
   }
 
+  .scorebug-lead-pill {
+    font-size: 0.6rem;
+    padding: 2px 6px;
+  }
+
   .scorebug-momentum-banner {
-    align-items: flex-start;
     flex-direction: column;
+    gap: 4px;
+  }
+
+  .scorebug-momentum-text-box {
+    width: 100%;
+  }
+
+  .scorebug-momentum-desc {
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .scorebug-hero {
+    padding: 12px 10px;
+  }
+
+  .scorebug-status-badge,
+  .scorebug-clock,
+  .scorebug-shotclock {
+    font-size: 0.7rem;
+    padding: 3px 8px;
+  }
+
+  .scorebug-team-badge {
+    width: 40px;
+    height: 40px;
+    font-size: 0.88rem;
+  }
+
+  .scorebug-badge-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .scorebug-team-name {
+    font-size: 0.78rem;
+  }
+
+  .scorebug-numbers-row {
+    font-size: 1.6rem;
+    gap: 3px;
+  }
+
+  .scorebug-linescore-table {
+    font-size: 0.64rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .scorebug-numbers-row {
+    font-size: 1.48rem;
+  }
+
+  .scorebug-team-name {
+    font-size: 0.74rem;
+  }
+
+  .scorebug-linescore-table th:first-child,
+  .scorebug-linescore-table td.team-cell {
+    width: 32%;
   }
 }

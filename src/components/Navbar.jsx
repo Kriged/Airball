@@ -425,7 +425,7 @@ function Navbar() {
             <div className="mobile-drawer-section">
               <div className="mobile-drawer-section-title">Match Center Utilities</div>
               <div className="mobile-drawer-actions">
-                <div style={{ padding: '6px 0' }}>
+                <div className="mobile-drawer-tz-wrap">
                   <TimezoneSelector />
                 </div>
                 <button

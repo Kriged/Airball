@@ -77,6 +77,23 @@
   margin-top: 4px;
 }
 
+.settings-select {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.settings-select option {
+  background: #1c1c1e;
+  color: #ffffff;
+}
+
 .settings-triggers-group {
   display: flex;
   flex-direction: column;
@@ -136,13 +153,26 @@
 }
 
 @media (max-width: 480px) {
+  .settings-modal-backdrop {
+    padding: max(10px, var(--safe-area-top)) max(10px, var(--safe-area-right)) max(10px, var(--safe-area-bottom)) max(10px, var(--safe-area-left));
+  }
+
   .settings-modal-content {
-    padding: 18px;
+    padding: 16px;
     gap: 14px;
+    border-radius: var(--radius-lg);
+    max-height: calc(100dvh - 20px - var(--safe-area-top) - var(--safe-area-bottom));
+    min-width: 0;
   }
 
   .settings-modal-header {
     align-items: flex-start;
+    gap: 12px;
+  }
+
+  .settings-modal-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .settings-label-row {
@@ -151,10 +181,35 @@
     gap: 4px;
   }
 
+  .settings-delay-val {
+    overflow-wrap: anywhere;
+  }
+
+  .settings-select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .settings-slider {
+    min-height: 36px;
+  }
+
   .settings-trigger-item {
     gap: 12px;
     min-height: 48px;
     padding: 10px 12px;
+    text-align: left;
+  }
+
+  .settings-trigger-item span {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .settings-checkbox {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
   }
 
   .settings-save-btn {

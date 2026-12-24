@@ -208,20 +208,20 @@
   --theme-bg-deep: #000000;
   --theme-surface: #0a0a0a;
   --theme-card: #111111;
-  --theme-card-elevated: #171717;
-  --theme-hover: #1f1f1f;
-  --theme-active: #262626;
-  --theme-border: #262626;
+  --theme-card-elevated: #181818;
+  --theme-hover: #222222;
+  --theme-active: #2a2a2a;
+  --theme-border: #2c2c2c;
   --theme-border-hover: #950101;
-  --theme-subtle: #333333;
+  --theme-subtle: #3a3a3a;
 
-  --theme-text: #f2f2f2;
+  --theme-text: #f5f5f5;
   --theme-text-strong: #ffffff;
-  --theme-text-secondary: #bdbdbd;
-  --theme-text-muted: #8a8a8a;
+  --theme-text-secondary: #d4d4d4;
+  --theme-text-muted: #9e9e9e;
 
   --theme-accent: #950101;
-  --theme-accent-soft: #d93838;
+  --theme-accent-soft: #e04848;
   --theme-accent-text: #ffffff;
   --theme-accent-bg: rgba(149, 1, 1, 0.22);
   --theme-accent-border: #950101;
@@ -230,10 +230,10 @@
   --theme-secondary-bg: rgba(61, 0, 0, 0.55);
   --theme-secondary-border: #950101;
 
-  --theme-tertiary: #262626;
+  --theme-tertiary: #2c2c2c;
   --theme-focus: #950101;
   --theme-scrollbar-track: #000000;
-  --theme-scrollbar-thumb: #262626;
+  --theme-scrollbar-thumb: #2c2c2c;
   --theme-scrollbar-thumb-hover: #950101;
   --theme-selection-bg: #950101;
   --theme-selection-text: #ffffff;
@@ -249,7 +249,7 @@
   --sport-ufc-surface: #111111;
   --sport-ufc-secondary: #3d0000;
   --sport-ufc-accent: #950101;
-  --sport-ufc-border: #262626;
+  --sport-ufc-border: #2c2c2c;
 }
 
 /* --- Alias legacy Airball CSS custom properties to the active theme --- */

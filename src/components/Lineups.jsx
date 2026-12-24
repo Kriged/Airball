@@ -24,7 +24,7 @@ function Lineups({ homeTeamName, awayTeamName, homeRoster = [], awayRoster = [],
         className="oncourt-player-card"
         onClick={() => onSelectPlayer && onSelectPlayer(p, teamName)}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="oncourt-player-left">
           <div
             className="oncourt-jersey-box"
             style={{
@@ -35,8 +35,8 @@ function Lineups({ homeTeamName, awayTeamName, homeRoster = [], awayRoster = [],
           >
             {p.num || p.number || '—'}
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="oncourt-player-info">
+            <div className="oncourt-player-name-row">
               <span className="oncourt-player-name">{p.name}</span>
               <RatingBadge ratingData={p} playerName={p.name} sport="basketball" size="sm" />
             </div>
@@ -46,7 +46,7 @@ function Lineups({ homeTeamName, awayTeamName, homeRoster = [], awayRoster = [],
           </div>
         </div>
 
-        <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+        <div className="oncourt-player-stats">
           <div style={{ fontWeight: 800, fontSize: '0.85rem', color: '#FFFFFF' }}>
             {p.pts !== undefined ? `${p.pts} PTS` : '—'}
           </div>

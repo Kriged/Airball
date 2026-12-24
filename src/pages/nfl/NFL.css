@@ -380,14 +380,206 @@
   flex-shrink: 0;
 }
 
+.nfl-detail-status-badge {
+  font-size: 0.82rem;
+  padding: 5px 12px;
+}
+
+.nfl-detail-back-link {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.nfl-game-detail-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.nfl-td-hero-logo {
+  height: 40px;
+  vertical-align: middle;
+  margin-right: 12px;
+}
+
+.match-card-team-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.nfl-home-empty-card {
+  padding: 48px 24px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 768px) {
+  .nfl-detail-back-link {
+    min-height: 40px;
+    margin-bottom: 10px;
+  }
+
+  .nfl-detail-team-block {
+    min-width: 0;
+  }
+
+  .nfl-game-detail-container,
+  .nfl-game-detail-container > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .nfl-game-detail-container {
+    gap: 14px;
+  }
+
+  .nfl-line-score th,
+  .nfl-line-score td {
+    padding: 8px 6px;
+    font-size: 0.78rem;
+  }
+
+  .nfl-line-score .total-cell {
+    font-size: 0.9rem;
+  }
+
+  .nfl-division-group {
+    margin-bottom: 20px;
+  }
+
+  .nfl-division-title {
+    font-size: 0.76rem;
+    margin-bottom: 8px;
+  }
+
+  .nfl-games-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .nfl-games-toolbar .filter-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 2px;
+  }
+
+  .nfl-games-toolbar .filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nfl-games-toolbar .filter-tab {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+
+  .nfl-games-toolbar .games-last-updated {
+    white-space: normal;
+    font-size: 0.7rem;
+  }
+
+  .nfl-games-list-card .game-meta {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+  }
+
+  .nfl-games-list-card .game-arena {
+    max-width: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nfl-games-list-card .game-details-link {
+    width: 100%;
+    white-space: normal;
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+}
+
 @media (max-width: 480px) {
   .nfl-game-detail-hero {
-    padding: 24px 0 16px;
+    padding: 20px 0 14px;
   }
 
   .nfl-detail-matchup-grid {
-    gap: 10px;
-    padding: 10px 0;
+    gap: 8px;
+    padding: 8px 0;
+  }
+
+  .nfl-detail-team-name {
+    font-size: 0.72rem;
+  }
+
+  .nfl-detail-team-score {
+    font-size: clamp(1.6rem, 8vw, 2.2rem);
+  }
+
+  .nfl-detail-status-badge {
+    font-size: 0.7rem;
+    padding: 4px 9px;
+  }
+
+  .nfl-td-hero-logo {
+    height: 30px;
+    margin-right: 8px;
+  }
+
+  .nfl-score-card {
+    padding: 12px;
+  }
+
+  .nfl-score-card-teams {
+    gap: 8px;
+  }
+
+  .nfl-score-card-score {
+    font-size: 1.35rem;
+  }
+
+  .nfl-team-logo {
+    width: 32px;
+    height: 32px;
+  }
+
+  .nfl-score-card-abbr {
+    font-size: 0.95rem;
+  }
+
+  .nfl-season-preview {
+    padding: 14px;
+  }
+
+  .nfl-season-team {
+    padding: 14px;
+  }
+
+  .nfl-season-team h3 {
+    font-size: 1.3rem;
+  }
+
+  .nfl-season-record {
+    margin: 12px 0;
+  }
+
+  .nfl-season-record strong {
+    font-size: 1.4rem;
   }
 
   .scoring-play {
@@ -402,6 +594,68 @@
 
   .scoring-play-score {
     align-self: flex-start;
+  }
+
+  .nfl-games-list-card .game-matchup {
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .nfl-games-list-card .game-team {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .nfl-games-list-card .game-team:last-child {
+    flex-direction: column-reverse;
+    justify-content: flex-start;
+    text-align: center;
+  }
+
+  .nfl-games-list-card .game-team-name {
+    font-size: 0.8rem;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .nfl-games-list-card .game-vs {
+    margin-top: 10px;
+  }
+
+  #nfl-standings-conf-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  #nfl-standings-conf-tabs .filter-tab {
+    min-height: 44px;
+    text-align: center;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.78rem;
+  }
+
+  .nfl-home-empty-card {
+    padding: 28px 16px;
+  }
+}
+
+@media (max-width: 390px) {
+  .nfl-detail-team-logo {
+    width: 36px;
+    height: 36px;
+  }
+
+  .nfl-line-score th,
+  .nfl-line-score td {
+    padding: 7px 4px;
+    font-size: 0.72rem;
   }
 }
 
@@ -735,19 +989,31 @@
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
   }
 
   .date-carousel,
   .filter-pills {
     overflow-x: auto;
+    justify-content: flex-start;
     scrollbar-width: none;
+    -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
     padding-bottom: 2px;
+  }
+
+  .date-carousel::-webkit-scrollbar,
+  .filter-pills::-webkit-scrollbar {
+    display: none;
   }
 
   .date-btn,
   .filter-pill {
-    min-height: 38px;
+    flex: 0 0 auto;
+    min-height: 40px;
+    white-space: nowrap;
   }
 
   .scoreboard-bar {
@@ -765,13 +1031,21 @@
 
   .center-tabs-nav {
     gap: 4px;
+    flex-wrap: nowrap;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
   }
 
   .center-tab-btn {
+    flex: 0 0 auto;
     min-height: 42px;
     padding: 6px 12px;
     font-size: 0.72rem;
+  }
+
+  .anti-spoiler-quick-card input[type="range"] {
+    min-height: 36px;
+    padding: 8px 0;
   }
 }
 
@@ -787,10 +1061,23 @@
     gap: 4px;
   }
 
+  .scoreboard-bar-header {
+    gap: 4px;
+    font-size: 0.7rem;
+  }
+
   .scoreboard-list {
     scroll-snap-type: x mandatory;
-    padding-left: 12px;
-    padding-right: 12px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .scoreboard-list::-webkit-scrollbar {
+    display: none;
   }
 
   .match-card {
@@ -827,7 +1114,23 @@
     justify-content: flex-start;
   }
 
+  .date-btn,
+  .filter-pill {
+    min-height: 42px;
+  }
+
   .match-card {
-    flex: 0 0 180px;
+    flex: 0 0 min(78vw, 240px);
+  }
+
+  .match-card-team-name {
+    max-width: none;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .anti-spoiler-header {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }

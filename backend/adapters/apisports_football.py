@@ -13,6 +13,7 @@ same SWR caching architecture as Airball's NBA and NFL adapters:
 """
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import os
 import re
@@ -268,9 +269,13 @@ def fetch_football_api(
     cache_obj=None,
     ttl: int = 3600,
     swr_ttl: int = 86400,
-    timeout: tuple[float, float] = (3.0, 8.0),
+    timeout: tuple[float, float] = (2.0, 4.0),
 ) -> dict[str, Any]:
     """Execute a cached, rate-limited, circuit-broken GET to API-Sports Football v3."""
+    if isinstance(timeout, tuple) and len(timeout) == 2:
+        timeout = (min(float(timeout[0]), 2.0), min(float(timeout[1]), 4.0))
+    else:
+        timeout = (2.0, min(float(timeout), 4.0))
     sorted_params = tuple(sorted((params or {}).items()))
     cache_key = f"apisports:fb:{endpoint.lstrip('/')}:{sorted_params}"
     now = time.time()
@@ -925,58 +930,74 @@ def get_fixture_detail(game_id: str, cache_obj=None) -> Optional[dict[str, Any]]
         raw_f = items[0]
         base = format_fixture(raw_f, include_events=True)
         status = base["status"]
-        is_final = status == "FINAL"
+        raw_short = str(((raw_f.get("fixture") or {}).get("status") or {}).get("short") or "").strip().upper()
+        is_final = status == "FINAL" or raw_short in _FINAL_SHORT
         detail_ttl = DETAIL_FINAL_TTL if is_final else DETAIL_LIVE_TTL
         detail_swr = DETAIL_FINAL_SWR if is_final else DETAIL_LIVE_SWR
 
         home_id = (raw_f.get("teams") or {}).get("home", {}).get("id")
         away_id = (raw_f.get("teams") or {}).get("away", {}).get("id")
 
-        if "events" not in base and status != "UPCOMING":
-            ev_raw = fetch_football_api(
-                "fixtures/events",
-                params={"fixture": fid},
-                cache_obj=cache_obj,
-                ttl=detail_ttl,
-                swr_ttl=detail_swr,
-            )
-            events, goals_list, cir_events = _normalize_events(
-                ev_raw.get("response") or [],
-                home_id,
-                away_id,
-                base["home"],
-                base["away"],
-                base["homeAbbr"],
-                base["awayAbbr"],
-            )
-            base["events"] = events
-            base["goals"] = goals_list
-            base["cirEvents"] = cir_events
+        need_events = "events" not in base and status != "UPCOMING"
+        if status != "UPCOMING":
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                fut_events = (
+                    pool.submit(
+                        fetch_football_api,
+                        "fixtures/events",
+                        params={"fixture": fid},
+                        cache_obj=cache_obj,
+                        ttl=detail_ttl,
+                        swr_ttl=detail_swr,
+                    )
+                    if need_events
+                    else None
+                )
+                fut_lineups = pool.submit(
+                    fetch_football_api,
+                    "fixtures/lineups",
+                    params={"fixture": fid},
+                    cache_obj=cache_obj,
+                    ttl=max(detail_ttl, 600),
+                    swr_ttl=detail_swr,
+                )
+                fut_stats = pool.submit(
+                    fetch_football_api,
+                    "fixtures/statistics",
+                    params={"fixture": fid},
+                    cache_obj=cache_obj,
+                    ttl=detail_ttl,
+                    swr_ttl=detail_swr,
+                )
+                ev_raw = fut_events.result() if fut_events is not None else None
+                lu_raw = fut_lineups.result()
+                st_raw = fut_stats.result()
+
+            if need_events and ev_raw is not None:
+                events, goals_list, cir_events = _normalize_events(
+                    ev_raw.get("response") or [],
+                    home_id,
+                    away_id,
+                    base["home"],
+                    base["away"],
+                    base["homeAbbr"],
+                    base["awayAbbr"],
+                )
+                base["events"] = events
+                base["goals"] = goals_list
+                base["cirEvents"] = cir_events
+            else:
+                base.setdefault("events", [])
+                base.setdefault("goals", [])
+                base.setdefault("cirEvents", [])
+
+            base["lineups"] = _normalize_lineups(lu_raw.get("response") or [], home_id, away_id)
+            _enrich_lineups_from_events(base["lineups"], base.get("events") or [])
+            base["stats"] = _normalize_statistics(st_raw.get("response") or [], home_id, away_id)
         else:
             base.setdefault("events", [])
             base.setdefault("goals", [])
             base.setdefault("cirEvents", [])
-
-        if status != "UPCOMING":
-            lu_raw = fetch_football_api(
-                "fixtures/lineups",
-                params={"fixture": fid},
-                cache_obj=cache_obj,
-                ttl=max(detail_ttl, 600),
-                swr_ttl=detail_swr,
-            )
-            base["lineups"] = _normalize_lineups(lu_raw.get("response") or [], home_id, away_id)
-            _enrich_lineups_from_events(base["lineups"], base.get("events") or [])
-
-            st_raw = fetch_football_api(
-                "fixtures/statistics",
-                params={"fixture": fid},
-                cache_obj=cache_obj,
-                ttl=detail_ttl,
-                swr_ttl=detail_swr,
-            )
-            base["stats"] = _normalize_statistics(st_raw.get("response") or [], home_id, away_id)
-        else:
             base["lineups"] = {
                 "home": {"formation": "", "starters": [], "bench": []},
                 "away": {"formation": "", "starters": [], "bench": []},
@@ -996,7 +1017,7 @@ def get_fixture_detail(game_id: str, cache_obj=None) -> Optional[dict[str, Any]]
             swr_ttl=DETAIL_LIVE_SWR,
             ttl_resolver=lambda g: (
                 (DETAIL_FINAL_TTL, DETAIL_FINAL_SWR)
-                if isinstance(g, dict) and str(g.get("status", "")).upper() == "FINAL"
+                if isinstance(g, dict) and str(g.get("status", "")).upper() in ("FINAL", "FT", "AET", "PEN")
                 else (DETAIL_LIVE_TTL, DETAIL_LIVE_SWR)
             ),
         )

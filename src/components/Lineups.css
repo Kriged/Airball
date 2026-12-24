@@ -96,11 +96,77 @@
   min-height: 48px;
 }
 
+.oncourt-player-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.oncourt-player-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.oncourt-player-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oncourt-player-stats {
+  text-align: right;
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .lineups-panel {
+    min-width: 0;
+    max-width: 100%;
+    padding: 16px;
+  }
+
+  .lineups-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .lineups-header > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .lineups-header h3 {
+    overflow-wrap: break-word;
+  }
+
+  .lineups-status-badge {
+    flex-shrink: 0;
+  }
+
+  .oncourt-player-card {
+    gap: 10px;
+  }
+
+  .oncourt-player-name-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .oncourt-player-name {
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 480px) {
   .lineups-panel {
     padding: 14px;
   }
   .oncourt-player-card {
     padding: 8px 10px;
+    gap: 8px;
   }
 }

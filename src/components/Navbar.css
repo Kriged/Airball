@@ -696,36 +696,123 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .navbar-inner {
     height: auto;
     min-height: var(--nav-height);
     flex-wrap: wrap;
-    column-gap: 8px;
+    column-gap: 10px;
     row-gap: 8px;
     padding-top: 8px;
     padding-bottom: 8px;
+    padding-left: max(20px, var(--safe-area-left));
+    padding-right: max(20px, var(--safe-area-right));
   }
 
   .brand-tag {
     display: none;
   }
-  
+
   .nav-search-wrapper {
     order: 4;
     flex: 0 0 100%;
     min-width: 0;
     max-width: none;
     width: 100%;
-    margin-top: 2px;
+  }
+
+  .nav-search-input {
+    font-size: 16px;
+  }
+
+  .mobile-subnav-strip {
+    padding: 6px 0;
+  }
+
+  .mobile-subnav-inner {
+    padding-left: max(20px, var(--safe-area-left));
+    padding-right: max(20px, var(--safe-area-right));
+  }
+
+  .mobile-subnav-link {
+    min-height: 40px;
+    padding: 6px 14px;
+  }
+
+  .mobile-drawer-panel {
+    max-width: min(320px, 88vw);
+    height: 100dvh;
+    padding-left: max(18px, var(--safe-area-left));
+    padding-right: max(18px, var(--safe-area-right));
+  }
+
+  .mobile-drawer-sports {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .mobile-sport-card {
+    min-height: 56px;
+  }
+
+  .mobile-drawer-tz-wrap {
+    width: 100%;
+  }
+
+  .mobile-drawer-tz-wrap .tz-selector-container {
+    display: block;
+    width: 100%;
+  }
+
+  .mobile-drawer-tz-wrap .tz-pill-btn {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+  }
+
+  .mobile-drawer-tz-wrap .tz-dropdown-menu {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: 280px;
+    margin-top: 8px;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .navbar-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'brand actions'
+      'sports search';
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 8px;
+    height: auto;
+    min-height: var(--nav-height);
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .navbar-brand {
-    order: 1;
+    grid-area: brand;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .nav-actions {
+    grid-area: actions;
+    justify-self: end;
+    gap: 6px;
   }
 
   .sport-selector {
-    order: 2;
+    grid-area: sports;
+    justify-self: start;
     grid-auto-columns: 42px;
     padding: 3px;
   }
@@ -737,32 +824,90 @@
     height: calc(100% - 6px);
   }
 
-  .nav-actions {
-    order: 3;
-    margin-left: auto;
-  }
   .sport-pill {
     width: 42px;
-    height: 36px;
+    height: 40px;
     padding: 0;
     justify-content: center;
   }
+
   .sport-pill-icon {
     font-size: 1.24rem;
   }
 
-  .nav-actions {
-    gap: 6px;
+  .nav-search-wrapper {
+    grid-area: search;
+    position: static;
+    flex: none;
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    margin-top: 0;
+  }
+
+  .nav-search-bar {
+    min-height: 44px;
+    padding: 6px 10px;
+  }
+
+  .nav-search-dropdown {
+    left: max(20px, var(--safe-area-left));
+    right: max(20px, var(--safe-area-right));
+    top: calc(100% - 2px);
+    max-height: 55dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .search-result-item {
+    min-height: 44px;
+    gap: 10px;
+  }
+
+  .search-result-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .search-result-path {
+    flex-shrink: 0;
   }
 
   .nav-pill-btn {
-    padding-inline: 10px;
-    min-height: 38px;
+    padding: 0 10px;
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .nav-pill-btn .hidden-mobile {
+    display: none;
   }
 
   .nav-icon-btn {
-    min-width: 38px;
-    min-height: 38px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .nav-search-clear {
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .navbar-inner,
+  .mobile-subnav-inner {
+    padding-left: max(14px, var(--safe-area-left));
+    padding-right: max(14px, var(--safe-area-right));
+  }
+
+  .nav-search-dropdown {
+    left: max(14px, var(--safe-area-left));
+    right: max(14px, var(--safe-area-right));
   }
 }
 
@@ -776,12 +921,66 @@
   }
 
   .brand-title {
-    font-size: 0.95rem;
+    font-size: 0.96rem;
   }
 
   .brand-icon-box {
     width: 36px;
     height: 36px;
+  }
+
+  .sport-selector {
+    padding: 3px;
+    grid-auto-columns: 40px;
+  }
+
+  .sport-selector-thumb {
+    top: 3px;
+    left: 3px;
+    width: 40px;
+    height: calc(100% - 6px);
+  }
+
+  .sport-pill {
+    padding: 0;
+    width: 40px;
+    height: 38px;
+  }
+
+  .sport-pill-icon {
+    font-size: 1.15rem;
+  }
+
+  .nav-search-bar {
+    padding-inline: 8px;
+    min-height: 42px;
+  }
+
+  .nav-search-input {
+    min-width: 0;
+  }
+
+  .nav-icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 360px) {
+  .navbar-inner,
+  .mobile-subnav-inner {
+    padding-left: max(10px, var(--safe-area-left));
+    padding-right: max(10px, var(--safe-area-right));
+  }
+
+  .nav-search-dropdown {
+    left: max(10px, var(--safe-area-left));
+    right: max(10px, var(--safe-area-right));
+  }
+
+  .brand-icon-box {
+    width: 34px;
+    height: 34px;
   }
 
   .sport-selector {
@@ -797,27 +996,14 @@
   }
 
   .sport-pill {
-    padding: 0;
     width: 38px;
-    height: 34px;
+    height: 38px;
   }
 
-  .sport-pill-icon {
-    font-size: 1.15rem;
-  }
-
-  .nav-search-bar {
-    padding-inline: 8px;
-    min-height: 38px;
-  }
-
-  .nav-search-input {
-    min-width: 0;
-  }
-
-  .nav-icon-btn {
-    min-width: 36px;
-    min-height: 36px;
+  .nav-pill-btn {
+    min-width: 38px;
+    min-height: 40px;
+    padding: 0 8px;
   }
 }
 
@@ -827,8 +1013,8 @@
   }
 
   .nav-icon-btn {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 38px;
+    min-height: 40px;
     padding: 4px 6px;
   }
 }

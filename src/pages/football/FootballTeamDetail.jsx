@@ -3,7 +3,7 @@ import { useParams, useLocation, Link } from 'react-router-dom';
 import { FootballCrest } from '../../components/football';
 import LoadingState from '../../components/LoadingState';
 import { RatingBadge } from '../../features/ratings';
-import { cachedResponseFetch } from '../../utils/cache';
+import { cachedResponseFetch, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import { useTimezone } from '../../context/useTimezone';
 import '../nba/TeamDetail.css';
 import './Football.css';
@@ -36,8 +36,9 @@ function FootballTeamDetailContent({ slug }) {
   const location = useLocation();
   const { formatDate, formatDateTime } = useTimezone();
 
-  const [payload, setPayload] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const teamUrl = `/api/football/teams/${encodeURIComponent(slug)}`;
+  const [payload, setPayload] = useState(() => peekCachedFetch(teamUrl));
+  const [loading, setLoading] = useState(() => !peekCachedFetch(teamUrl));
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('squad');
 
@@ -48,7 +49,15 @@ function FootballTeamDetailContent({ slug }) {
   useEffect(() => {
     let cancelled = false;
 
-    cachedResponseFetch(`/api/football/teams/${encodeURIComponent(slug)}`)
+    cachedResponseFetch(teamUrl, {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (fresh) => {
+        if (!cancelled && fresh && typeof fresh === 'object' && !fresh.error) {
+          setPayload(fresh);
+        }
+      },
+    })
       .then((res) => {
         if (!res.ok) {
           if (res.status === 404) throw new Error('Club not found');
@@ -75,7 +84,7 @@ function FootballTeamDetailContent({ slug }) {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [teamUrl]);
 
   if (error) {
     return (
@@ -146,7 +155,7 @@ function FootballTeamDetailContent({ slug }) {
   const europePts = europeStandings?.pts ?? europeStandings?.points ?? null;
 
   return (
-    <main className="page-layout">
+    <main className="page-layout fb-team-detail-page">
       <section className="td-header" style={{ '--team-color': accentColor }}>
         <div className="td-header-bg" />
         <div className="container td-header-content">
@@ -390,7 +399,7 @@ function FootballTeamDetailContent({ slug }) {
                         key={game.id}
                         id={`football-team-game-${game.id}`}
                       >
-                        <div className="td-game-date" style={{ width: '115px' }}>
+                        <div className="td-game-date fb-td-game-date">
                           {statusCategory === 'UPCOMING'
                             ? formatDateTime(game.isoDate || game.kickoff || game, { includeWeekday: true })
                             : formatDate(game.isoDate || game.kickoff || game, { includeWeekday: true })}

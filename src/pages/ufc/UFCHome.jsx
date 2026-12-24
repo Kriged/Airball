@@ -1,9 +1,11 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
-import { cachedFetch, peekCachedFetch } from '../../utils/cache';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { cachedFetch, peekCachedFetch, UPCOMING_TTL_MS } from '../../utils/cache';
 import { useSportPolling } from '../../utils/polling';
 import UFCDateStrip from '../../components/ufc/UFCDateStrip';
 import UFCFightCard from '../../components/ufc/UFCFightCard';
 import UFCMatchupModal from '../../components/ufc/UFCMatchupModal';
+import UFCSidebar from '../../components/ufc/UFCSidebar';
+import '../nba/Home.css';
 import './UFC.css';
 
 const CALENDAR_URL = '/api/ufc/calendar';
@@ -54,19 +56,36 @@ function UFCHome() {
   const [selectedMatchup, setSelectedMatchup] = useState(null);
   const [referenceNow, setReferenceNow] = useState(() => Date.now());
   const prefetchedMatchupsRef = useRef(new Set());
-
-  const fetchCalendar = useCallback(() => cachedFetch(CALENDAR_URL), []);
+  const hasLiveEventRef = useRef(false);
+  const hasPolledOnceRef = useRef(false);
 
   const hasLiveEvent = useMemo(
     () => calendar.events.some((ev) => String(ev?.status || '').toUpperCase() === 'LIVE'),
     [calendar.events]
   );
+  useEffect(() => {
+    hasLiveEventRef.current = hasLiveEvent;
+  }, [hasLiveEvent]);
+
+  const fetchCalendar = useCallback(() => {
+    const isLive = hasLiveEventRef.current;
+    return cachedFetch(CALENDAR_URL, {
+      ttlMs: isLive ? 8_000 : UPCOMING_TTL_MS,
+      force: hasPolledOnceRef.current && isLive,
+      swr: !isLive,
+      onRevalidate: (fresh) => {
+        setReferenceNow(Date.now());
+        setCalendar(normalizeCalendarResponse(fresh));
+      },
+    });
+  }, []);
 
   const { loading } = useSportPolling(fetchCalendar, {
     sport: 'ufc',
     isLive: hasLiveEvent,
     retryOnEmpty: true,
     onData: (raw) => {
+      hasPolledOnceRef.current = true;
       setReferenceNow(Date.now());
       setCalendar(normalizeCalendarResponse(raw));
     },
@@ -129,29 +148,39 @@ function UFCHome() {
   };
 
   return (
-    <main className="page-layout ufc-center-page">
-      <div className="container ufc-center-container">
-        <UFCDateStrip
-          events={visibleEvents}
-          selectedEventId={activeEventId}
-          defaultEventId={calendar.defaultEventId}
-          rangeFilter={rangeFilter}
-          onRangeFilterChange={(next) => {
-            setRangeFilter(next);
-            setSelectedMatchup(null);
-          }}
-          onSelectEvent={handleSelectEvent}
-          onJumpNextFight={handleJumpNextFight}
-          loading={loading}
-        />
+    <main className="home-page ufc-center-page">
+      <UFCDateStrip
+        events={visibleEvents}
+        selectedEventId={activeEventId}
+        defaultEventId={calendar.defaultEventId}
+        rangeFilter={rangeFilter}
+        onRangeFilterChange={(next) => {
+          setRangeFilter(next);
+          setSelectedMatchup(null);
+        }}
+        onSelectEvent={handleSelectEvent}
+        onJumpNextFight={handleJumpNextFight}
+        loading={loading}
+      />
 
-        <UFCFightCard
-          event={activeEvent}
-          loading={loading && !activeEvent}
-          onSelectBout={handleSelectBout}
-          onPrefetchBout={handlePrefetchBout}
-        />
-      </div>
+      <section className="match-center-main container">
+        <div className="match-center-grid">
+          <div className="match-center-left">
+            <UFCFightCard
+              event={activeEvent}
+              loading={loading && !activeEvent}
+              onSelectBout={handleSelectBout}
+              onPrefetchBout={handlePrefetchBout}
+            />
+          </div>
+
+          <UFCSidebar
+            events={calendar.events}
+            activeEventId={activeEventId}
+            onSelectEvent={handleSelectEvent}
+          />
+        </div>
+      </section>
 
       {selectedMatchup && (
         <UFCMatchupModal

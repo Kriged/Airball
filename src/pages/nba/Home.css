@@ -185,6 +185,14 @@
   gap: 8px;
   font-weight: 600;
   color: var(--theme-text);
+  min-width: 0;
+}
+
+.match-card-team-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90px;
 }
 
 .match-card-abbr {
@@ -523,6 +531,19 @@
 
 .pbp-desc-col {
   flex: 1;
+  min-width: 0;
+}
+
+.pbp-q-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pbp-feed-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .pbp-desc-header {
@@ -579,43 +600,85 @@
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
   }
 
   .date-carousel,
   .filter-pills {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
     padding-bottom: 2px;
+  }
+
+  .date-carousel::-webkit-scrollbar,
+  .filter-pills::-webkit-scrollbar {
+    display: none;
   }
 
   .date-btn,
   .filter-pill {
-    min-height: 38px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 44px;
+    scroll-snap-align: start;
   }
 
   .scoreboard-bar {
     padding: 8px 0 12px;
   }
 
+  .scoreboard-list {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+  }
+
   .match-card {
-    flex: 0 0 200px;
+    flex: 0 0 220px;
     padding: 10px 12px;
   }
 
   .match-center-main {
     padding: 16px 0 32px;
+    min-width: 0;
+  }
+
+  .match-center-grid,
+  .match-center-left,
+  .match-center-right {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .center-tabs-nav {
     gap: 4px;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+  }
+
+  .center-tabs-nav::-webkit-scrollbar {
+    display: none;
   }
 
   .center-tab-btn {
-    min-height: 42px;
+    flex-shrink: 0;
+    min-height: 44px;
     padding: 6px 12px;
     font-size: 0.72rem;
+    scroll-snap-align: start;
+  }
+
+  .boxscore-table-card {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
   }
 
   .pbp-filters-bar {
@@ -624,37 +687,20 @@
     padding: 10px 14px;
   }
 
+  .pbp-q-group {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .pbp-q-btn {
-    min-width: 36px;
-    min-height: 36px;
-  }
-}
-
-@media (max-width: 480px) {
-  .date-carousel {
-    justify-content: flex-start;
-  }
-
-  .filter-pills {
-    justify-content: flex-start;
-  }
-
-  .match-card {
-    flex: 0 0 180px;
-  }
-
-  .boxscore-team-btn {
-    min-height: 38px;
-    padding: 6px 12px;
-  }
-
-  .pbp-event-card {
-    padding: 8px 10px;
-    gap: 8px;
-  }
-
-  .pbp-time-col {
     min-width: 40px;
+    min-height: 40px;
+  }
+
+  .anti-spoiler-header {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }
 
@@ -675,15 +721,44 @@
     gap: 4px;
   }
 
+  .scoreboard-bar-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
   .scoreboard-list {
     scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-left: -12px;
+    margin-right: -12px;
     padding-left: 12px;
     padding-right: 12px;
+    padding-bottom: 6px;
+  }
+
+  .scoreboard-list::-webkit-scrollbar {
+    display: none;
   }
 
   .match-card {
     flex-basis: min(82vw, 300px);
     scroll-snap-align: start;
+  }
+
+  .match-card-row {
+    gap: 8px;
+  }
+
+  .match-card-team {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .match-card-team-name {
+    max-width: none;
+    flex: 1;
+    min-width: 0;
   }
 
   .match-center-main {
@@ -700,12 +775,29 @@
     top: var(--nav-height);
     z-index: 20;
     background: var(--theme-bg);
-    padding: 6px 0;
+    margin-left: -12px;
+    margin-right: -12px;
+    padding: 6px 12px;
   }
 
   .center-tab-btn {
     min-height: 44px;
     padding: 8px 14px;
+  }
+
+  .boxscore-team-toggle {
+    display: flex;
+    width: 100%;
+  }
+
+  .boxscore-team-btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    text-align: center;
   }
 
   .boxscore-table-card {
@@ -714,5 +806,48 @@
     border-left: 0;
     border-right: 0;
     border-radius: 0;
+  }
+
+  .boxscore-table th:first-child,
+  .boxscore-player-cell {
+    max-width: 145px;
+    border-right: 1px solid var(--theme-border);
+  }
+
+  .pbp-timeline-box {
+    padding: 12px;
+    max-height: 65dvh;
+  }
+
+  .pbp-desc-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .anti-spoiler-quick-card input[type='range'] {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .date-carousel {
+    justify-content: flex-start;
+  }
+
+  .filter-pills {
+    justify-content: flex-start;
+  }
+
+  .match-card {
+    flex: 0 0 min(82vw, 280px);
+  }
+
+  .pbp-event-card {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .pbp-time-col {
+    min-width: 40px;
   }
 }

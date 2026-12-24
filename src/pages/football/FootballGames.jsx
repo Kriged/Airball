@@ -1,10 +1,20 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
 import FootballLogo from '../../components/FootballLogo';
 import { FootballLeagueBar, FootballDateStrip, FootballCrest } from '../../components/football';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import {
+  cachedResponseFetch,
+  getCached,
+  setCached,
+  peekCachedFetch,
+  prefetchCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import { parseGameDateTime, getDateInTimezone } from '../../utils/timezone';
 import { useTimezone } from '../../context/useTimezone';
 import './Football.css';
@@ -152,6 +162,21 @@ function extractGamesList(payload) {
   return [];
 }
 
+function getFootballLeagueTtl(games) {
+  if (!Array.isArray(games) || games.length === 0) return LIVE_TTL_MS;
+  if (games.some((g) => normalizeStatusCategory(g?.status) === 'LIVE')) return LIVE_TTL_MS;
+  if (games.every((g) => normalizeStatusCategory(g?.status) === 'FINAL')) return FINAL_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
+function readInitialLeagueGames(leagueSlug) {
+  const cached = getCached(getLeagueCacheKey(leagueSlug), GAMES_CACHE_TTL_MS);
+  if (cached && Array.isArray(cached.data)) return cached.data;
+  const persisted = peekCachedFetch(`/api/football/games?league=${encodeURIComponent(leagueSlug)}`);
+  const list = extractGamesList(persisted);
+  return persisted ? list : null;
+}
+
 function FootballGames() {
   const {
     timezone,
@@ -169,10 +194,11 @@ function FootballGames() {
   const [search, setSearch] = useState('');
   const [retryCount, setRetryCount] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const prefetchedGamesRef = useRef(new Set());
 
   const [gamesByLeague, setGamesByLeague] = useState(() => {
-    const cached = getCached(getLeagueCacheKey('epl'), GAMES_CACHE_TTL_MS);
-    return cached && Array.isArray(cached.data) ? { epl: cached.data } : {};
+    const initial = readInitialLeagueGames('epl');
+    return Array.isArray(initial) ? { epl: initial } : {};
   });
   const gamesByLeagueRef = useRef(gamesByLeague);
   useEffect(() => {
@@ -180,9 +206,21 @@ function FootballGames() {
   }, [gamesByLeague]);
   const [errorByLeague, setErrorByLeague] = useState({});
   const [loadingLeague, setLoadingLeague] = useState(() => {
-    const cached = getCached(getLeagueCacheKey('epl'), GAMES_CACHE_TTL_MS);
-    return cached && Array.isArray(cached.data) ? null : 'epl';
+    return Array.isArray(readInitialLeagueGames('epl')) ? null : 'epl';
   });
+
+  const prefetchMatch = useCallback((game) => {
+    if (!game || !game.id) return;
+    const statusCat = normalizeStatusCategory(game.status);
+    if (statusCat === 'UPCOMING') return;
+    const key = `${game.id}:${statusCat}`;
+    if (prefetchedGamesRef.current.has(key)) return;
+    prefetchedGamesRef.current.add(key);
+
+    prefetchCachedFetch(`/api/football/games/${encodeURIComponent(game.id)}`, {
+      ttlMs: isFinalStatus(game.status) ? FINAL_TTL_MS : LIVE_TTL_MS,
+    });
+  }, []);
 
   useEffect(() => {
     const cacheKey = getLeagueCacheKey(activeLeague);
@@ -193,10 +231,22 @@ function FootballGames() {
 
     let isMounted = true;
     const url = `/api/football/games?league=${encodeURIComponent(activeLeague)}`;
+    const existingList = gamesByLeagueRef.current[activeLeague];
+    const ttlMs = getFootballLeagueTtl(existingList);
 
     cachedResponseFetch(url, {
       force: retryCount > 0,
+      ttlMs,
+      swr: retryCount === 0,
       validate: (d) => Array.isArray(d) || Array.isArray(d?.games) || Array.isArray(d?.matches),
+      onRevalidate: (fresh) => {
+        if (!isMounted) return;
+        const freshList = extractGamesList(fresh);
+        if (freshList.length > 0) {
+          setGamesByLeague((prev) => ({ ...prev, [activeLeague]: freshList }));
+          setCached(cacheKey, freshList);
+        }
+      },
     })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
@@ -218,6 +268,12 @@ function FootballGames() {
         setErrorByLeague((prev) => ({ ...prev, [activeLeague]: null }));
         setLastUpdated(new Date());
         setLoadingLeague((cur) => (cur === activeLeague ? null : cur));
+
+        list
+          .filter((g) => normalizeStatusCategory(g.status) !== 'UPCOMING')
+          .sort((a, b) => (normalizeStatusCategory(a.status) === 'LIVE' ? 0 : 1) - (normalizeStatusCategory(b.status) === 'LIVE' ? 0 : 1))
+          .slice(0, 2)
+          .forEach(prefetchMatch);
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -234,13 +290,14 @@ function FootballGames() {
     return () => {
       isMounted = false;
     };
-  }, [activeLeague, retryCount]);
+  }, [activeLeague, retryCount, prefetchMatch]);
 
   const cachedForLeague = getCached(getLeagueCacheKey(activeLeague), GAMES_CACHE_TTL_MS);
   const leagueGames = useMemo(() => {
     if (gamesByLeague[activeLeague] !== undefined) return gamesByLeague[activeLeague];
     if (Array.isArray(cachedForLeague?.data)) return cachedForLeague.data;
-    return null;
+    const persisted = readInitialLeagueGames(activeLeague);
+    return Array.isArray(persisted) ? persisted : null;
   }, [gamesByLeague, activeLeague, cachedForLeague]);
 
   const error = errorByLeague[activeLeague] || null;
@@ -370,7 +427,7 @@ function FootballGames() {
           ))}
         </div>
         {lastUpdated && selectedLabel && (
-          <span className="games-last-updated">
+          <span className="games-last-updated fb-games-last-updated">
             {activeLeagueMeta.label} • {selectedLabel} • Updated{' '}
             {lastUpdated.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </span>
@@ -435,9 +492,11 @@ function FootballGames() {
                 key={game.id}
                 id={`football-game-${game.id}`}
                 aria-label={`${homeName} vs ${awayName}`}
+                onMouseEnter={() => prefetchMatch(game)}
+                onFocus={() => prefetchMatch(game)}
               >
                 <div
-                  className="game-date"
+                  className="game-date fb-game-card-date"
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
                 >
                   <span>
@@ -453,11 +512,10 @@ function FootballGames() {
                 </div>
 
                 <div className="game-matchup">
-                  <div className="game-team" style={{ minWidth: 0 }}>
+                  <div className="game-team fb-game-card-team is-home" style={{ minWidth: 0 }}>
                     <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} logo={game.homeLogo || ''} size="md" />
                     <span
-                      className="game-team-name"
-                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      className="game-team-name fb-game-card-team-name"
                     >
                       {homeName}
                     </span>
@@ -508,10 +566,9 @@ function FootballGames() {
                     </div>
                   )}
 
-                  <div className="game-team" style={{ minWidth: 0 }}>
+                  <div className="game-team fb-game-card-team is-away" style={{ minWidth: 0 }}>
                     <span
-                      className="game-team-name"
-                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      className="game-team-name fb-game-card-team-name"
                     >
                       {awayName}
                     </span>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import { cachedResponseFetch, getCached, setCached, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 
 const STANDINGS_CACHE_KEY = 'nfl:standings';
@@ -28,10 +28,14 @@ function formatStandingsDiff(team) {
 
 function NFLStandings() {
   const [standingsData, setStandingsData] = useState(() => {
-    const cached = getCached(STANDINGS_CACHE_KEY, 120000);
-    return cached ? cached.data : { AFC: [], NFC: [] };
+    const cached = getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS);
+    if (cached?.data) return cached.data;
+    const persisted = peekCachedFetch('/api/nfl/standings');
+    return persisted || { AFC: [], NFC: [] };
   });
-  const [loading, setLoading] = useState(() => !getCached(STANDINGS_CACHE_KEY, 120000));
+  const [loading, setLoading] = useState(
+    () => !(getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS) || peekCachedFetch('/api/nfl/standings'))
+  );
   const [error, setError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
   const [activeConf, setActiveConf] = useState('AFC');
@@ -39,13 +43,26 @@ function NFLStandings() {
   const teamLogos = useTeamLogos('nfl');
 
   useEffect(() => {
-    const cached = getCached(STANDINGS_CACHE_KEY, 120000);
+    const cached = getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS);
     if (retryCount === 0 && cached && !cached.isStale) {
       return;
     }
 
     let isMounted = true;
-    cachedResponseFetch('/api/nfl/standings', retryCount > 0 ? { force: true } : undefined)
+    cachedResponseFetch('/api/nfl/standings', {
+      force: retryCount > 0,
+      ttlMs: STANDINGS_TTL_MS,
+      swr: retryCount === 0,
+      onRevalidate: (fresh) => {
+        if (!isMounted || !fresh || fresh.error) return;
+        const valid = {
+          AFC: Array.isArray(fresh.AFC) ? fresh.AFC : [],
+          NFC: Array.isArray(fresh.NFC) ? fresh.NFC : [],
+        };
+        setStandingsData(valid);
+        setCached(STANDINGS_CACHE_KEY, valid);
+      },
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();

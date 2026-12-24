@@ -7,7 +7,70 @@ const memoryCache = new Map();
 const apiMemoryCache = new Map();
 const inFlightRequests = new Map();
 const API_CACHE_PREFIX = 'airball_cache:';
+const MAX_PERSISTED_ENTRIES = 80;
+
 export const MEMORY_TTL_MS = 30_000;
+export const LIVE_TTL_MS = 12_000;
+export const UPCOMING_TTL_MS = 5 * 60_000;
+export const STANDINGS_TTL_MS = 30 * 60_000;
+export const FINAL_TTL_MS = 24 * 60 * 60_000;
+
+const FINAL_STATUSES = new Set([
+  'FINAL',
+  'COMPLETED',
+  'FT',
+  'AET',
+  'PEN',
+  'POSTPONED',
+  'CANCELED',
+  'CANCELLED',
+  'FINISHED',
+]);
+
+export function isFinalStatus(status) {
+  return FINAL_STATUSES.has(String(status || '').trim().toUpperCase());
+}
+
+function getPersistedEntries() {
+  const entries = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const storageKey = localStorage.key(i);
+      if (!storageKey || !storageKey.startsWith(API_CACHE_PREFIX)) continue;
+      let timestamp = 0;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(storageKey) || 'null');
+        if (parsed && typeof parsed.timestamp === 'number') {
+          timestamp = parsed.timestamp;
+        }
+      } catch {
+        timestamp = 0;
+      }
+      entries.push({ storageKey, timestamp });
+    }
+  } catch {
+    return [];
+  }
+  return entries;
+}
+
+function prunePersistentCache(maxEntries = MAX_PERSISTED_ENTRIES, minEvict = 0) {
+  try {
+    const entries = getPersistedEntries();
+    const excess = entries.length - maxEntries;
+    const removeCount = Math.max(excess, minEvict);
+    if (removeCount <= 0) return;
+
+    entries.sort((a, b) => a.timestamp - b.timestamp);
+    for (let i = 0; i < Math.min(removeCount, entries.length); i += 1) {
+      const { storageKey } = entries[i];
+      localStorage.removeItem(storageKey);
+      apiMemoryCache.delete(storageKey.slice(API_CACHE_PREFIX.length));
+    }
+  } catch {
+    // Storage cleanup failures are non-fatal.
+  }
+}
 
 function readPersistentCache(url) {
   if (apiMemoryCache.has(url)) {
@@ -28,12 +91,55 @@ function readPersistentCache(url) {
 
 function writePersistentCache(url, data) {
   const entry = { timestamp: Date.now(), data };
+  const isNewKey = !apiMemoryCache.has(url);
   apiMemoryCache.set(url, entry);
   try {
-    localStorage.setItem(`${API_CACHE_PREFIX}${url}`, JSON.stringify(entry));
+    const storageKey = `${API_CACHE_PREFIX}${url}`;
+    const serialized = JSON.stringify(entry);
+    if (isNewKey && localStorage.length >= MAX_PERSISTED_ENTRIES) {
+      prunePersistentCache(MAX_PERSISTED_ENTRIES - 1);
+    }
+    localStorage.setItem(storageKey, serialized);
   } catch {
-    // Storage is an optional resilience layer; quota/privacy errors are harmless.
+    // Likely QuotaExceededError: evict oldest persisted entries and retry once.
+    try {
+      const entries = getPersistedEntries();
+      const evictCount = Math.max(10, Math.ceil(entries.length * 0.25));
+      prunePersistentCache(MAX_PERSISTED_ENTRIES - evictCount, evictCount);
+      localStorage.setItem(`${API_CACHE_PREFIX}${url}`, JSON.stringify(entry));
+    } catch {
+      // Storage is an optional resilience layer; quota/privacy errors are harmless.
+    }
   }
+}
+
+/**
+ * Seed the memory + localStorage API cache directly (e.g., from a parent list payload).
+ */
+export function seedCachedFetch(url, data) {
+  if (!url || data === undefined) return;
+  writePersistentCache(url, data);
+}
+
+/**
+ * Return age in milliseconds for a cached URL entry, or Infinity if missing.
+ */
+export function getCachedEntryAgeMs(url) {
+  const entry = readPersistentCache(url);
+  if (!entry || typeof entry.timestamp !== 'number') return Infinity;
+  return Math.max(0, Date.now() - entry.timestamp);
+}
+
+/**
+ * Synchronously check whether a cached URL entry exists, passes validation, is not a fallback,
+ * and is younger than ttlMs.
+ */
+export function isCachedFresh(url, ttlMs = MEMORY_TTL_MS, { validate } = {}) {
+  const entry = readPersistentCache(url);
+  if (!entry || entry.data === undefined || typeof entry.timestamp !== 'number') return false;
+  if (validate && !validate(entry.data)) return false;
+  if (isFallbackPayload(entry.data)) return false;
+  return Date.now() - entry.timestamp < ttlMs;
 }
 
 /**
@@ -60,57 +166,109 @@ function isRealNonMockPayload(data) {
   return Boolean(data.dataSource && data.dataSource !== 'mock');
 }
 
+function hasPayloadChanged(prevData, nextData) {
+  if (prevData === nextData) return false;
+  try {
+    return JSON.stringify(prevData) !== JSON.stringify(nextData);
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Fetch an API response once per URL, even when StrictMode mounts more than one
  * consumer. Successful payloads are persisted so an offline/rate-limited tab can
  * render its last known response without waiting on the network.
  */
 export async function cachedFetch(url, options = {}) {
-  const { force = false, validate, ...fetchOptions } = options;
+  const {
+    force = false,
+    validate,
+    ttlMs = MEMORY_TTL_MS,
+    swr = false,
+    onRevalidate,
+    ...fetchOptions
+  } = options;
   const rawCached = readPersistentCache(url);
   const cached = rawCached && (!validate || validate(rawCached.data)) ? rawCached : null;
+  const hasUsableCache = Boolean(cached && !isFallbackPayload(cached.data));
+  const isFresh = Boolean(hasUsableCache && (Date.now() - cached.timestamp < ttlMs));
 
-  if (!force && cached && !isFallbackPayload(cached.data) && Date.now() - cached.timestamp < MEMORY_TTL_MS) {
+  if (!force && isFresh) {
     return cached.data;
   }
-  if (inFlightRequests.has(url)) {
-    return inFlightRequests.get(url);
+
+  const startRequest = () => {
+    if (inFlightRequests.has(url)) {
+      return inFlightRequests.get(url);
+    }
+    const request = fetch(url, fetchOptions)
+      .then(async (response) => {
+        if (!response.ok) {
+          const error = new Error(`HTTP ${response.status}`);
+          error.status = response.status;
+          try {
+            error.data = await response.json();
+          } catch {
+            error.data = null;
+          }
+          throw error;
+        }
+        const data = await response.json();
+        if (fetchOptions.signal?.aborted) {
+          const abortErr = new Error('Aborted');
+          abortErr.name = 'AbortError';
+          throw abortErr;
+        }
+        if (isFallbackPayload(data) && cached?.data && (!Array.isArray(data) || isRealNonMockPayload(cached.data))) {
+          return isRealNonMockPayload(cached.data) || !isFallbackPayload(cached.data) ? cached.data : data;
+        }
+        if (Array.isArray(data) && data.length > 0 && data.every((item) => item?.dataSource === 'mock') && isRealNonMockPayload(cached?.data)) {
+          return cached.data;
+        }
+        if (!validate || validate(data)) {
+          writePersistentCache(url, data);
+        }
+        return data;
+      })
+      .catch((error) => {
+        if (error?.name === 'AbortError') throw error;
+        if (error?.status !== 404 && cached?.data !== undefined) return cached.data;
+        throw error;
+      })
+      .finally(() => {
+        inFlightRequests.delete(url);
+      });
+
+    inFlightRequests.set(url, request);
+    return request;
+  };
+
+  if (!force && hasUsableCache && swr) {
+    const staleData = cached.data;
+    startRequest()
+      .then((freshData) => {
+        if (typeof onRevalidate === 'function' && freshData !== undefined && hasPayloadChanged(staleData, freshData)) {
+          onRevalidate(freshData);
+        }
+      })
+      .catch(() => {});
+    return staleData;
   }
 
-  const request = fetch(url, fetchOptions)
-    .then(async (response) => {
-      if (!response.ok) {
-        const error = new Error(`HTTP ${response.status}`);
-        error.status = response.status;
-        try {
-          error.data = await response.json();
-        } catch {
-          error.data = null;
-        }
-        throw error;
-      }
-      const data = await response.json();
-      if (isFallbackPayload(data) && cached?.data && (!Array.isArray(data) || isRealNonMockPayload(cached.data))) {
-        return isRealNonMockPayload(cached.data) || !isFallbackPayload(cached.data) ? cached.data : data;
-      }
-      if (Array.isArray(data) && data.length > 0 && data.every((item) => item?.dataSource === 'mock') && isRealNonMockPayload(cached?.data)) {
-        return cached.data;
-      }
-      if (!validate || validate(data)) {
-        writePersistentCache(url, data);
-      }
-      return data;
-    })
-    .catch((error) => {
-      if (error?.status !== 404 && cached?.data !== undefined) return cached.data;
-      throw error;
-    })
-    .finally(() => {
-      inFlightRequests.delete(url);
-    });
+  return startRequest();
+}
 
-  inFlightRequests.set(url, request);
-  return request;
+/**
+ * Prefetch an API URL if it is not already fresh in cache or currently in-flight.
+ */
+export function prefetchCachedFetch(url, options = {}) {
+  const { ttlMs = UPCOMING_TTL_MS, validate, ...rest } = options;
+  if (!url) return Promise.resolve(null);
+  if (isCachedFresh(url, ttlMs, { validate }) || inFlightRequests.has(url)) {
+    return Promise.resolve(peekCachedFetch(url, { validate }));
+  }
+  return cachedFetch(url, { ...rest, ttlMs, validate, force: false }).catch(() => null);
 }
 
 /**
@@ -176,8 +334,28 @@ export function clearCache(key) {
   if (key) {
     memoryCache.delete(key);
     apiMemoryCache.delete(key);
+    try {
+      localStorage.removeItem(`${API_CACHE_PREFIX}${key}`);
+      if (key.startsWith(API_CACHE_PREFIX)) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Storage removal errors are harmless.
+    }
   } else {
     memoryCache.clear();
     apiMemoryCache.clear();
+    try {
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const storageKey = localStorage.key(i);
+        if (storageKey && storageKey.startsWith(API_CACHE_PREFIX)) {
+          toRemove.push(storageKey);
+        }
+      }
+      toRemove.forEach((storageKey) => localStorage.removeItem(storageKey));
+    } catch {
+      // Storage removal errors are harmless.
+    }
   }
 }

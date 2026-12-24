@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
@@ -317,6 +317,22 @@ function UFCRankings() {
 
   const lastUpdatedText = formatLastUpdated(meta.lastUpdated);
   const sourceLabel = meta.source ? `Source: ${meta.source}` : 'Official UFC Rankings';
+  const weightSwitcherRef = useRef(null);
+  const weightBtnRefs = useRef(new Map());
+
+  useEffect(() => {
+    const container = weightSwitcherRef.current;
+    const activeKey = activeWeightClass?.key;
+    if (!container || !activeKey) return;
+    if (container.scrollWidth <= container.clientWidth + 1) return;
+    const btn = weightBtnRefs.current.get(activeKey);
+    if (!btn || typeof container.scrollTo !== 'function') return;
+    const targetLeft = btn.offsetLeft - (container.clientWidth / 2) + (btn.offsetWidth / 2);
+    container.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [activeWeightClass?.key, gender]);
 
   const handleSelectWeightClass = (key) => {
     setSelectedWeightByGender((prev) => ({ ...prev, [gender]: key }));
@@ -415,12 +431,16 @@ function UFCRankings() {
                 className="ufc-rankings-panel"
                 aria-label="Weight Class Rankings"
               >
-                <div className="ufc-weight-switcher ufc-center-range-group" role="group" aria-label="Weight classes">
+                <div ref={weightSwitcherRef} className="ufc-weight-switcher ufc-center-range-group" role="group" aria-label="Weight classes">
                   {weightClasses.map((wc) => {
                     const isActive = activeWeightClass?.key === wc.key;
                     return (
                       <button
                         key={wc.key}
+                        ref={(node) => {
+                          if (node) weightBtnRefs.current.set(wc.key, node);
+                          else weightBtnRefs.current.delete(wc.key);
+                        }}
                         type="button"
                         className={`ufc-center-pill-btn ufc-weight-pill-btn ${isActive ? 'is-active' : ''}`}
                         aria-pressed={isActive}

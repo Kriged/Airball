@@ -253,8 +253,7 @@ function TopPerformers({ performers = [], onSelectPlayer }) {
               return (
                 <div
                   key={slot.key}
-                  className="bball-court-node is-empty"
-                  style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                  className={`bball-court-node bball-court-slot-${slot.key.toLowerCase()} is-empty`}
                   aria-label={`${slot.label} slot empty`}
                 >
                   <div className="bball-court-avatar is-empty">{slot.label}</div>
@@ -273,8 +272,7 @@ function TopPerformers({ performers = [], onSelectPlayer }) {
                 key={slot.key}
                 role="button"
                 tabIndex={0}
-                className="bball-court-node"
-                style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                className={`bball-court-node bball-court-slot-${slot.key.toLowerCase()}`}
                 title={`${fullName} (${slot.label}) — ${p.pts ?? 0} PTS`}
                 aria-label={`${fullName}, ${slot.label}`}
                 onClick={() => onSelectPlayer && onSelectPlayer(p, p.team)}

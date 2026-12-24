@@ -16,14 +16,14 @@ def _execute_with_circuit_breaker(provider_name, request_fn, *, raise_for_status
     except ProviderUnavailableError:
         raise
     except requests.RequestException as error:
-        cache.set_cooldown(provider_name, now + 15)
+        cache.set_cooldown(provider_name, now + 15, persist=True)
         raise ProviderUnavailableError(str(error)) from error
 
     if response.status_code in (402, 403, 429):
-        cache.set_cooldown(provider_name, now + _retry_after_seconds(response))
+        cache.set_cooldown(provider_name, now + _retry_after_seconds(response), persist=True)
         raise ProviderRateLimitedError(f"{provider_name} returned HTTP {response.status_code}")
     if response.status_code >= 500:
-        cache.set_cooldown(provider_name, now + 15)
+        cache.set_cooldown(provider_name, now + 15, persist=True)
         raise ProviderUnavailableError(f"{provider_name} returned HTTP {response.status_code}")
 
     if raise_for_status:
@@ -38,19 +38,30 @@ class FailFastSession(requests.Session):
 
     @staticmethod
     def provider_key(url):
-        """Scope ESPN cooldowns to a league and endpoint instead of globally."""
-        path_parts = [part for part in urlparse(url).path.split('/') if part]
-        sport_index = next((index for index, part in enumerate(path_parts) if part == 'sports'), None)
-        if sport_index is None or len(path_parts) <= sport_index + 2:
-            return FailFastSession.provider_name
+        """Scope cooldowns by external host, or by ESPN league and endpoint."""
+        parsed = urlparse(url)
+        hostname = (parsed.hostname or '').lower()
+        if 'espn' not in hostname:
+            return f"ext:{parsed.hostname or 'unknown'}"
 
-        league = path_parts[sport_index + 2]
-        endpoint = path_parts[-1] if path_parts[-1] != league else 'root'
-        provider_key = f"{FailFastSession.provider_name}:{league}:{endpoint}"
-        dates = parse_qs(urlparse(url).query).get('dates', [])
-        if endpoint == 'scoreboard' and dates:
-            provider_key = f"{provider_key}:{dates[0]}"
-        return provider_key
+        path_parts = [part for part in parsed.path.split('/') if part]
+        sport_index = next((index for index, part in enumerate(path_parts) if part == 'sports'), None)
+        if sport_index is not None and len(path_parts) > sport_index + 2:
+            league = path_parts[sport_index + 2]
+            endpoint = path_parts[-1] if path_parts[-1] != league else 'root'
+            provider_key = f"{FailFastSession.provider_name}:{league}:{endpoint}"
+            dates = parse_qs(parsed.query).get('dates', [])
+            if endpoint == 'scoreboard' and dates:
+                provider_key = f"{provider_key}:{dates[0]}"
+            return provider_key
+
+        league_index = next((index for index, part in enumerate(path_parts) if part == 'leagues'), None)
+        if league_index is not None and len(path_parts) > league_index + 1:
+            league = path_parts[league_index + 1]
+            endpoint = path_parts[-1] if path_parts[-1] != league else 'root'
+            return f"{FailFastSession.provider_name}:{league}:{endpoint}"
+
+        return FailFastSession.provider_name
 
     def raw_request(self, method, url, **kwargs):
         """Perform an underlying pooled HTTP request without circuit-breaker wrapping."""

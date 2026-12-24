@@ -32,8 +32,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   border-bottom: 1px solid var(--theme-border);
   padding-bottom: 16px;
+}
+
+.player-header-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
 }
 
 .player-avatar {
@@ -49,6 +58,11 @@
   font-weight: 800;
   color: var(--theme-accent-soft);
   font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.player-title-block {
+  min-width: 0;
 }
 
 .player-title-block h3 {
@@ -56,6 +70,7 @@
   font-weight: 800;
   color: var(--theme-text-strong);
   margin-bottom: 2px;
+  overflow-wrap: break-word;
 }
 
 .player-title-meta {
@@ -139,6 +154,10 @@
   text-align: center;
 }
 
+.player-bio-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .player-split-lbl {
   display: block;
   font-size: 0.65rem;
@@ -180,13 +199,34 @@
 }
 
 @media (max-width: 480px) {
+  .player-modal-backdrop {
+    padding: max(10px, var(--safe-area-top)) max(10px, var(--safe-area-right)) max(10px, var(--safe-area-bottom)) max(10px, var(--safe-area-left));
+  }
+
   .player-modal-content {
-    padding: 18px;
+    padding: 16px;
     gap: 14px;
+    border-radius: var(--radius-lg);
+    max-height: calc(100dvh - 20px - var(--safe-area-top) - var(--safe-area-bottom));
+    min-width: 0;
   }
 
   .player-modal-header {
     align-items: flex-start;
+  }
+
+  .player-header-identity {
+    gap: 10px;
+  }
+
+  .player-avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 1rem;
+  }
+
+  .player-title-block h3 {
+    font-size: 1rem;
   }
 
   .player-metrics-grid {
@@ -194,16 +234,47 @@
   }
 
   .player-metric-card {
-    padding: 10px 4px;
+    padding: 10px 6px;
+    min-width: 0;
+  }
+
+  .player-metric-label {
+    font-size: 0.62rem;
+    overflow-wrap: anywhere;
+  }
+
+  .player-metric-value {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
   }
 
   .player-splits-grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 10px 8px;
+  }
+
+  .player-bio-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .player-bio-grid > div {
+    min-width: 0;
+  }
+
+  .player-split-val {
+    overflow-wrap: anywhere;
   }
 
   .player-modal-footer {
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .player-bio-grid {
+    grid-template-columns: 1fr;
   }
 }

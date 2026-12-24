@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { cachedFetch } from '../../utils/cache';
+import {
+  cachedFetch,
+  peekCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import PlayerModal from '../../components/PlayerModal';
 import LoadingState from '../../components/LoadingState';
 import { useLiveRatings } from '../../features/ratings';
@@ -17,10 +24,27 @@ function isLiveStatus(status) {
   return s === 'LIVE' || s === 'HT' || s === 'HALFTIME' || s === 'IN_PROGRESS' || s === 'IN PROGRESS';
 }
 
+function isUpcomingStatus(status) {
+  const s = String(status || '').toUpperCase();
+  return s === 'UPCOMING' || s === 'SCHEDULED' || s === 'PRE' || s === 'TIMED';
+}
+
+function getFootballDetailTtl(status) {
+  if (isFinalStatus(status)) return FINAL_TTL_MS;
+  if (isLiveStatus(status)) return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
+function normalizeDetailPayload(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  return payload.game ? { ...payload.game, ...payload } : payload;
+}
+
 function FootballGameDetail() {
   const { gameId } = useParams();
-  const [game, setGame] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const detailUrl = gameId ? `/api/football/games/${encodeURIComponent(gameId)}` : null;
+  const [game, setGame] = useState(() => (detailUrl ? normalizeDetailPayload(peekCachedFetch(detailUrl)) : null));
+  const [loading, setLoading] = useState(() => !(detailUrl && normalizeDetailPayload(peekCachedFetch(detailUrl))));
   const [error, setError] = useState(null);
   const [retryToken, setRetryToken] = useState(0);
   const [activeTab, setActiveTab] = useState('overview');
@@ -28,20 +52,39 @@ function FootballGameDetail() {
 
   useEffect(() => {
     if (!gameId) return undefined;
+    const controller = new AbortController();
     let cancelled = false;
+    const url = `/api/football/games/${encodeURIComponent(gameId)}`;
+    const seeded = normalizeDetailPayload(peekCachedFetch(url));
+    const ttlMs = getFootballDetailTtl(seeded?.status);
 
     const timer = setTimeout(() => {
       if (!cancelled) {
-        setLoading(true);
+        if (seeded) {
+          setGame(seeded);
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
         setError(null);
       }
     }, 0);
 
-    cachedFetch(`/api/football/games/${encodeURIComponent(gameId)}`, { force: retryToken > 0 })
+    cachedFetch(url, {
+      force: retryToken > 0,
+      ttlMs,
+      swr: retryToken === 0,
+      signal: controller.signal,
+      onRevalidate: (fresh) => {
+        if (cancelled) return;
+        const resolved = normalizeDetailPayload(fresh);
+        if (resolved) setGame(resolved);
+      },
+    })
       .then((payload) => {
         if (cancelled) return;
-        const resolved = payload?.game ? { ...payload.game, ...payload } : payload;
-        if (!resolved || typeof resolved !== 'object') {
+        const resolved = normalizeDetailPayload(payload);
+        if (!resolved) {
           setError('Match not found.');
           setGame(null);
         } else {
@@ -50,7 +93,7 @@ function FootballGameDetail() {
         }
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || err?.name === 'AbortError') return;
         setError(err?.status === 404 ? 'This match could not be found.' : (err?.message || 'Unable to load match details.'));
         setGame(null);
       })
@@ -60,16 +103,20 @@ function FootballGameDetail() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [gameId, retryToken]);
 
   const isLive = isLiveStatus(game?.status);
+  const isUpcoming = game ? isUpcomingStatus(game.status) : false;
 
+  // Run in parallel with match detail (no `&& game` waterfall!), gated off for UPCOMING
   const { ratings: liveRatings, lastDeltas } = useLiveRatings(gameId, {
     sport: 'football',
     isLive,
-    enabled: Boolean(gameId && game),
+    isFinal: isFinalStatus(game?.status),
+    enabled: Boolean(gameId && !isUpcoming),
   });
 
   const handleSelectPlayer = useCallback((player, teamName) => {

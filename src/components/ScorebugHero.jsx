@@ -105,8 +105,8 @@ function ScorebugHero({ game, latestPlay, scoreFlashing, awayLogo, homeLogo }) {
             )}
           </div>
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div className="scorebug-team-info">
+            <div className="scorebug-team-name-row">
               <h2 className="scorebug-team-name">{game.away}</h2>
               {possession === 'AWAY' && <span className="scorebug-possession-dot" title="Current Possession" />}
             </div>
@@ -146,8 +146,8 @@ function ScorebugHero({ game, latestPlay, scoreFlashing, awayLogo, homeLogo }) {
 
         {/* Home Team */}
         <div className="scorebug-team-side home">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+          <div className="scorebug-team-info">
+            <div className="scorebug-team-name-row home">
               {possession === 'HOME' && <span className="scorebug-possession-dot" title="Current Possession" />}
               <h2 className="scorebug-team-name">{game.home}</h2>
             </div>

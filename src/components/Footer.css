@@ -36,9 +36,27 @@
 }
 
 @media (max-width: 680px) {
+  .footer {
+    padding: 20px 0 calc(20px + var(--safe-area-bottom));
+  }
+
   .footer-inner {
     flex-direction: column;
     text-align: center;
     gap: 8px;
+  }
+
+  .footer-brand {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .footer-brand svg {
+    flex-shrink: 0;
+  }
+
+  .footer-spec {
+    overflow-wrap: anywhere;
   }
 }

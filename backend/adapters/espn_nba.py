@@ -348,6 +348,45 @@ def _map_game_status(status_type):
     return 'UPCOMING'
 
 
+def _get_nba_summary_status(summary):
+    """Return canonical Airball status string from an ESPN NBA summary payload."""
+    if not isinstance(summary, dict):
+        return 'UPCOMING'
+    header = summary.get('header') or {}
+    competitions = header.get('competitions') or []
+    comp = competitions[0] if competitions else {}
+    status_obj = comp.get('status') or header.get('status') or summary.get('status') or {}
+    status_type = status_obj.get('type') or {}
+    return _map_game_status(status_type)
+
+
+def _is_nba_summary_final(summary):
+    """Return True when an ESPN NBA summary indicates a completed game."""
+    return isinstance(summary, dict) and _get_nba_summary_status(summary) == 'FINAL'
+
+
+def _is_nba_summary_live(summary):
+    """Return True when an ESPN NBA summary indicates an in-progress game."""
+    return isinstance(summary, dict) and _get_nba_summary_status(summary) == 'LIVE'
+
+
+def _resolve_nba_detail_ttls(status):
+    """Return (soft_ttl, hard_ttl) tuned by NBA game status."""
+    norm = str(status or '').upper()
+    if norm == 'FINAL':
+        return 604800, 2592000  # 7d soft / 30d hard
+    if norm == 'LIVE':
+        return 15, 600
+    return 300, 1800
+
+
+def _nba_summary_ttl_resolver(summary):
+    """Resolve status-aware TTLs for raw ESPN NBA summary payloads."""
+    if not isinstance(summary, dict):
+        return 0, 0
+    return _resolve_nba_detail_ttls(_get_nba_summary_status(summary))
+
+
 def _get_game_summary(game_id, cache):
     """Fetch and coalesce ESPN NBA game summary responses across detail endpoints."""
     url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={game_id}"
@@ -358,25 +397,17 @@ def _get_game_summary(game_id, cache):
         lambda: session.get(url, timeout=10).json(),
         ttl=15,
         swr_ttl=600,
+        ttl_resolver=_nba_summary_ttl_resolver,
     )
-
-
-def _is_nba_summary_final(summary):
-    """Return True when an ESPN NBA summary indicates a completed game."""
-    if not isinstance(summary, dict):
-        return False
-    header = summary.get('header') or {}
-    competitions = header.get('competitions') or []
-    comp = competitions[0] if competitions else {}
-    status_obj = comp.get('status') or header.get('status') or summary.get('status') or {}
-    status_type = status_obj.get('type') or {}
-    return _map_game_status(status_type) == 'FINAL'
 
 
 def _get_fresh_cached(cache_obj, key):
     """Return a cached value only while it is within its soft TTL (fresh)."""
     if cache_obj is None:
         return None
+    get_fresh = getattr(cache_obj, 'get_fresh', None)
+    if callable(get_fresh):
+        return get_fresh(key)
     lock = getattr(cache_obj, 'lock', None)
     store = getattr(cache_obj, 'store', None)
     if lock is not None and isinstance(store, dict):
@@ -387,6 +418,330 @@ def _get_fresh_cached(cache_obj, key):
                 return entry.get('value')
         return None
     return cache_obj.get(key)
+
+
+def _is_nba_game_final(game_id, cache, summary=None, game_detail=None):
+    """Return True if cached or provided metadata confirms game_id is FINAL."""
+    if summary is not None and _is_nba_summary_final(summary):
+        return True
+    if isinstance(game_detail, dict) and game_detail.get('status') == 'FINAL':
+        return True
+    if cache is None:
+        return False
+    if cache.get(f'nba:cir_final_v1_{game_id}') is not None:
+        return True
+    cached_detail = cache.get(f'nba:game_detail_v2_{game_id}')
+    if isinstance(cached_detail, dict) and cached_detail.get('status') == 'FINAL':
+        return True
+    cached_summary = cache.get(f'nba:summary_{game_id}')
+    if _is_nba_summary_final(cached_summary):
+        return True
+    cached_bundle = cache.get(f'nba:details_v1_{game_id}')
+    if isinstance(cached_bundle, dict) and cached_bundle.get('status') == 'FINAL':
+        return True
+    return False
+
+
+_UNSET = object()
+
+
+def _build_nba_game_detail(game_id, d):
+    """Normalize an ESPN NBA summary payload into single-game detail JSON."""
+    header = d.get('header', {})
+    comps = (header.get('competitions') or [{}])[0]
+    competitors = comps.get('competitors') or []
+    home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
+    away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
+    status_type = (comps.get('status') or {}).get('type') or {}
+    status = _map_game_status(status_type)
+    home_team = home.get('team') or {}
+    away_team = away.get('team') or {}
+    home_abbr = normalize_abbr_to_app(home_team.get('abbreviation', ''))
+    away_abbr = normalize_abbr_to_app(away_team.get('abbreviation', ''))
+    home_quarters, home_overtime = extract_line_score(home)
+    away_quarters, away_overtime = extract_line_score(away)
+    comp_date = comps.get('date', '')
+    return {
+        'id': str(game_id), 'date': comp_date.split('T')[0] if comp_date else '',
+        'isoDate': comp_date, 'startTime': comp_date,
+        'home': home_team.get('displayName', home_team.get('name', 'Home')),
+        'away': away_team.get('displayName', away_team.get('name', 'Away')),
+        'homeAbbr': home_abbr, 'awayAbbr': away_abbr,
+        'homeScore': _extract_score(home.get('score')),
+        'awayScore': _extract_score(away.get('score')),
+        'homeQuarters': home_quarters, 'awayQuarters': away_quarters,
+        'homeOvertime': home_overtime, 'awayOvertime': away_overtime,
+        'status': status, 'quarter': status_type.get('detail', ''),
+        'time': (comps.get('status') or {}).get('displayClock', '00:00'),
+        'arena': (comps.get('venue') or {}).get('fullName', 'NBA Arena')
+    }
+
+
+def _build_nba_playbyplay(d):
+    """Extract the 30 most recent plays from an ESPN NBA summary payload."""
+    team_id_to_abbr = {}
+    comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
+    for c in comps:
+        team_info = c.get('team') or {}
+        tid = team_info.get('id')
+        abbr = team_info.get('abbreviation', '')
+        if tid is not None and abbr:
+            team_id_to_abbr[str(tid)] = normalize_abbr_to_app(abbr)
+    for team_box in (d.get('boxscore') or {}).get('players', []):
+        team_info = team_box.get('team') or {}
+        tid = team_info.get('id')
+        abbr = team_info.get('abbreviation', '')
+        if tid is not None and abbr:
+            team_id_to_abbr.setdefault(str(tid), normalize_abbr_to_app(abbr))
+
+    plays = d.get('plays', [])
+    mapped_actions = []
+    for play in plays[::-1]:
+        play_team = play.get('team') or {}
+        tid = play_team.get('id')
+        team_abbr = team_id_to_abbr.get(str(tid), '') if tid is not None else ''
+        if not team_abbr and play_team.get('abbreviation'):
+            team_abbr = normalize_abbr_to_app(play_team.get('abbreviation', ''))
+        raw_id = play.get('id')
+        mapped_actions.append({
+            'id': str(raw_id) if raw_id is not None else '',
+            'q': (play.get('period') or {}).get('number', 1),
+            'time': (play.get('clock') or {}).get('displayValue', '00:00'),
+            'team': team_abbr,
+            'type': _classify_play_type(play),
+            'text': play.get('text', ''),
+            'score': f"{play.get('awayScore', 0)}-{play.get('homeScore', 0)}",
+            'highlight': bool(play.get('scoringPlay', False)),
+        })
+        if len(mapped_actions) >= 30:
+            break
+    return mapped_actions
+
+
+def _build_nba_shots(d):
+    """Extract normalized shot-chart markers from an ESPN NBA summary payload."""
+    athlete_map = {}
+    team_id_to_side = {}
+    comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
+    for c in comps:
+        tid = (c.get('team') or {}).get('id')
+        side = c.get('homeAway', '')
+        if tid:
+            team_id_to_side[tid] = side.upper()  # 'HOME' or 'AWAY'
+    for team_box in (d.get('boxscore') or {}).get('players', []):
+        t_id = (team_box.get('team') or {}).get('id', '')
+        t_abbr = (team_box.get('team') or {}).get('abbreviation', '')
+        for stat_section in team_box.get('statistics', []):
+            for ath in stat_section.get('athletes', []):
+                a = ath.get('athlete') or {}
+                athlete_map[a.get('id')] = {
+                    'name': a.get('displayName', 'Unknown'),
+                    'team_id': t_id,
+                    'team_abbr': normalize_abbr_to_app(t_abbr)
+                }
+
+    plays = d.get('plays', [])
+    shots = []
+    for play in plays:
+        if not play.get('shootingPlay'):
+            continue
+        coord = play.get('coordinate') or {}
+        espn_x = coord.get('x', -999)
+        espn_y = coord.get('y', -999)
+        if espn_x is None or espn_y is None or espn_x < -1000 or espn_y < -1000:
+            continue
+
+        svg_x = max(15, min(485, espn_x * 10))
+        svg_y = max(15, min(455, espn_y * 8 + 56))
+
+        participants = play.get('participants') or []
+        player_id = (participants[0].get('athlete') or {}).get('id') if participants else None
+        player_info = athlete_map.get(player_id, {})
+        player_name = player_info.get('name', 'Unknown')
+        team_abbr = player_info.get('team_abbr', '')
+        team_id = play.get('team', {}).get('id', '')
+        team_side = team_id_to_side.get(team_id, 'HOME')
+
+        pts_attempted = play.get('pointsAttempted', 2)
+        shot_type_text = play.get('type', {}).get('text', 'Shot')
+        shot_type = f"3PT {shot_type_text}" if pts_attempted == 3 else shot_type_text
+
+        text = play.get('text', '')
+        dist = ''
+        dist_match = re.search(r'(\d+)-foot', text)
+        if dist_match:
+            dist = f"{dist_match.group(1)}ft"
+
+        shots.append({
+            'id': play.get('id', ''),
+            'x': round(svg_x),
+            'y': round(svg_y),
+            'made': play.get('scoringPlay', False),
+            'player': player_name,
+            'team': team_side,
+            'teamAbbr': team_abbr,
+            'type': shot_type,
+            'pts': pts_attempted if play.get('scoringPlay') else 0,
+            'q': play.get('period', {}).get('number', 1),
+            'time': play.get('clock', {}).get('displayValue', ''),
+            'dist': dist
+        })
+    return shots
+
+
+def _build_nba_boxscore(game_id, d, cache, cir_snapshot=_UNSET):
+    """Extract normalized box score rows with optional CIR rating enrichment."""
+    team_side_map = {}
+    comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
+    for c in comps:
+        team_side_map[(c.get('team') or {}).get('id')] = c.get('homeAway')
+    boxscore_data = (d.get('boxscore') or {}).get('players', [])
+    result = {'home': [], 'away': []}
+    for team_box in boxscore_data:
+        t_id = (team_box.get('team') or {}).get('id')
+        team_side = team_side_map.get(t_id)
+        if team_side is None:
+            used_sides = [team_side_map.get(tid) for tid in team_side_map if team_side_map.get(tid)]
+            team_side = 'away' if 'home' in used_sides else 'home'
+        statistics_list = team_box.get('statistics') or []
+        if not statistics_list:
+            continue
+        stats_keys = statistics_list[0].get('names', [])
+        athletes = statistics_list[0].get('athletes', [])
+
+        def stat_value(stats_arr, *names, default='0'):
+            for name in names:
+                if name in stats_keys:
+                    return stats_arr[stats_keys.index(name)]
+            return default
+
+        def int_stat(stats_arr, *names):
+            try:
+                return int(float(stat_value(stats_arr, *names)))
+            except (TypeError, ValueError):
+                return 0
+
+        def split_stat(stats_arr, *names):
+            value = str(stat_value(stats_arr, *names, default='0-0'))
+            try:
+                made, attempts = value.split('-', 1)
+                return int(made), int(attempts)
+            except (TypeError, ValueError):
+                return 0, 0
+
+        mapped = []
+        for idx, ath in enumerate(athletes):
+            if ath.get('didNotPlay'):
+                continue
+            stats_arr = ath.get('stats', [])
+            if not stats_arr:
+                continue
+            athlete_info = ath.get('athlete') or {}
+            player_id = athlete_info.get('id')
+            player_name = athlete_info.get('displayName', 'Unknown')
+            fgm, fga = split_stat(stats_arr, 'FG')
+            three_pm, three_pa = split_stat(stats_arr, '3PT', '3P')
+            ftm, fta = split_stat(stats_arr, 'FT')
+            raw_pos = athlete_info.get('position')
+            pos_abbr = (raw_pos.get('abbreviation') or '') if isinstance(raw_pos, dict) else ''
+            raw_jersey = athlete_info.get('jersey', '')
+            mapped.append({
+                'id': str(player_id) if player_id is not None else f"{team_side}-{player_name}-{idx}",
+                'name': player_name,
+                'starter': bool(ath.get('starter', False)),
+                'num': str(raw_jersey) if raw_jersey is not None else '',
+                'pos': pos_abbr,
+                'min': stat_value(stats_arr, 'MIN'),
+                'pts': int_stat(stats_arr, 'PTS'),
+                'reb': int_stat(stats_arr, 'REB'),
+                'ast': int_stat(stats_arr, 'AST'),
+                'stl': int_stat(stats_arr, 'STL'),
+                'blk': int_stat(stats_arr, 'BLK'),
+                'to': int_stat(stats_arr, 'TO', 'TOV'),
+                'pf': int_stat(stats_arr, 'PF'),
+                'pm': int_stat(stats_arr, '+/-', 'PLUS_MINUS'),
+                'fgm': fgm, 'fga': fga,
+                'threePm': three_pm, 'threePa': three_pa,
+                'ftm': ftm, 'fta': fta
+            })
+        result[team_side] = mapped
+
+    cir_players = {}
+    resolved_snapshot = cir_snapshot
+    if resolved_snapshot is _UNSET:
+        try:
+            resolved_snapshot = compute_nba_cir_snapshot(str(game_id), cache, summary=d)
+        except Exception as cir_err:
+            print(f"[CIR-NBA] Notice: boxscore CIR hydration failed for {game_id}: {cir_err}")
+            resolved_snapshot = None
+    if isinstance(resolved_snapshot, dict):
+        cir_players = resolved_snapshot.get('players') or {}
+
+    if cir_players:
+        for side in ('home', 'away'):
+            for mapped_player in result[side]:
+                p_cir = cir_players.get(mapped_player['id'])
+                if p_cir:
+                    mapped_player['rating'] = p_cir['rating']
+                    mapped_player['ratingDelta'] = p_cir.get('delta', 0.0)
+                    mapped_player['zScore'] = p_cir.get('z_score', 0.0)
+                    mapped_player['isProvisional'] = p_cir.get('is_provisional', True)
+                    mapped_player['hasParticipated'] = p_cir.get('has_participated', False)
+                    mapped_player['minutesPlayed'] = p_cir.get('minutes_played', 0.0)
+                    mapped_player['isOnPitch'] = p_cir.get('is_on_pitch', False)
+                    mapped_player['breakdown'] = p_cir.get('breakdown', {'positive': [], 'negative': []})
+    return result
+
+
+def _nba_bundle_ttl_resolver(bundle):
+    """Resolve status-aware TTLs for consolidated NBA game details bundles."""
+    if not isinstance(bundle, dict):
+        return 0, 0
+    status = bundle.get('status', 'UPCOMING')
+    box = bundle.get('boxScore') or {}
+    has_box = bool(box.get('home')) or bool(box.get('away'))
+    if status in ('FINAL', 'LIVE') and not has_box:
+        return 30, 120
+    return _resolve_nba_detail_ttls(status)
+
+
+def build_nba_game_details_bundle(game_id, cache):
+    """Fetch summary once, build full game bundle, and warm individual sub-caches."""
+    d = _get_game_summary(game_id, cache)
+    if not isinstance(d, dict):
+        raise ValueError(f"Invalid NBA game summary for {game_id}")
+    game = _build_nba_game_detail(game_id, d)
+    status = game.get('status', 'UPCOMING')
+    play_by_play = _build_nba_playbyplay(d)
+    shots = _build_nba_shots(d)
+
+    ratings = None
+    try:
+        ratings = compute_nba_cir_snapshot(str(game_id), cache, summary=d)
+    except Exception as cir_err:
+        print(f"[CIR-NBA] Notice: details bundle CIR failed for {game_id}: {cir_err}")
+
+    box_score = _build_nba_boxscore(game_id, d, cache, cir_snapshot=ratings)
+
+    if cache is not None:
+        ttl, swr_ttl = _resolve_nba_detail_ttls(status)
+        cache.set(f'nba:game_detail_v2_{game_id}', game, ttl=ttl, swr_ttl=swr_ttl)
+        has_box = bool(box_score.get('home')) or bool(box_score.get('away'))
+        box_ttl, box_swr = (30, 120) if (status in ('FINAL', 'LIVE') and not has_box) else (ttl, swr_ttl)
+        cache.set(f'nba:box_{game_id}', box_score, ttl=box_ttl, swr_ttl=box_swr)
+        pbp_ttl, pbp_swr = (30, 120) if (status in ('FINAL', 'LIVE') and not play_by_play) else (ttl, swr_ttl)
+        cache.set(f'nba:pbp_{game_id}', play_by_play, ttl=pbp_ttl, swr_ttl=pbp_swr)
+        shots_ttl, shots_swr = (30, 120) if (status in ('FINAL', 'LIVE') and not shots) else (ttl, swr_ttl)
+        cache.set(f'nba:shots_{game_id}', shots, ttl=shots_ttl, swr_ttl=shots_swr)
+
+    return {
+        'game': game,
+        'boxScore': box_score,
+        'playByPlay': play_by_play,
+        'shots': shots,
+        'ratings': ratings,
+        'status': status,
+    }
 
 
 def _is_manual_cir_engine(match_id):
@@ -640,20 +995,31 @@ def compute_today_games(cache, date_str=None, tz_name=None):
     if end_us != start_us:
         espn_dates.append(end_us)
 
-    all_events = []
-    seen_ids = set()
-    successful_fetches = 0
-    for ed in espn_dates:
+    def _fetch_scoreboard_date(ed):
         url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={ed}"
         try:
             res = session.get(url, timeout=10).json()
-            successful_fetches += 1
-            for ev in res.get('events', []):
-                if ev.get('id') not in seen_ids:
-                    seen_ids.add(ev.get('id'))
-                    all_events.append(ev)
+            return res.get('events', []), True
         except Exception as e:
             print(f"Warning: Failed to fetch scoreboard for {ed}: {e}")
+            return [], False
+
+    if len(espn_dates) == 1:
+        date_results = [_fetch_scoreboard_date(espn_dates[0])]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+            date_results = list(executor.map(_fetch_scoreboard_date, espn_dates))
+
+    all_events = []
+    seen_ids = set()
+    successful_fetches = 0
+    for events, ok in date_results:
+        if ok:
+            successful_fetches += 1
+        for ev in events:
+            if ev.get('id') not in seen_ids:
+                seen_ids.add(ev.get('id'))
+                all_events.append(ev)
 
     today_in_tz = datetime.datetime.now(tz).strftime('%Y-%m-%d')
     is_target_today = (target_iso == today_in_tz)
@@ -1002,48 +1368,65 @@ def register_routes(app, cache):
             print("ERROR nba today games:", e)
             return jsonify({'error': 'Failed to fetch games', 'games': []}), 500
 
+    # --- Consolidated Game Details Bundle ---
+    @app.route('/api/nba/games/<game_id>/details')
+    @app.route('/api/games/<game_id>/details', endpoint='legacy_game_details')
+    def nba_game_details(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
+        cache_key = f'nba:details_v1_{game_id}'
+        try:
+            bundle = cache.get_with_swr(
+                cache_key,
+                lambda: build_nba_game_details_bundle(game_id, cache),
+                ttl=15,
+                swr_ttl=600,
+                ttl_resolver=_nba_bundle_ttl_resolver,
+            )
+            resp = jsonify(bundle)
+            if isinstance(bundle, dict) and bundle.get('status') == 'FINAL':
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
+        except ProviderUnavailableError as e:
+            print(f"ERROR nba_game_details {game_id}: provider unavailable:", e)
+            return jsonify({'error': 'NBA game details temporarily unavailable'}), 503
+        except Exception as e:
+            print(f"ERROR nba_game_details {game_id}:", e)
+            return jsonify({'error': 'Game not found'}), 404
+
     # --- Single game detail ---
     @app.route('/api/nba/games/<game_id>')
     @app.route('/api/games/<game_id>', endpoint='legacy_game_detail')
     def nba_single_game(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
         # Versioned key invalidates detail payloads cached before line scores
         # were included in the normalized game response.
         cache_key = f'nba:game_detail_v2_{game_id}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+
+        def _compute_detail():
             d = _get_game_summary(game_id, cache)
-            header = d.get('header', {})
-            comps = (header.get('competitions') or [{}])[0]
-            competitors = comps.get('competitors') or []
-            home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0] if competitors else {})
-            away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1] if len(competitors) > 1 else {})
-            status_type = (comps.get('status') or {}).get('type') or {}
-            status = _map_game_status(status_type)
-            home_team = home.get('team') or {}
-            away_team = away.get('team') or {}
-            home_abbr = normalize_abbr_to_app(home_team.get('abbreviation', ''))
-            away_abbr = normalize_abbr_to_app(away_team.get('abbreviation', ''))
-            home_quarters, home_overtime = extract_line_score(home)
-            away_quarters, away_overtime = extract_line_score(away)
-            comp_date = comps.get('date', '')
-            game_data = {
-                'id': str(game_id), 'date': comp_date.split('T')[0] if comp_date else '',
-                'isoDate': comp_date, 'startTime': comp_date,
-                'home': home_team.get('displayName', home_team.get('name', 'Home')),
-                'away': away_team.get('displayName', away_team.get('name', 'Away')),
-                'homeAbbr': home_abbr, 'awayAbbr': away_abbr,
-                'homeScore': _extract_score(home.get('score')),
-                'awayScore': _extract_score(away.get('score')),
-                'homeQuarters': home_quarters, 'awayQuarters': away_quarters,
-                'homeOvertime': home_overtime, 'awayOvertime': away_overtime,
-                'status': status, 'quarter': status_type.get('detail', ''),
-                'time': (comps.get('status') or {}).get('displayClock', '00:00'),
-                'arena': (comps.get('venue') or {}).get('fullName', 'NBA Arena')
-            }
-            cache.set(cache_key, game_data, ttl=15 if status == 'LIVE' else 3600, swr_ttl=86400)
-            return jsonify(game_data)
+            if not isinstance(d, dict):
+                raise ValueError(f"Invalid NBA summary for {game_id}")
+            return _build_nba_game_detail(game_id, d)
+
+        def _detail_ttl_resolver(game_data):
+            if not isinstance(game_data, dict):
+                return 0, 0
+            return _resolve_nba_detail_ttls(game_data.get('status'))
+
+        try:
+            game_data = cache.get_with_swr(
+                cache_key,
+                _compute_detail,
+                ttl=15,
+                swr_ttl=600,
+                ttl_resolver=_detail_ttl_resolver,
+            )
+            resp = jsonify(game_data)
+            if isinstance(game_data, dict) and game_data.get('status') == 'FINAL':
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
         except Exception as e:
             print(f"ERROR nba_single_game {game_id}:", e)
             return jsonify({'error': 'Game not found'}), 404
@@ -1052,50 +1435,41 @@ def register_routes(app, cache):
     @app.route('/api/nba/games/<game_id>/playbyplay')
     @app.route('/api/games/<game_id>/playbyplay', endpoint='legacy_pbp')
     def nba_playbyplay(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
         cache_key = f'nba:pbp_{game_id}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
-            d = _get_game_summary(game_id, cache)
-            team_id_to_abbr = {}
-            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
-            for c in comps:
-                team_info = c.get('team') or {}
-                tid = team_info.get('id')
-                abbr = team_info.get('abbreviation', '')
-                if tid is not None and abbr:
-                    team_id_to_abbr[str(tid)] = normalize_abbr_to_app(abbr)
-            for team_box in (d.get('boxscore') or {}).get('players', []):
-                team_info = team_box.get('team') or {}
-                tid = team_info.get('id')
-                abbr = team_info.get('abbreviation', '')
-                if tid is not None and abbr:
-                    team_id_to_abbr.setdefault(str(tid), normalize_abbr_to_app(abbr))
+        status_holder = {'status': None}
 
-            plays = d.get('plays', [])
-            mapped_actions = []
-            for play in plays[::-1]:
-                play_team = play.get('team') or {}
-                tid = play_team.get('id')
-                team_abbr = team_id_to_abbr.get(str(tid), '') if tid is not None else ''
-                if not team_abbr and play_team.get('abbreviation'):
-                    team_abbr = normalize_abbr_to_app(play_team.get('abbreviation', ''))
-                raw_id = play.get('id')
-                mapped_actions.append({
-                    'id': str(raw_id) if raw_id is not None else '',
-                    'q': (play.get('period') or {}).get('number', 1),
-                    'time': (play.get('clock') or {}).get('displayValue', '00:00'),
-                    'team': team_abbr,
-                    'type': _classify_play_type(play),
-                    'text': play.get('text', ''),
-                    'score': f"{play.get('awayScore', 0)}-{play.get('homeScore', 0)}",
-                    'highlight': bool(play.get('scoringPlay', False)),
-                })
-                if len(mapped_actions) >= 30:
-                    break
-            cache.set(cache_key, mapped_actions, ttl=15, swr_ttl=600)
-            return jsonify(mapped_actions)
+        def _compute_pbp():
+            d = _get_game_summary(game_id, cache)
+            if not isinstance(d, dict):
+                raise ValueError(f"Invalid NBA summary for {game_id}")
+            status_holder['status'] = _get_nba_summary_status(d)
+            return _build_nba_playbyplay(d)
+
+        def _pbp_ttl_resolver(actions):
+            if not isinstance(actions, list):
+                return 0, 0
+            status = status_holder.get('status')
+            if not status:
+                cached_summary = cache.get(f'nba:summary_{game_id}')
+                status = _get_nba_summary_status(cached_summary) if isinstance(cached_summary, dict) else 'UPCOMING'
+            if status in ('FINAL', 'LIVE') and not actions:
+                return 30, 120
+            return _resolve_nba_detail_ttls(status)
+
+        try:
+            mapped_actions = cache.get_with_swr(
+                cache_key,
+                _compute_pbp,
+                ttl=15,
+                swr_ttl=600,
+                ttl_resolver=_pbp_ttl_resolver,
+            )
+            resp = jsonify(mapped_actions)
+            if _is_nba_game_final(game_id, cache):
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
         except Exception as e:
             print("ERROR nba playbyplay:", e)
             return jsonify([])
@@ -1104,95 +1478,41 @@ def register_routes(app, cache):
     @app.route('/api/nba/games/<game_id>/shots')
     @app.route('/api/games/<game_id>/shots', endpoint='legacy_shots')
     def nba_shots(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
         cache_key = f'nba:shots_{game_id}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+        status_holder = {'status': None}
+
+        def _compute_shots():
             d = _get_game_summary(game_id, cache)
+            if not isinstance(d, dict):
+                raise ValueError(f"Invalid NBA summary for {game_id}")
+            status_holder['status'] = _get_nba_summary_status(d)
+            return _build_nba_shots(d)
 
-            # Build athlete ID -> name/team lookup from boxscore
-            athlete_map = {}
-            team_id_to_side = {}
-            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
-            for c in comps:
-                tid = (c.get('team') or {}).get('id')
-                side = c.get('homeAway', '')
-                if tid:
-                    team_id_to_side[tid] = side.upper()  # 'HOME' or 'AWAY'
-            for team_box in (d.get('boxscore') or {}).get('players', []):
-                t_id = (team_box.get('team') or {}).get('id', '')
-                t_abbr = (team_box.get('team') or {}).get('abbreviation', '')
-                for stat_section in team_box.get('statistics', []):
-                    for ath in stat_section.get('athletes', []):
-                        a = ath.get('athlete') or {}
-                        athlete_map[a.get('id')] = {
-                            'name': a.get('displayName', 'Unknown'),
-                            'team_id': t_id,
-                            'team_abbr': normalize_abbr_to_app(t_abbr)
-                        }
+        def _shots_ttl_resolver(shots):
+            if not isinstance(shots, list):
+                return 0, 0
+            status = status_holder.get('status')
+            if not status:
+                cached_summary = cache.get(f'nba:summary_{game_id}')
+                status = _get_nba_summary_status(cached_summary) if isinstance(cached_summary, dict) else 'UPCOMING'
+            if status in ('FINAL', 'LIVE') and not shots:
+                return 30, 120
+            return _resolve_nba_detail_ttls(status)
 
-            plays = d.get('plays', [])
-            shots = []
-            for play in plays:
-                if not play.get('shootingPlay'):
-                    continue
-                coord = play.get('coordinate') or {}
-                espn_x = coord.get('x', -999)
-                espn_y = coord.get('y', -999)
-                # Filter out invalid sentinel coordinates
-                if espn_x is None or espn_y is None or espn_x < -1000 or espn_y < -1000:
-                    continue
-
-                # Map ESPN coordinates (0-50 grid, basket at ~25,0)
-                # to SVG viewBox (0-500 x 0-470, basket at 250,56)
-                svg_x = espn_x * 10       # 0-50 → 0-500
-                svg_y = espn_y * 8 + 56   # 0-50 → 56-456
-
-                # Clamp to viewBox
-                svg_x = max(15, min(485, svg_x))
-                svg_y = max(15, min(455, svg_y))
-
-                # Resolve player name and team
-                participants = play.get('participants') or []
-                player_id = (participants[0].get('athlete') or {}).get('id') if participants else None
-                player_info = athlete_map.get(player_id, {})
-                player_name = player_info.get('name', 'Unknown')
-                team_abbr = player_info.get('team_abbr', '')
-                team_id = play.get('team', {}).get('id', '')
-                team_side = team_id_to_side.get(team_id, 'HOME')
-
-                pts_attempted = play.get('pointsAttempted', 2)
-                shot_type_text = play.get('type', {}).get('text', 'Shot')
-                if pts_attempted == 3:
-                    shot_type = f"3PT {shot_type_text}"
-                else:
-                    shot_type = shot_type_text
-
-                # Parse distance from play text (e.g. "6-foot", "25-foot")
-                text = play.get('text', '')
-                dist = ''
-                dist_match = re.search(r'(\d+)-foot', text)
-                if dist_match:
-                    dist = f"{dist_match.group(1)}ft"
-
-                shots.append({
-                    'id': play.get('id', ''),
-                    'x': round(svg_x),
-                    'y': round(svg_y),
-                    'made': play.get('scoringPlay', False),
-                    'player': player_name,
-                    'team': team_side,
-                    'teamAbbr': team_abbr,
-                    'type': shot_type,
-                    'pts': pts_attempted if play.get('scoringPlay') else 0,
-                    'q': play.get('period', {}).get('number', 1),
-                    'time': play.get('clock', {}).get('displayValue', ''),
-                    'dist': dist
-                })
-
-            cache.set(cache_key, shots, ttl=20, swr_ttl=600)
-            return jsonify(shots)
+        try:
+            shots = cache.get_with_swr(
+                cache_key,
+                _compute_shots,
+                ttl=15,
+                swr_ttl=600,
+                ttl_resolver=_shots_ttl_resolver,
+            )
+            resp = jsonify(shots)
+            if _is_nba_game_final(game_id, cache):
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
         except Exception as e:
             print(f"ERROR nba shots {game_id}:", e)
             return jsonify([])
@@ -1201,109 +1521,42 @@ def register_routes(app, cache):
     @app.route('/api/nba/games/<game_id>/boxscore')
     @app.route('/api/games/<game_id>/boxscore', endpoint='legacy_boxscore')
     def nba_boxscore(game_id):
+        if not SAFE_SLUG_REGEX.match(game_id or ''):
+            return jsonify({'error': 'Invalid game ID'}), 400
         cache_key = f'nba:box_{game_id}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+        status_holder = {'status': None}
+
+        def _compute_box():
             d = _get_game_summary(game_id, cache)
-            team_side_map = {}
-            comps = ((d.get('header') or {}).get('competitions') or [{}])[0].get('competitors', [])
-            for c in comps:
-                team_side_map[(c.get('team') or {}).get('id')] = c.get('homeAway')
-            boxscore_data = (d.get('boxscore') or {}).get('players', [])
-            result = {'home': [], 'away': []}
-            for team_box in boxscore_data:
-                t_id = (team_box.get('team') or {}).get('id')
-                team_side = team_side_map.get(t_id)
-                if team_side is None:
-                    used_sides = [team_side_map.get(tid) for tid in team_side_map if team_side_map.get(tid)]
-                    team_side = 'away' if 'home' in used_sides else 'home'
-                statistics_list = team_box.get('statistics') or []
-                if not statistics_list:
-                    continue
-                stats_keys = statistics_list[0].get('names', [])
-                athletes = statistics_list[0].get('athletes', [])
+            if not isinstance(d, dict):
+                raise ValueError(f"Invalid NBA summary for {game_id}")
+            status_holder['status'] = _get_nba_summary_status(d)
+            return _build_nba_boxscore(game_id, d, cache)
 
-                def stat_value(stats_arr, *names, default='0'):
-                    for name in names:
-                        if name in stats_keys:
-                            return stats_arr[stats_keys.index(name)]
-                    return default
+        def _box_ttl_resolver(box_data):
+            if not isinstance(box_data, dict):
+                return 0, 0
+            status = status_holder.get('status')
+            if not status:
+                cached_summary = cache.get(f'nba:summary_{game_id}')
+                status = _get_nba_summary_status(cached_summary) if isinstance(cached_summary, dict) else 'UPCOMING'
+            has_players = bool(box_data.get('home')) or bool(box_data.get('away'))
+            if status in ('FINAL', 'LIVE') and not has_players:
+                return 30, 120
+            return _resolve_nba_detail_ttls(status)
 
-                def int_stat(stats_arr, *names):
-                    try:
-                        return int(float(stat_value(stats_arr, *names)))
-                    except (TypeError, ValueError):
-                        return 0
-
-                def split_stat(stats_arr, *names):
-                    value = str(stat_value(stats_arr, *names, default='0-0'))
-                    try:
-                        made, attempts = value.split('-', 1)
-                        return int(made), int(attempts)
-                    except (TypeError, ValueError):
-                        return 0, 0
-
-                mapped = []
-                for idx, ath in enumerate(athletes):
-                    if ath.get('didNotPlay'): continue
-                    stats_arr = ath.get('stats', [])
-                    if not stats_arr: continue
-                    athlete_info = ath.get('athlete') or {}
-                    player_id = athlete_info.get('id')
-                    player_name = athlete_info.get('displayName', 'Unknown')
-                    fgm, fga = split_stat(stats_arr, 'FG')
-                    three_pm, three_pa = split_stat(stats_arr, '3PT', '3P')
-                    ftm, fta = split_stat(stats_arr, 'FT')
-                    raw_pos = athlete_info.get('position')
-                    pos_abbr = (raw_pos.get('abbreviation') or '') if isinstance(raw_pos, dict) else ''
-                    raw_jersey = athlete_info.get('jersey', '')
-                    mapped.append({
-                        'id': str(player_id) if player_id is not None else f"{team_side}-{player_name}-{idx}",
-                        'name': player_name,
-                        'starter': bool(ath.get('starter', False)),
-                        'num': str(raw_jersey) if raw_jersey is not None else '',
-                        'pos': pos_abbr,
-                        'min': stat_value(stats_arr, 'MIN'),
-                        'pts': int_stat(stats_arr, 'PTS'),
-                        'reb': int_stat(stats_arr, 'REB'),
-                        'ast': int_stat(stats_arr, 'AST'),
-                        'stl': int_stat(stats_arr, 'STL'),
-                        'blk': int_stat(stats_arr, 'BLK'),
-                        'to': int_stat(stats_arr, 'TO', 'TOV'),
-                        'pf': int_stat(stats_arr, 'PF'),
-                        'pm': int_stat(stats_arr, '+/-', 'PLUS_MINUS'),
-                        'fgm': fgm, 'fga': fga,
-                        'threePm': three_pm, 'threePa': three_pa,
-                        'ftm': ftm, 'fta': fta
-                    })
-                result[team_side] = mapped
-
-            cir_players = {}
-            try:
-                cir_snapshot = compute_nba_cir_snapshot(str(game_id), cache, summary=d)
-                if isinstance(cir_snapshot, dict):
-                    cir_players = cir_snapshot.get('players') or {}
-            except Exception as cir_err:
-                print(f"[CIR-NBA] Notice: boxscore CIR hydration failed for {game_id}: {cir_err}")
-
-            if cir_players:
-                for side in ('home', 'away'):
-                    for mapped_player in result[side]:
-                        p_cir = cir_players.get(mapped_player['id'])
-                        if p_cir:
-                            mapped_player['rating'] = p_cir['rating']
-                            mapped_player['ratingDelta'] = p_cir.get('delta', 0.0)
-                            mapped_player['zScore'] = p_cir.get('z_score', 0.0)
-                            mapped_player['isProvisional'] = p_cir.get('is_provisional', True)
-                            mapped_player['hasParticipated'] = p_cir.get('has_participated', False)
-                            mapped_player['minutesPlayed'] = p_cir.get('minutes_played', 0.0)
-                            mapped_player['isOnPitch'] = p_cir.get('is_on_pitch', False)
-                            mapped_player['breakdown'] = p_cir.get('breakdown', {'positive': [], 'negative': []})
-
-            cache.set(cache_key, result, ttl=20, swr_ttl=1200)
-            return jsonify(result)
+        try:
+            result = cache.get_with_swr(
+                cache_key,
+                _compute_box,
+                ttl=15,
+                swr_ttl=600,
+                ttl_resolver=_box_ttl_resolver,
+            )
+            resp = jsonify(result)
+            if _is_nba_game_final(game_id, cache):
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
         except Exception as e:
             print("ERROR nba boxscore:", e)
             return jsonify({'home': [], 'away': []})
@@ -1318,7 +1571,10 @@ def register_routes(app, cache):
             snapshot = compute_nba_cir_snapshot(game_id, cache)
             if snapshot is None:
                 return jsonify({'error': 'Ratings snapshot not found', 'game_id': game_id}), 404
-            return jsonify(snapshot), 200
+            resp = jsonify(snapshot)
+            if cache.get(f'nba:cir_final_v1_{game_id}') is not None:
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp, 200
         except ProviderUnavailableError:
             return jsonify({'error': 'NBA ratings temporarily unavailable', 'game_id': game_id}), 503
         except ValueError:
@@ -1457,10 +1713,8 @@ def register_routes(app, cache):
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
         cache_key = f'nba:team_info_v2_{abbr}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+
+        def _compute_team_info():
             espn_abbr = normalize_abbr_to_espn(abbr)
             team_record = {}
             try:
@@ -1551,15 +1805,19 @@ def register_routes(app, cache):
                     pass
 
             if 'wins' not in team_record:
-                return jsonify({'error': 'Team info temporarily unavailable'}), 503
+                return None
 
-            result = {
+            return {
                 'abbr': abbr,
                 'name': TEAM_FULL_NAMES.get(abbr, abbr),
                 'color': TEAM_COLORS.get(abbr, '#1d3557'),
                 **team_record,
             }
-            cache.set(cache_key, result, ttl=300, swr_ttl=3600)
+
+        try:
+            result = cache.get_with_swr(cache_key, _compute_team_info, ttl=300, swr_ttl=3600)
+            if result is None:
+                return jsonify({'error': 'Team info temporarily unavailable'}), 503
             return jsonify(result)
         except Exception as e:
             print(f'ERROR nba team info {abbr}:', e)
@@ -1574,17 +1832,16 @@ def register_routes(app, cache):
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
         cache_key = f'nba:team_sched_{abbr}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+
+        def _compute_team_schedule():
             url = f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}/schedule'
             d = session.get(url, timeout=15).json()
             games = []
             for ev in d.get('events', []):
                 comp = ev.get('competitions', [{}])[0]
                 competitors = comp.get('competitors', [])
-                if len(competitors) < 2: continue
+                if len(competitors) < 2:
+                    continue
                 home = next((c for c in competitors if c.get('homeAway') == 'home'), competitors[0])
                 away = next((c for c in competitors if c.get('homeAway') == 'away'), competitors[1])
                 is_done = comp.get('status', {}).get('type', {}).get('completed', False)
@@ -1599,9 +1856,12 @@ def register_routes(app, cache):
                 result = None
                 if is_done:
                     is_home = h_ab == abbr
-                    if hs == asc: result = 'T'
-                    elif (hs > asc if is_home else asc > hs): result = 'W'
-                    else: result = 'L'
+                    if hs == asc:
+                        result = 'T'
+                    elif (hs > asc if is_home else asc > hs):
+                        result = 'W'
+                    else:
+                        result = 'L'
                 ev_date = ev.get('date', '') or comp.get('date', '')
                 games.append({
                     'id': ev.get('id'), 'date': ev_date.split('T')[0] if ev_date else '',
@@ -1613,7 +1873,10 @@ def register_routes(app, cache):
                     'arena': (comp.get('venue') or {}).get('fullName', 'NBA Arena'), 'result': result,
                 })
             games.sort(key=lambda x: x['isoDate'] or x['date'], reverse=True)
-            cache.set(cache_key, games, ttl=120, swr_ttl=1800)
+            return games
+
+        try:
+            games = cache.get_with_swr(cache_key, _compute_team_schedule, ttl=120, swr_ttl=1800)
             return jsonify(games)
         except Exception as e:
             print(f'ERROR nba team schedule {abbr}:', e)
@@ -1628,10 +1891,8 @@ def register_routes(app, cache):
         if not team_id:
             return jsonify({'error': 'Team not found'}), 404
         cache_key = f'nba:team_roster_v2_{abbr}'
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-        try:
+
+        def _compute_team_roster():
             def _extract_athletes(raw_list):
                 flat = []
                 for item in (raw_list or []):
@@ -1669,7 +1930,7 @@ def register_routes(app, cache):
                     byathlete_stats = {}
 
             if not athletes and roster_error is not None:
-                return jsonify({'error': 'Team roster temporarily unavailable'}), 503
+                raise ProviderUnavailableError('Team roster temporarily unavailable')
 
             missing_ids = []
             hydrated_stats = {}
@@ -1726,15 +1987,19 @@ def register_routes(app, cache):
                     'fg3Pct': stat_line.get('fg3Pct'),
                     'ftPct': stat_line.get('ftPct'),
                 })
-            if players:
-                cache.set(cache_key, players, ttl=600, swr_ttl=86400)
-            return jsonify(players)
+            # Return None when empty so SWR never poisons the cache with []
+            return players or None
+
+        try:
+            players = cache.get_with_swr(cache_key, _compute_team_roster, ttl=600, swr_ttl=86400)
+            return jsonify(players if players is not None else [])
         except Exception as e:
             print(f'ERROR nba team roster {abbr}:', e)
             return jsonify({'error': 'Team roster temporarily unavailable'}), 503
 
     # Prewarm function
     def prewarm_nba():
+        today_games = None
         tasks = [
             ('nba:today_games', lambda: compute_today_games(cache), 20, 300),
             ('nba:stats_leaders', compute_stats_leaders, 1800, 86400),
@@ -1746,7 +2011,27 @@ def register_routes(app, cache):
                 val = fn()
                 if val:
                     cache.set(key, val, ttl=ttl, swr_ttl=swr_ttl)
+                    if key == 'nba:today_games':
+                        today_games = val
             except Exception as e:
                 print(f"[PREWARM-NBA] Notice: could not pre-warm {key}: {e}")
+
+        if isinstance(today_games, list):
+            candidates = [
+                g for g in today_games
+                if isinstance(g, dict)
+                and str(g.get('status', '')).upper() in ('LIVE', 'FINAL')
+                and SAFE_SLUG_REGEX.match(str(g.get('id', '')))
+                and not str(g.get('id', '')).startswith('bundled-')
+            ][:3]
+            for game in candidates:
+                gid = str(game['id'])
+                try:
+                    bundle = build_nba_game_details_bundle(gid, cache)
+                    ttl, swr_ttl = _nba_bundle_ttl_resolver(bundle)
+                    if ttl > 0 or swr_ttl > 0:
+                        cache.set(f'nba:details_v1_{gid}', bundle, ttl=ttl, swr_ttl=swr_ttl)
+                except Exception as e:
+                    print(f"[PREWARM-NBA] Notice: could not pre-warm details for {gid}: {e}")
 
     return prewarm_nba

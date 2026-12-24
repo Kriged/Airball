@@ -513,6 +513,29 @@
 
   .boxscore-team-toggle {
     align-self: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nfl-boxscore-cat-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 2px;
+  }
+
+  .nfl-boxscore-cat-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nfl-boxscore-cat-btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 6px 14px;
   }
 
   .nfl-drives-filter-bar {
@@ -520,13 +543,37 @@
     align-items: stretch;
   }
 
+  .nfl-pbp-periods {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding-bottom: 2px;
+  }
+
+  .nfl-pbp-periods::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nfl-pbp-periods-label {
+    flex-shrink: 0;
+  }
+
   .nfl-drives-view-toggle {
     align-self: flex-start;
   }
 
   .nfl-pbp-q-btn {
-    min-width: 36px;
-    min-height: 34px;
+    flex: 0 0 auto;
+    min-width: 40px;
+    min-height: 38px;
+  }
+
+  .nfl-drives-timeline-box {
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
@@ -535,11 +582,28 @@
     border-radius: var(--radius-lg);
   }
 
+  .nfl-boxscore-section-header {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .nfl-boxscore-table {
+    min-width: 440px;
+  }
+
   .nfl-boxscore-table th:first-child,
   .nfl-boxscore-player-cell {
-    min-width: 140px;
+    min-width: 120px;
+    max-width: 140px;
     padding-left: 10px !important;
     padding-right: 10px !important;
+    box-shadow: 4px 0 10px -4px rgba(0, 0, 0, 0.35);
+  }
+
+  .nfl-boxscore-player-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .nfl-drives-timeline-box {
@@ -548,20 +612,102 @@
 }
 
 @media (max-width: 480px) {
-  .boxscore-team-btn {
-    min-height: 36px;
-    padding: 6px 12px;
+  .boxscore-team-toggle {
+    width: 100%;
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .nfl-scoring-card,
-  .nfl-drive-card {
+  .boxscore-team-btn {
+    min-height: 44px;
+    padding: 6px 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+
+  .nfl-boxscore-cat-btn {
+    min-height: 40px;
+  }
+
+  .nfl-boxscore-state-card,
+  .nfl-drives-empty-card {
+    padding: 28px 16px;
+  }
+
+  .nfl-drives-view-toggle {
+    width: 100%;
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nfl-drives-view-btn {
+    min-height: 40px;
+    padding: 6px 10px;
+    text-align: center;
+  }
+
+  .nfl-scoring-card {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     padding: 10px 12px;
-    gap: 10px;
+    gap: 6px 8px;
+  }
+
+  .nfl-scoring-card .nfl-quarter-badge {
+    order: 1;
+  }
+
+  .nfl-scoring-card .nfl-score-pill {
+    order: 2;
+    font-size: 0.7rem;
+    padding: 3px 8px;
+  }
+
+  .nfl-scoring-card .nfl-scoring-info {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  .nfl-drive-card {
+    flex-direction: column;
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .nfl-drive-header-row {
+    width: 100%;
+    gap: 4px 8px;
   }
 
   .nfl-quarter-badge {
     min-width: 34px;
     padding: 4px 6px;
     font-size: 0.65rem;
+  }
+
+  .nfl-scoring-text,
+  .nfl-drive-desc {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 390px) {
+  .nfl-boxscore-table {
+    font-size: 0.7rem;
+  }
+
+  .nfl-boxscore-table th,
+  .nfl-boxscore-table td {
+    padding: 8px 7px;
+  }
+
+  .nfl-boxscore-table th:first-child,
+  .nfl-boxscore-player-cell {
+    min-width: 108px;
+    max-width: 126px;
   }
 }

@@ -499,9 +499,22 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 768px) {
+  .nfl-scorebug-box-link {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+}
+
 @media (max-width: 640px) {
   .nfl-scorebug-hero {
     padding: 12px;
+  }
+
+  .nfl-scorebug-top-row {
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
   }
 
   .nfl-scorebug-matchup-grid {
@@ -549,30 +562,46 @@
     font-size: 0.6rem;
     padding: 2px 7px;
     margin-top: 5px;
+    white-space: nowrap;
   }
 
   .nfl-scorebug-broadcast {
     width: 100%;
     justify-content: space-between;
+    gap: 8px;
   }
 
   .nfl-scorebug-linescore-table {
     min-width: 0;
     width: 100%;
     table-layout: fixed;
-    font-size: 0.64rem;
+    font-size: 0.68rem;
   }
 
   .nfl-scorebug-linescore-table th,
   .nfl-scorebug-linescore-table td {
-    padding: 4px 2px;
+    padding: 6px 2px;
   }
 
+  .nfl-scorebug-linescore-table th.team-col,
   .nfl-scorebug-linescore-table td.team-cell {
-    max-width: 68px;
+    width: 28%;
+    min-width: 64px;
+    max-width: none;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .nfl-scorebug-linescore-table td.team-cell .table-team-logo {
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  .nfl-scorebug-table-abbr {
+    margin-right: 0;
   }
 
   .nfl-scorebug-table-name {
@@ -588,28 +617,175 @@
     font-size: 0.68rem;
     gap: 6px;
   }
-}
-
-@media (max-width: 400px) {
-  .nfl-scorebug-top-row {
-    align-items: flex-start;
-  }
-
-  .nfl-scorebug-status-group {
-    flex-wrap: wrap;
-  }
-
-  .nfl-scorebug-team-name {
-    font-size: 0.85rem;
-  }
 
   .nfl-scorebug-momentum-banner {
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;
+    padding: 10px 12px;
   }
 
   .nfl-scorebug-momentum-text-box {
     width: 100%;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 8px;
+    overflow: visible;
+  }
+
+  .nfl-scorebug-momentum-desc {
+    width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.4;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .nfl-scorebug-status-badge,
+  .nfl-scorebug-clock {
+    font-size: 0.7rem;
+    padding: 3px 8px;
+  }
+
+  .nfl-scorebug-down-pill {
+    font-size: 0.68rem;
+    padding: 3px 8px;
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .nfl-scorebug-matchup-grid {
+    align-items: start;
+    gap: 6px;
+    margin: 10px 0 12px;
+  }
+
+  .nfl-scorebug-team-side {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+
+  .nfl-scorebug-team-side.home {
+    flex-direction: column-reverse;
+    justify-content: flex-start;
+    text-align: center;
+  }
+
+  .nfl-scorebug-team-info {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .nfl-scorebug-name-row,
+  .nfl-scorebug-name-row.home {
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .nfl-scorebug-team-name {
+    font-size: 0.82rem;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+
+  .nfl-scorebug-team-record {
+    font-size: 0.62rem;
+    line-height: 1.25;
+  }
+
+  .nfl-scorebug-center-score {
+    padding-top: 8px;
+  }
+
+  .nfl-scorebug-yardage-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .nfl-scorebug-yardage-items {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+
+  .nfl-scorebug-yardage-sep {
+    display: none;
+  }
+
+  .nfl-scorebug-yardage-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .nfl-scorebug-yardage-val {
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 390px) {
+  .nfl-scorebug-hero {
+    padding: 10px;
+  }
+
+  .nfl-scorebug-top-row {
+    align-items: flex-start;
+  }
+
+  .nfl-scorebug-team-badge {
+    width: 38px;
+    height: 38px;
+    font-size: 0.85rem;
+  }
+
+  .nfl-scorebug-badge-logo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .nfl-scorebug-team-name {
+    font-size: 0.78rem;
+  }
+
+  .nfl-scorebug-numbers-row {
+    gap: 4px;
+    font-size: 1.55rem;
+  }
+
+  .nfl-scorebug-score-sep {
+    font-size: 1.05rem;
+  }
+
+  .nfl-scorebug-linescore-table {
+    font-size: 0.62rem;
+  }
+
+  .nfl-scorebug-linescore-table th,
+  .nfl-scorebug-linescore-table td {
+    padding: 5px 1px;
+  }
+
+  .nfl-scorebug-linescore-table th.team-col,
+  .nfl-scorebug-linescore-table td.team-cell {
+    width: 30%;
+    min-width: 54px;
+  }
+
+  .nfl-scorebug-yardage-val {
+    font-size: 0.65rem;
   }
 }

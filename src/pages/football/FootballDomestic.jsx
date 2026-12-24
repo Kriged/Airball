@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
 import { FootballLeagueBar, FootballCrest } from '../../components/football';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import { cachedResponseFetch, getCached, setCached, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import './Football.css';
 
 const DOMESTIC_LEAGUES = [
@@ -14,10 +14,29 @@ const DOMESTIC_LEAGUES = [
   { slug: 'ligue1', label: 'Ligue 1', shortName: 'Ligue 1', abbr: 'L1', color: '#5fa8d3' },
 ];
 
-const STANDINGS_CACHE_TTL_MS = 120 * 1000;
+const STANDINGS_CACHE_TTL_MS = STANDINGS_TTL_MS;
 
 function getCacheKey(leagueSlug) {
   return `football:standings:${leagueSlug}`;
+}
+
+function normalizeStandingsPayload(data) {
+  if (!data || typeof data !== 'object' || data.error) return null;
+  return {
+    league: data.league || null,
+    zones: Array.isArray(data.zones) ? data.zones : [],
+    standings: Array.isArray(data.standings)
+      ? data.standings
+      : (Array.isArray(data) ? data : []),
+    dataSource: data.dataSource || null,
+    season: data.season || data.league?.season || null,
+  };
+}
+
+function readInitialStandings(leagueSlug) {
+  const cached = getCached(getCacheKey(leagueSlug), STANDINGS_CACHE_TTL_MS);
+  if (cached?.data) return cached.data;
+  return normalizeStandingsPayload(peekCachedFetch(`/api/football/standings/${encodeURIComponent(leagueSlug)}`));
 }
 
 function formatGoalDiff(gd, gf, ga) {
@@ -93,14 +112,11 @@ function normalizeFormList(form) {
 function FootballDomestic() {
   const [activeLeague, setActiveLeague] = useState('epl');
   const [dataByLeague, setDataByLeague] = useState(() => {
-    const cached = getCached(getCacheKey('epl'), STANDINGS_CACHE_TTL_MS);
-    return cached?.data ? { epl: cached.data } : {};
+    const initial = readInitialStandings('epl');
+    return initial ? { epl: initial } : {};
   });
   const [errorByLeague, setErrorByLeague] = useState({});
-  const [loadingLeague, setLoadingLeague] = useState(() => {
-    const cached = getCached(getCacheKey('epl'), STANDINGS_CACHE_TTL_MS);
-    return cached?.data ? null : 'epl';
-  });
+  const [loadingLeague, setLoadingLeague] = useState(() => (readInitialStandings('epl') ? null : 'epl'));
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -113,25 +129,28 @@ function FootballDomestic() {
     let isMounted = true;
     const url = `/api/football/standings/${encodeURIComponent(activeLeague)}`;
 
-    cachedResponseFetch(url, retryCount > 0 ? { force: true } : undefined)
+    cachedResponseFetch(url, {
+      force: retryCount > 0,
+      ttlMs: STANDINGS_TTL_MS,
+      swr: retryCount === 0,
+      onRevalidate: (fresh) => {
+        if (!isMounted) return;
+        const norm = normalizeStandingsPayload(fresh);
+        if (!norm) return;
+        setDataByLeague((prev) => ({ ...prev, [activeLeague]: norm }));
+        setCached(cacheKey, norm);
+      },
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();
       })
       .then((data) => {
         if (!isMounted) return;
-        if (!data || typeof data !== 'object' || data.error) {
+        const normalized = normalizeStandingsPayload(data);
+        if (!normalized) {
           throw new Error(data?.error || 'Failed to load league standings');
         }
-        const normalized = {
-          league: data.league || null,
-          zones: Array.isArray(data.zones) ? data.zones : [],
-          standings: Array.isArray(data.standings)
-            ? data.standings
-            : (Array.isArray(data) ? data : []),
-          dataSource: data.dataSource || null,
-          season: data.season || data.league?.season || null,
-        };
         setDataByLeague((prev) => ({ ...prev, [activeLeague]: normalized }));
         setErrorByLeague((prev) => ({ ...prev, [activeLeague]: null }));
         setCached(cacheKey, normalized);
@@ -154,8 +173,7 @@ function FootballDomestic() {
     };
   }, [activeLeague, retryCount]);
 
-  const cachedForLeague = getCached(getCacheKey(activeLeague), STANDINGS_CACHE_TTL_MS);
-  const currentData = dataByLeague[activeLeague] ?? cachedForLeague?.data ?? null;
+  const currentData = dataByLeague[activeLeague] ?? readInitialStandings(activeLeague) ?? null;
   const error = errorByLeague[activeLeague] || null;
   const loading = loadingLeague === activeLeague || (!currentData && !error);
 

@@ -92,12 +92,51 @@
   width: 14px;
 }
 
+@media (max-width: 640px) {
+  .mini-standings-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mini-standings-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+  }
+
+  .mini-standings-table {
+    min-width: 260px;
+  }
+}
+
 @media (max-width: 480px) {
   .mini-standings-card {
     padding: 14px;
   }
+
+  .mini-standings-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .mini-conf-btn {
-    min-height: 34px;
-    padding: 4px 10px;
+    min-height: 40px;
+    padding: 6px 12px;
+  }
+
+  .mini-standings-table {
+    font-size: 0.72rem;
+  }
+
+  .mini-standings-table th,
+  .mini-standings-table td {
+    padding: 7px 4px;
+  }
+
+  .mini-standings-team-cell {
+    min-width: 0;
+    white-space: nowrap;
+    padding: 3px 0;
   }
 }

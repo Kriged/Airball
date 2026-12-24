@@ -539,7 +539,7 @@ function FootballLineups({
             onClick={() => setActiveSide('home')}
           >
             <FootballCrest abbr={homeAbbr} name={homeName} color={homeColor} size="sm" />
-            <span>{homeName}</span>
+            <span className="fb-lineup-toggle-name">{homeName}</span>
           </button>
           <button
             type="button"
@@ -549,7 +549,7 @@ function FootballLineups({
             onClick={() => setActiveSide('away')}
           >
             <FootballCrest abbr={awayAbbr} name={awayName} color={awayColor} size="sm" />
-            <span>{awayName}</span>
+            <span className="fb-lineup-toggle-name">{awayName}</span>
           </button>
         </div>
       </div>

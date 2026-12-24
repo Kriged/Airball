@@ -792,6 +792,13 @@
   margin-bottom: 24px;
 }
 
+.ufc-advantages-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 12px;
+}
+
 .ufc-advantage-list {
   display: flex;
   flex-wrap: wrap;
@@ -1028,8 +1035,201 @@
   background: var(--ufc-canvas);
   color: var(--ufc-text);
   min-height: calc(100vh - var(--nav-height, 68px));
-  padding-top: 16px;
-  padding-bottom: 56px;
+  padding-top: 0;
+  padding-bottom: 40px;
+}
+
+/* Family Header & Scoreboard Bar alignment (mirrors NBA/NFL/Football) */
+.ufc-family-top {
+  display: flex;
+  flex-direction: column;
+}
+
+.ufc-scoreboard-bar {
+  background: var(--theme-bg-deep);
+  border-bottom: 1px solid var(--theme-border);
+  padding: 12px 0 14px;
+}
+
+.ufc-scoreboard-label {
+  font-weight: 800;
+  color: var(--theme-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.72rem;
+}
+
+.ufc-scoreboard-hint {
+  color: var(--theme-text-muted);
+  font-size: 0.7rem;
+}
+
+/* Right-rail Fight Center Sidebar (matches MiniStandings / TopPerformers) */
+.ufc-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ufc-sidebar-card {
+  border-radius: var(--radius-lg, 14px);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ufc-sidebar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.ufc-sidebar-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--theme-text-strong);
+  margin: 0;
+}
+
+.ufc-sidebar-sub {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--theme-text-muted);
+  margin-top: 2px;
+}
+
+.ufc-sidebar-link {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--theme-text-strong);
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-sm, 6px);
+  padding: 3px 8px;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.ufc-sidebar-link:hover {
+  border-color: var(--theme-accent);
+  background: var(--theme-hover);
+}
+
+.ufc-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ufc-sidebar-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid transparent;
+  text-align: left;
+  color: var(--theme-text);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.ufc-sidebar-row:hover {
+  background: var(--theme-hover);
+  border-color: var(--theme-border);
+}
+
+.ufc-sidebar-row.is-active {
+  background: var(--theme-card-elevated);
+  border-color: var(--theme-accent);
+}
+
+.ufc-sidebar-rank {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: var(--radius-sm, 6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--theme-text-secondary);
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
+}
+
+.ufc-sidebar-rank.is-top {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: #ffffff;
+}
+
+.ufc-sidebar-date {
+  flex: 0 0 46px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--theme-text-secondary);
+  background: var(--theme-card-elevated);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-sm, 6px);
+  padding: 3px 4px;
+  text-align: center;
+}
+
+.ufc-sidebar-date.is-live {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: #ffffff;
+}
+
+.ufc-sidebar-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ufc-sidebar-row-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--theme-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ufc-sidebar-row-meta {
+  font-size: 0.68rem;
+  color: var(--theme-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ufc-sidebar-champ-dot {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: var(--theme-accent);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.ufc-sidebar-empty {
+  font-size: 0.76rem;
+  color: var(--theme-text-muted);
+  padding: 8px 2px;
 }
 
 .ufc-center-container {
@@ -2857,5 +3057,854 @@
 
   .ufc-rankings-row-compare {
     display: none;
+  }
+}
+
+/* =====================================================================
+   UFC MOBILE RESPONSIVE OVERHAUL (strictly <= 768px — desktop untouched)
+   Targets: 768px, 640px, 480px, 390px, 360px
+   ===================================================================== */
+
+@media (max-width: 768px) {
+  /* Prevent grid children from pushing page width beyond viewport */
+  .ufc-center-page .match-center-main {
+    padding: 14px 0 32px;
+  }
+
+  .ufc-center-page .match-center-grid {
+    gap: 16px;
+  }
+
+  .ufc-center-page .match-center-grid > *,
+  .ufc-center-page .match-center-left,
+  .ufc-center-page .match-center-right,
+  .ufc-sidebar,
+  .ufc-sidebar-card,
+  .ufc-center-card-shell,
+  .ufc-compare-container,
+  .ufc-compare-header,
+  .ufc-compare-header > *,
+  .ufc-compare-selectors > *,
+  .ufc-leaderboard-card,
+  .ufc-advantages-box,
+  .ufc-rankings-shell,
+  .ufc-rankings-panel {
+    min-width: 0;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form selects & ensure 44px tap targets */
+  .ufc-select {
+    font-size: 16px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  /* Sub-nav controls above Fight Calendar */
+  .ufc-subnav .court-subnav-inner {
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 12px;
+    padding-block: 2px;
+  }
+
+  .ufc-subnav .date-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ufc-center-next-pill {
+    min-height: 36px;
+    padding: 6px 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Smooth touch-swiping Fight Calendar date strip (no clipping) */
+  .ufc-scoreboard-bar {
+    padding: 10px 0 12px;
+  }
+
+  .ufc-center-strip-row {
+    gap: 6px;
+  }
+
+  .ufc-center-nav-btn {
+    width: 36px;
+    height: 40px;
+    min-width: 36px;
+    min-height: 40px;
+  }
+
+  .ufc-center-strip-track {
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 8px;
+    padding: 4px 2px;
+    gap: 6px;
+  }
+
+  .ufc-center-date-chip {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.78rem;
+    scroll-snap-align: center;
+  }
+
+  .ufc-center-chip-skeleton {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 40px;
+  }
+
+  /* Fight card polish on touch devices */
+  .ufc-center-bout-btn:hover {
+    transform: none;
+  }
+
+  .ufc-center-bout-btn:active {
+    background: var(--theme-hover);
+  }
+
+  .ufc-center-event-heading {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ufc-center-event-title {
+    overflow-wrap: break-word;
+  }
+
+  .ufc-center-meta-item {
+    min-width: 0;
+    align-items: flex-start;
+  }
+
+  .ufc-center-meta-item svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .ufc-center-skel-line.lg,
+  .ufc-center-skel-line.sm {
+    max-width: 100%;
+  }
+
+  .ufc-center-bout-meta {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .ufc-center-compare-hint {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Sidebar touch targets */
+  .ufc-sidebar-head {
+    align-items: center;
+  }
+
+  .ufc-sidebar-head > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .ufc-sidebar-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+  }
+
+  .ufc-sidebar-row {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+
+  .ufc-sidebar-date {
+    flex: 0 0 auto;
+    min-width: 52px;
+    padding: 4px 6px;
+    white-space: nowrap;
+  }
+
+  /* Matchup Modal: fit cleanly in 100dvh with 44px close button */
+  .ufc-center-modal-backdrop {
+    padding: 12px;
+    padding-top: max(12px, env(safe-area-inset-top, 12px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  }
+
+  .ufc-center-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .ufc-center-modal-topbar {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .ufc-center-modal-context {
+    min-width: 0;
+    flex: 1;
+    gap: 4px 6px;
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+
+  .ufc-center-modal-ev {
+    overflow-wrap: break-word;
+  }
+
+  .ufc-center-modal-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .ufc-center-modal-fighters {
+    flex-shrink: 0;
+  }
+
+  .ufc-center-modal-body {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Rankings: smooth horizontal weight-class strip + comfortable taps */
+  .ufc-rankings-gender-btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: 0.82rem;
+  }
+
+  .ufc-weight-switcher {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 8px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    gap: 6px;
+    padding: 4px;
+  }
+
+  .ufc-weight-switcher::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ufc-weight-pill-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: center;
+    min-height: 38px;
+    padding: 8px 14px;
+    font-size: 0.78rem;
+  }
+
+  .ufc-rankings-row-compare {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  /* Compare featured strip tap targets & smooth scrolling */
+  .ufc-compare-featured-label {
+    display: block;
+    margin-bottom: 6px;
+    margin-right: 0 !important;
+  }
+
+  .ufc-compare-featured {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    max-width: 100%;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 8px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 4px 2px 6px;
+    gap: 8px;
+  }
+
+  .ufc-compare-featured::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ufc-compare-featured .filter-tab,
+  .ufc-compare-featured .ufc-center-next-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 14px !important;
+    font-size: 0.8rem !important;
+  }
+
+  .ufc-compare-selector-field {
+    min-width: 0;
+  }
+}
+
+/* Fix stacked fight-card & modal header alignment matching existing 720px stack */
+@media (max-width: 720px) {
+  .ufc-center-fighter {
+    width: 100%;
+  }
+
+  .ufc-center-fighter-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ufc-center-fighter-name-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .ufc-center-fighter-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  /* Fix reversed flex main-axis: with row-reverse, flex-end aligns LEFT with record */
+  .ufc-center-fighter.is-right .ufc-center-fighter-name-row {
+    justify-content: flex-end;
+    flex-direction: row-reverse;
+  }
+
+  .ufc-center-bout-center {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 0;
+  }
+
+  .ufc-center-outcome {
+    min-width: 0;
+    max-width: calc(100% - 56px);
+    text-align: right;
+  }
+
+  .ufc-center-outcome-sched {
+    max-width: none;
+    white-space: normal;
+  }
+
+  /* Compact stacked fighters header inside modal so Tale of the Tape has room */
+  .ufc-center-modal-fighters {
+    gap: 6px;
+    padding: 10px 14px;
+  }
+
+  .ufc-center-modal-avatar,
+  .ufc-center-modal-avatar-fallback {
+    width: 48px;
+    height: 48px;
+  }
+
+  .ufc-center-modal-corner.is-blue .ufc-center-modal-name-row {
+    justify-content: flex-start;
+  }
+
+  .ufc-center-modal-vs-col {
+    justify-content: flex-start;
+    padding-left: 12px;
+  }
+
+  .ufc-center-modal-vs {
+    padding: 2px 8px;
+    font-size: 0.65rem;
+  }
+
+  .ufc-center-modal-fname {
+    font-size: 1rem;
+    overflow-wrap: break-word;
+  }
+
+  .ufc-center-last5-title {
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Stack calendar bar header so label & hint never collide */
+  .ufc-scoreboard-bar .scoreboard-bar-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
+  }
+
+  .ufc-scoreboard-hint {
+    font-size: 0.68rem;
+    line-height: 1.3;
+  }
+
+  /* Legacy UFC event header/footer wrapping */
+  .ufc-event-header,
+  .ufc-event-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ufc-leader-info,
+  .ufc-ranking-name {
+    min-width: 0;
+  }
+
+  /* Compare page: fix swap button targeting (button, not div) */
+  .ufc-compare-selectors .ufc-compare-selector-field {
+    width: 100%;
+  }
+
+  .ufc-compare-swap-btn {
+    align-self: center;
+    margin-top: 0;
+    width: 44px;
+    height: 44px;
+    transform: rotate(90deg);
+  }
+
+  .ufc-compare-swap-btn:hover {
+    transform: rotate(90deg);
+  }
+
+  /* Compare page: readable 2-row header with fighter names below label */
+  .ufc-compare-stats-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: end;
+  }
+
+  .ufc-compare-stats-title > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+    font-size: 0.68rem !important;
+    letter-spacing: 0.06em;
+  }
+
+  .ufc-compare-stats-title > :nth-child(1) {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+    font-size: 0.84rem;
+    overflow-wrap: break-word;
+  }
+
+  .ufc-compare-stats-title > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    font-size: 0.84rem;
+    overflow-wrap: break-word;
+  }
+
+  /* Compare page: restore dual visual comparison bars as crisp 2-row grid */
+  .ufc-stat-comparison-row {
+    grid-template-columns: minmax(48px, auto) minmax(0, 1fr) minmax(0, 1fr) minmax(48px, auto);
+    gap: 6px 8px;
+    padding: 10px 0;
+  }
+
+  .ufc-stat-comparison-row > :nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+    text-align: left !important;
+    font-size: 0.84rem;
+  }
+
+  .ufc-stat-comparison-row > :nth-child(3) {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    text-align: center;
+    min-width: 0;
+    font-size: 0.72rem !important;
+    line-height: 1.2;
+  }
+
+  .ufc-stat-comparison-row > :nth-child(5) {
+    grid-column: 4;
+    grid-row: 1;
+    text-align: right !important;
+    font-size: 0.84rem;
+  }
+
+  .ufc-stat-comparison-row > :nth-child(2) {
+    display: block;
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .ufc-stat-comparison-row > :nth-child(4) {
+    display: block;
+    grid-column: 3 / 5;
+    grid-row: 2;
+  }
+
+  .ufc-compare-physical-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .ufc-compare-physical-grid .ufc-stat-box {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  /* Rankings rows: wrap names cleanly instead of clipping with nicknames */
+  .ufc-rankings-row {
+    min-height: 44px;
+    padding: 10px 4px;
+    gap: 6px;
+  }
+
+  .ufc-rankings-row-main {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .ufc-rankings-fighter-link,
+  .ufc-rankings-fighter-name {
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+    max-width: 100%;
+  }
+
+  .ufc-rankings-row-nick {
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+
+  .ufc-rankings-row-right {
+    flex-shrink: 0;
+  }
+
+  .ufc-rankings-panel-header > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .ufc-rankings-count-pill {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Full-width smooth swipe calendar strip on phones */
+  .ufc-center-nav-btn {
+    display: none;
+  }
+
+  .ufc-center-date-chip {
+    min-height: 42px;
+    padding: 8px 13px;
+  }
+
+  .ufc-center-event-banner {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .ufc-center-event-submeta {
+    gap: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .ufc-center-bout-btn {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .ufc-center-bout-top {
+    gap: 6px 8px;
+  }
+
+  .ufc-center-compare-hint {
+    font-size: 0.68rem;
+  }
+
+  .ufc-sidebar-card {
+    padding: 14px;
+  }
+
+  /* Near-full-viewport mobile sheet modal */
+  .ufc-center-modal-backdrop {
+    padding: 6px;
+    padding-top: max(6px, env(safe-area-inset-top, 6px));
+    padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
+  }
+
+  .ufc-center-modal {
+    border-radius: 14px;
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+
+  .ufc-center-modal-body {
+    padding: 12px 12px calc(22px + env(safe-area-inset-bottom, 0px));
+    gap: 18px;
+  }
+
+  .ufc-center-tape-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .ufc-center-legend {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .ufc-center-tape-table {
+    padding: 4px 10px;
+  }
+
+  .ufc-center-tape-row {
+    grid-template-columns: minmax(52px, 72px) minmax(0, 1fr) minmax(52px, 72px);
+    gap: 8px;
+    padding: 8px 0;
+  }
+
+  .ufc-center-tape-val {
+    font-size: 0.74rem;
+    overflow-wrap: break-word;
+  }
+
+  .ufc-center-tape-label {
+    font-size: 0.66rem;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  /* Last 5 Fights: spacious 2-row card layout so opponent/method/event never squish */
+  .ufc-center-last5-col {
+    padding: 10px;
+  }
+
+  .ufc-center-last5-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 10px;
+    padding: 8px;
+  }
+
+  .ufc-center-res-pill {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .ufc-center-last5-main {
+    grid-column: 2;
+  }
+
+  .ufc-center-last5-opp {
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+  }
+
+  .ufc-center-last5-sub {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .ufc-center-last5-meta {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    max-width: 100%;
+    text-align: left;
+    flex-wrap: wrap;
+  }
+
+  /* Compare page compact polish */
+  .ufc-compare-container {
+    gap: 16px;
+  }
+
+  .ufc-compare-fighter-card {
+    padding: 14px;
+  }
+
+  .ufc-compare-avatar,
+  .ufc-compare-avatar-fallback {
+    width: 64px !important;
+    height: 64px !important;
+    font-size: 1.6rem !important;
+  }
+
+  .ufc-compare-vs-badge {
+    width: 38px;
+    height: 38px;
+    font-size: 0.78rem;
+  }
+
+  .ufc-advantages-box,
+  .ufc-leaderboard-card {
+    padding: 14px;
+  }
+
+  .ufc-advantage-tag {
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+
+  /* Rankings mobile polish */
+  .ufc-rankings-controls {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .ufc-rankings-controls .ufc-center-range-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ufc-rankings-meta-pills {
+    gap: 6px;
+  }
+
+  .ufc-rankings-meta-pill {
+    font-size: 0.65rem;
+    padding: 3px 8px;
+  }
+
+  .ufc-rankings-panel {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .ufc-rankings-avatar.is-lg {
+    width: 56px;
+    height: 56px;
+  }
+
+  .ufc-rankings-spotlight-info {
+    min-width: 0;
+  }
+
+  .ufc-rankings-compare-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 14px;
+  }
+
+  .ufc-rankings-row {
+    grid-template-columns: 26px 36px minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+
+  .ufc-rankings-trend {
+    font-size: 0.62rem;
+    padding: 2px 3px;
+  }
+}
+
+@media (max-width: 420px) {
+  .ufc-compare-physical-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .ufc-subnav .date-btn,
+  .ufc-center-next-pill {
+    padding: 6px 10px;
+    font-size: 0.72rem;
+  }
+
+  .ufc-center-modal-avatar,
+  .ufc-center-modal-avatar-fallback {
+    width: 42px;
+    height: 42px;
+  }
+
+  .ufc-center-tape-row {
+    grid-template-columns: minmax(48px, 66px) minmax(0, 1fr) minmax(48px, 66px);
+    gap: 6px;
+  }
+
+  .ufc-stat-box-num,
+  .ufc-overview-val {
+    font-size: 1.15rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .ufc-center-date-chip {
+    padding: 8px 11px;
+    font-size: 0.75rem;
+  }
+
+  .ufc-center-bout-btn {
+    padding: 11px 12px;
+  }
+
+  .ufc-center-tape-val {
+    font-size: 0.7rem;
+  }
+
+  .ufc-center-tape-label {
+    font-size: 0.62rem;
+  }
+
+  .ufc-rankings-panel {
+    padding: 10px;
+  }
+
+  .ufc-rankings-rank {
+    font-size: 0.72rem;
+  }
+
+  .ufc-rankings-fighter-link,
+  .ufc-rankings-fighter-name {
+    font-size: 0.8rem;
+  }
+
+  .ufc-rankings-row-record {
+    font-size: 0.68rem;
   }
 }

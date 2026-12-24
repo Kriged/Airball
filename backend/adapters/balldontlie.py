@@ -4,6 +4,7 @@ Integrates the BallDontLie v1 API for NBA statistics, player directory, bio data
 Includes robust caching, rate-limit (429) resilience, and offline fallbacks.
 API Documentation: https://docs.balldontlie.io
 """
+import datetime
 import os
 import threading
 import time
@@ -75,6 +76,60 @@ FALLBACK_PLAYERS = [
 _MEMORY_CACHE = {}
 _MEMORY_CACHE_LOCK = threading.Lock()
 
+# Thread-safe sliding-window limiter capped at 25 req/min (under 30 req/min free tier)
+_BDL_RPM_LIMIT = 25
+_BDL_REQUEST_TIMESTAMPS = []
+_BDL_RATE_LOCK = threading.Lock()
+
+
+def _acquire_bdl_slot():
+    now = time.time()
+    cutoff = now - 60.0
+    with _BDL_RATE_LOCK:
+        while _BDL_REQUEST_TIMESTAMPS and _BDL_REQUEST_TIMESTAMPS[0] <= cutoff:
+            _BDL_REQUEST_TIMESTAMPS.pop(0)
+        if len(_BDL_REQUEST_TIMESTAMPS) >= _BDL_RPM_LIMIT:
+            return False
+        _BDL_REQUEST_TIMESTAMPS.append(now)
+        return True
+
+
+def _is_bdl_fallback_payload(payload):
+    if not isinstance(payload, dict):
+        return True
+    meta = payload.get('meta')
+    if isinstance(meta, dict) and meta.get('fallback'):
+        return True
+    return bool(payload.get('error') or payload.get('unconfigured') or payload.get('rate_limited'))
+
+
+def _resolve_bdl_game_ttls(game):
+    if not isinstance(game, dict):
+        return 0, 0
+    status = str(game.get('status', '')).upper()
+    if status == 'FINAL':
+        return 604800, 2592000  # 7d soft / 30d hard
+    if status == 'LIVE':
+        return 20, 600
+    return 300, 1800
+
+
+def _resolve_bdl_games_ttls(result, dates=None):
+    if not isinstance(result, dict) or _is_bdl_fallback_payload(result):
+        return 0, 0
+    games = result.get('data') or []
+    if not games:
+        return 0, 0
+    statuses = {str(g.get('status', '')).upper() for g in games if isinstance(g, dict)}
+    if 'LIVE' in statuses:
+        return 20, 600
+    if statuses == {'FINAL'}:
+        today_iso = datetime.date.today().isoformat()
+        if dates and all(isinstance(d, str) and d[:10] < today_iso for d in dates):
+            return 86400, 604800
+        return 3600, 86400
+    return 60, 1800
+
 
 def _request_headers():
     headers = {"Accept": "application/json"}
@@ -94,6 +149,22 @@ def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):
         if cached and now < cached[1]:
             return cached[0]
 
+    # Never waste HTTP calls or open circuit-breaker cooldowns when key is missing.
+    if not get_api_key():
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
+        return {"data": [], "meta": {"fallback": True}, "unconfigured": True}
+
+    if not _acquire_bdl_slot():
+        print(f"[BDL] Local rate limiter hit ({_BDL_RPM_LIMIT} req/min) for {endpoint}. Serving cached/fallback.")
+        with _MEMORY_CACHE_LOCK:
+            cached = _MEMORY_CACHE.get(cache_key)
+            if cached:
+                return cached[0]
+        return {"data": [], "meta": {"fallback": True}, "rate_limited": True}
+
     url = f"{BDL_BASE}/{endpoint.lstrip('/')}"
     headers = _request_headers()
 
@@ -103,8 +174,9 @@ def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):
             params=params, timeout=timeout,
         )
         res_json = response.json()
-        with _MEMORY_CACHE_LOCK:
-            _MEMORY_CACHE[cache_key] = (res_json, now + 300)
+        if isinstance(res_json, dict) and not res_json.get("error"):
+            with _MEMORY_CACHE_LOCK:
+                _MEMORY_CACHE[cache_key] = (res_json, now + 300)
         return res_json
     except (ProviderUnavailableError, requests.exceptions.RequestException, ValueError) as e:
         print(f"[BDL] Request error for {endpoint}: {e}")
@@ -112,7 +184,7 @@ def fetch_bdl(endpoint, params=None, timeout=(2.0, 3.0)):
             cached = _MEMORY_CACHE.get(cache_key)
             if cached:
                 return cached[0]
-        return {"data": [], "meta": {}, "error": str(e)}
+        return {"data": [], "meta": {"fallback": True}, "error": str(e)}
 
 
 def format_player(raw_p):
@@ -162,6 +234,13 @@ def get_players(search=None, cursor=None, per_page=25, team_ids=None):
     search_words = []
     if search:
         search = search.strip()
+        if len(search) < 2:
+            q = search.lower()
+            matching = [
+                format_player(fp) for fp in FALLBACK_PLAYERS
+                if not q or q in f"{fp['first_name']} {fp['last_name']}".lower()
+            ]
+            return {'data': matching, 'meta': {'fallback': True, 'min_query_length': 2}}
         search_words = search.lower().split()
         if len(search_words) > 1:
             params['search'] = search_words[-1]
@@ -174,8 +253,9 @@ def get_players(search=None, cursor=None, per_page=25, team_ids=None):
             params.setdefault('team_ids[]', []).append(tid)
 
     raw = fetch_bdl('players', params=params)
+    is_fallback = _is_bdl_fallback_payload(raw)
     data = raw.get('data', [])
-    meta = raw.get('meta', {})
+    meta = dict(raw.get('meta') or {})
 
     # If rate limited or empty search result, check fallback players
     if not data and search:
@@ -185,7 +265,8 @@ def get_players(search=None, cursor=None, per_page=25, team_ids=None):
             if any(w in full for w in search_words):
                 matching_fallback.append(fp)
         if matching_fallback:
-            return {'data': [format_player(p) for p in matching_fallback], 'meta': {}}
+            meta['fallback'] = True
+            return {'data': [format_player(p) for p in matching_fallback], 'meta': meta}
 
     formatted = [format_player(p) for p in data]
 
@@ -200,6 +281,8 @@ def get_players(search=None, cursor=None, per_page=25, team_ids=None):
             try:
                 params['search'] = search_words[0]
                 raw2 = fetch_bdl('players', params=params)
+                if _is_bdl_fallback_payload(raw2):
+                    is_fallback = True
                 for p in raw2.get('data', []):
                     fp = format_player(p)
                     if all(w in fp['name'].lower() for w in search_words):
@@ -211,6 +294,10 @@ def get_players(search=None, cursor=None, per_page=25, team_ids=None):
     # If still empty on initial list, provide fallback players
     if not formatted and not search:
         formatted = [format_player(p) for p in FALLBACK_PLAYERS]
+        is_fallback = True
+
+    if is_fallback:
+        meta['fallback'] = True
 
     return {
         'data': formatted,
@@ -301,7 +388,9 @@ def get_games(dates=None, seasons=None, team_ids=None, cursor=None, per_page=25)
 
     raw = fetch_bdl('games', params=params)
     data = raw.get('data', [])
-    meta = raw.get('meta', {})
+    meta = dict(raw.get('meta') or {})
+    if _is_bdl_fallback_payload(raw):
+        meta['fallback'] = True
 
     return {
         'data': [format_game(g) for g in data],
@@ -331,7 +420,7 @@ def get_teams():
 def get_api_status():
     """Verify BallDontLie API key status and return diagnostic info."""
     is_configured = bool(get_api_key())
-    teams = get_teams()
+    teams_count = len(get_teams()) if is_configured else len(FALLBACK_TEAMS)
     return {
         'status': 'active',
         'provider': 'BallDontLie',
@@ -340,7 +429,7 @@ def get_api_status():
         'api_key': '***configured***' if is_configured else 'unconfigured',
         'tier': 'free',
         'rate_limit': '30 req/min',
-        'teams_available': len(teams),
+        'teams_available': teams_count,
         'supported_endpoints': [
             '/api/nba/balldontlie/players',
             '/api/nba/balldontlie/players/<id>',
@@ -362,22 +451,27 @@ def register_routes(app, cache):
 
     @app.route('/api/nba/balldontlie/players')
     def bdl_players():
-        search = request.args.get('search') or request.args.get('q')
+        raw_search = request.args.get('search') or request.args.get('q')
+        cleaned_search = raw_search.strip().lower() if raw_search else ''
         cursor = request.args.get('cursor')
         per_page = request.args.get('per_page', default=25, type=int)
 
-        cache_key = f"bdl:players_{search or 'all'}_{cursor or 0}_{per_page}"
+        if raw_search is not None and len(cleaned_search) < 2:
+            return jsonify(get_players(search=cleaned_search, cursor=cursor, per_page=per_page))
+
+        cache_key = f"bdl:players_{cleaned_search or 'all'}_{cursor or 0}_{per_page}"
         cached = cache.get(cache_key)
         if cached is not None:
             return jsonify(cached)
 
         try:
-            result = get_players(search=search, cursor=cursor, per_page=per_page)
-            cache.set(cache_key, result, ttl=300, swr_ttl=86400)
+            result = get_players(search=cleaned_search or None, cursor=cursor, per_page=per_page)
+            if not _is_bdl_fallback_payload(result):
+                cache.set(cache_key, result, ttl=300, swr_ttl=86400)
             return jsonify(result)
         except Exception as e:
             print("[BDL] Error fetching players:", e)
-            return jsonify({'data': [format_player(p) for p in FALLBACK_PLAYERS], 'meta': {}})
+            return jsonify({'data': [format_player(p) for p in FALLBACK_PLAYERS], 'meta': {'fallback': True}})
 
     @app.route('/api/nba/balldontlie/players/<int:player_id>')
     def bdl_player_detail(player_id):
@@ -404,30 +498,41 @@ def register_routes(app, cache):
         per_page = request.args.get('per_page', default=25, type=int)
 
         cache_key = f"bdl:games_{dates}_{seasons}_{cursor}_{per_page}"
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
+
+        def _fetch_games():
+            res = get_games(dates=dates, seasons=seasons, cursor=cursor, per_page=per_page)
+            if _is_bdl_fallback_payload(res):
+                return None
+            return res
 
         try:
-            result = get_games(dates=dates, seasons=seasons, cursor=cursor, per_page=per_page)
-            cache.set(cache_key, result, ttl=60, swr_ttl=1800)
+            result = cache.get_with_swr(
+                cache_key,
+                _fetch_games,
+                ttl=60,
+                swr_ttl=1800,
+                ttl_resolver=lambda val: _resolve_bdl_games_ttls(val, dates=dates),
+            )
+            if result is None:
+                return jsonify({'data': [], 'meta': {'fallback': True}})
             return jsonify(result)
         except Exception as e:
             print("[BDL] Error fetching games:", e)
-            return jsonify({'data': [], 'meta': {}})
+            return jsonify({'data': [], 'meta': {'fallback': True}})
 
     @app.route('/api/nba/balldontlie/games/<int:game_id>')
     def bdl_game_detail(game_id):
         cache_key = f"bdl:game_{game_id}"
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return jsonify(cached)
-
         try:
-            game = get_game_by_id(game_id)
+            game = cache.get_with_swr(
+                cache_key,
+                lambda: get_game_by_id(game_id),
+                ttl=30,
+                swr_ttl=1800,
+                ttl_resolver=_resolve_bdl_game_ttls,
+            )
             if not game:
                 return jsonify({'error': 'Game not found'}), 404
-            cache.set(cache_key, game, ttl=30, swr_ttl=1800)
             return jsonify(game)
         except Exception as e:
             print(f"[BDL] Error fetching game {game_id}:", e)

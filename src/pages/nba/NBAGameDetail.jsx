@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { cachedResponseFetch, getCached } from '../../utils/cache';
+import {
+  cachedResponseFetch,
+  getCached,
+  peekCachedFetch,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  UPCOMING_TTL_MS,
+  FINAL_TTL_MS,
+} from '../../utils/cache';
 import ScorebugHero from '../../components/ScorebugHero';
 import ShotChart from '../../components/ShotChart';
 import Lineups from '../../components/Lineups';
@@ -8,6 +16,7 @@ import FourFactors from '../../components/FourFactors';
 import PlayerModal from '../../components/PlayerModal';
 import LoadingState from '../../components/LoadingState';
 import { useTeamLogos } from '../../utils/useTeamLogos';
+import { useTimezone } from '../../context/useTimezone';
 import {
   useLiveRatings,
   RatingBadge,
@@ -16,86 +25,161 @@ import {
 } from '../../features/ratings';
 import './GameDetail.css';
 
+function findGameInMemoryCaches(gameId, timezone) {
+  const keys = [
+    'games_list',
+    `today_games_TODAY_${timezone}`,
+    `today_games_YESTERDAY_${timezone}`,
+    `today_games_TOMORROW_${timezone}`,
+    'today_games',
+  ];
+  for (const key of keys) {
+    const cached = getCached(key, FINAL_TTL_MS);
+    const found = Array.isArray(cached?.data)
+      ? cached.data.find((g) => String(g.id) === String(gameId))
+      : null;
+    if (found) return found;
+  }
+  return null;
+}
+
+function getGameTtl(status) {
+  const upper = String(status || '').toUpperCase();
+  if (isFinalStatus(upper)) return FINAL_TTL_MS;
+  if (upper === 'LIVE' || upper === 'HALFTIME' || upper === 'IN_PROGRESS') return LIVE_TTL_MS;
+  return UPCOMING_TTL_MS;
+}
+
 function GameDetail() {
   const { gameId } = useParams();
-  const [game, setGame] = useState(null);
-  const [boxScore, setBoxScore] = useState({ home: [], away: [] });
-  const [playByPlay, setPlayByPlay] = useState([]);
-  const [shots, setShots] = useState([]);
+  return <GameDetailContent key={gameId} gameId={gameId} />;
+}
+
+function GameDetailContent({ gameId }) {
+  const { timezone } = useTimezone();
+  const [game, setGame] = useState(
+    () => peekCachedFetch(`/api/games/${gameId}`) || findGameInMemoryCaches(gameId, timezone)
+  );
+  const [boxScore, setBoxScore] = useState(() => {
+    const cached = peekCachedFetch(`/api/games/${gameId}/boxscore`);
+    return cached && typeof cached === 'object' ? cached : { home: [], away: [] };
+  });
+  const [playByPlay, setPlayByPlay] = useState(() => {
+    const cached = peekCachedFetch(`/api/games/${gameId}/playbyplay`);
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [shots, setShots] = useState(() => {
+    const cached = peekCachedFetch(`/api/games/${gameId}/shots`);
+    return Array.isArray(cached) ? cached : [];
+  });
   const [activeTab, setActiveTab] = useState('tabBoxScore');
   const [boxScoreTeam, setBoxScoreTeam] = useState('away');
   const [pbpFilter, setPbpFilter] = useState('ALL');
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [playerModalTeam, setPlayerModalTeam] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !(peekCachedFetch(`/api/games/${gameId}`) || findGameInMemoryCaches(gameId, timezone))
+  );
   const [error, setError] = useState(null);
 
   const teamLogos = useTeamLogos('nba');
+  const gameStatusUpper = String(game?.status || '').toUpperCase();
   const { ratings: liveRatings, lastDeltas } = useLiveRatings(gameId, {
     sport: 'nba',
-    isLive: game?.status === 'LIVE',
-    enabled: Boolean(gameId),
+    isLive: gameStatusUpper === 'LIVE',
+    isFinal: isFinalStatus(gameStatusUpper),
+    enabled: Boolean(gameId && gameStatusUpper !== 'UPCOMING'),
   });
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
+    const seededGame = peekCachedFetch(`/api/games/${gameId}`) || findGameInMemoryCaches(gameId, timezone);
+    const knownStatus = String(seededGame?.status || '').toUpperCase();
+    const initialTtl = getGameTtl(knownStatus);
 
     const fetchGamePromise = async () => {
       try {
-        const res = await cachedResponseFetch(`/api/games/${gameId}`, { force: true });
+        const res = await cachedResponseFetch(`/api/games/${gameId}`, {
+          ttlMs: initialTtl,
+          signal: controller.signal,
+        });
         if (res.ok) return await res.json();
       } catch (err) {
+        if (err?.name === 'AbortError') throw err;
         console.warn('Targeted game fetch failed, falling back:', err);
       }
 
-      const cachedGames = getCached('games_list');
-      const foundInList = cachedGames?.data?.find((g) => String(g.id) === String(gameId));
-      if (foundInList) return foundInList;
+      const foundInCache = findGameInMemoryCaches(gameId, timezone);
+      if (foundInCache) return foundInCache;
 
-      const cachedToday = getCached('today_games');
-      const foundInToday = cachedToday?.data?.find((g) => String(g.id) === String(gameId));
-      if (foundInToday) return foundInToday;
-
-      const listRes = await cachedResponseFetch('/api/games');
+      const listRes = await cachedResponseFetch('/api/games', {
+        ttlMs: LIVE_TTL_MS,
+        signal: controller.signal,
+      });
       if (!listRes.ok) throw new Error(`HTTP error ${listRes.status}`);
       const games = await listRes.json();
-      const found = games.find((g) => String(g.id) === String(gameId));
+      const found = Array.isArray(games) ? games.find((g) => String(g.id) === String(gameId)) : null;
       if (!found) throw new Error('Game not found');
       return found;
     };
 
-    Promise.all([
-      fetchGamePromise(),
-      cachedResponseFetch(`/api/games/${gameId}/boxscore`)
-        .then((res) => (res.ok ? res.json() : { home: [], away: [] }))
-        .catch(() => ({ home: [], away: [] })),
-      cachedResponseFetch(`/api/games/${gameId}/playbyplay`)
-        .then((res) => (res.ok ? res.json() : []))
-        .catch(() => []),
-      cachedResponseFetch(`/api/games/${gameId}/shots`)
-        .then((res) => (res.ok ? res.json() : []))
-        .catch(() => []),
-    ])
-      .then(([foundGame, boxData, pbpData, shotsData]) => {
+    // Update every slice independently so Box Score renders immediately without waiting on shots/pbp
+    fetchGamePromise()
+      .then((foundGame) => {
         if (cancelled) return;
         setGame(foundGame);
-        setBoxScore(boxData || { home: [], away: [] });
-        setPlayByPlay(pbpData || []);
-        setShots(Array.isArray(shotsData) ? shotsData : []);
         setError(null);
         setLoading(false);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || err?.name === 'AbortError') return;
         console.error('Failed to load game details:', err);
         setError(err.message || 'Failed to load game info');
         setLoading(false);
       });
 
+    cachedResponseFetch(`/api/games/${gameId}/boxscore`, {
+      ttlMs: initialTtl,
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((boxData) => {
+        if (!cancelled && boxData && typeof boxData === 'object') {
+          setBoxScore(boxData);
+        }
+      })
+      .catch(() => {});
+
+    cachedResponseFetch(`/api/games/${gameId}/playbyplay`, {
+      ttlMs: initialTtl,
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((pbpData) => {
+        if (!cancelled && Array.isArray(pbpData)) {
+          setPlayByPlay(pbpData);
+        }
+      })
+      .catch(() => {});
+
+    cachedResponseFetch(`/api/games/${gameId}/shots`, {
+      ttlMs: initialTtl,
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((shotsData) => {
+        if (!cancelled && Array.isArray(shotsData)) {
+          setShots(shotsData);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [gameId]);
+  }, [gameId, timezone]);
 
   if (error) {
     return (
@@ -340,7 +424,7 @@ function GameDetail() {
             {playByPlay.length > 0 ? (
               <div className="pbp-view-wrapper">
                 <div className="glass-panel pbp-filters-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="pbp-q-group">
                     <span style={{ color: 'var(--court-text-muted)', fontWeight: 600 }}>Period:</span>
                     {['ALL', '4', '3', '2', '1'].map((q) => (
                       <button

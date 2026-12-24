@@ -393,6 +393,63 @@
   }
 }
 
+@media (max-width: 480px) {
+  .airball-skel-hero {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 8px;
+    padding: 14px 12px;
+  }
+
+  .airball-skel-hero-side {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .airball-skel-avatar.is-lg,
+  .airball-skel-avatar.is-md {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+  }
+
+  .airball-skel-card-strip .airball-skel-strip-card {
+    flex: 0 0 min(210px, 78vw);
+  }
+
+  .airball-skel-table-row {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .airball-skel-team-banner {
+    padding: 14px;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .airball-skel-kpi-grid {
+    gap: 8px;
+  }
+
+  .airball-skel-compare {
+    padding: 14px;
+  }
+
+  .airball-skel-compare-head {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .airball-skel-compare-head > * {
+    min-width: 0;
+  }
+
+  .airball-skel-tape-row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 8px;
+  }
+}
+
 /* --- Explicit Reduced-Motion Overrides (beat index.css 0.01ms collapse) --- */
 @media (prefers-reduced-motion: reduce) {
   .airball-skel,

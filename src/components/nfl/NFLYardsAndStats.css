@@ -496,6 +496,17 @@
   .nfl-ys-season-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .nfl-ys-row-labels {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .nfl-ys-row-name {
+    white-space: normal;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+  }
 }
 
 @media (max-width: 480px) {
@@ -504,16 +515,32 @@
     gap: 14px;
   }
 
+  .nfl-ys-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .nfl-ys-title {
+    font-size: 0.88rem;
+  }
+
+  .nfl-ys-spotlight-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
   .nfl-ys-row-labels {
     gap: 6px;
   }
 
   .nfl-ys-row-name {
-    font-size: 0.7rem;
+    font-size: 0.68rem;
   }
 
   .nfl-ys-row-val {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
 
   .nfl-ys-spotlight-num {
@@ -522,6 +549,31 @@
 
   .nfl-ys-season-card {
     padding: 14px;
+    gap: 12px;
+  }
+
+  .nfl-ys-season-top {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .nfl-ys-season-fullname {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
+
+@media (max-width: 360px) {
+  .nfl-ys-card {
+    padding: 12px;
+  }
+
+  .nfl-ys-row-val {
+    font-size: 0.7rem;
+  }
+
+  .nfl-ys-row-name {
+    font-size: 0.65rem;
   }
 }
 

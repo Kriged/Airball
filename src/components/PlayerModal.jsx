@@ -58,7 +58,7 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
       <div className="glass-panel player-modal-content" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="player-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div className="player-header-identity">
             {player.image ? (
               <img
                 src={player.image}
@@ -310,7 +310,7 @@ function PlayerModal({ player, teamName, sport = 'nba', onClose }) {
         {(player.college || player.draft_year || player.height || player.country || player.weight || player.group) && (
           <div className="player-splits-box" style={{ marginTop: '-4px' }}>
             <span className="player-splits-title">Bio &amp; Specs</span>
-            <div className="player-splits-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <div className="player-splits-grid player-bio-grid">
               <div>
                 <span className="player-split-lbl">Height / Weight</span>
                 <span className="player-split-val" style={{ fontSize: '0.82rem' }}>

@@ -133,8 +133,60 @@
   font-size: 0.78rem;
 }
 
+@media (max-width: 768px) {
+  .nfl-drive-panel {
+    margin-bottom: 20px;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 @media (max-width: 520px) {
-  .nfl-drive-panel { padding: 16px; }
-  .nfl-drive-heading { align-items: center; }
-  .nfl-football-field { min-height: 108px; }
+  .nfl-drive-panel {
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+
+  .nfl-drive-heading {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-bottom: 14px;
+  }
+
+  .nfl-drive-heading > div:first-child {
+    min-width: 0;
+  }
+
+  .nfl-drive-heading h2 {
+    font-size: 1.05rem;
+  }
+
+  .nfl-football-field {
+    min-height: 104px;
+  }
+
+  .nfl-endzone {
+    font-size: 0.68rem;
+  }
+
+  .nfl-yard-label {
+    bottom: 6px;
+    font-size: 0.62rem;
+  }
+
+  .nfl-drive-path {
+    height: 14px;
+  }
+
+  .nfl-drive-ball {
+    font-size: 0.9rem;
+  }
+
+  .nfl-drive-description {
+    font-size: 0.74rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
 }

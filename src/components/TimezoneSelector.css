@@ -217,3 +217,74 @@
   font-size: 0.85rem;
   margin-left: 8px;
 }
+
+@media (max-width: 768px) {
+  .navbar .tz-auto-tag {
+    display: none;
+  }
+
+  .tz-pill-btn {
+    min-height: 40px;
+  }
+
+  .tz-options-list {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tz-option-item {
+    min-height: 44px;
+    gap: 8px;
+  }
+
+  .tz-opt-left {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .tz-opt-left > div {
+    min-width: 0;
+  }
+
+  .tz-opt-name,
+  .tz-opt-region,
+  .tz-opt-meta {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .navbar .tz-pill-btn {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .navbar .tz-dropdown-menu {
+    position: fixed;
+    left: max(12px, var(--safe-area-left));
+    right: max(12px, var(--safe-area-right));
+    bottom: max(12px, var(--safe-area-bottom));
+    top: auto;
+    width: auto;
+    max-width: none;
+    max-height: min(68dvh, calc(100dvh - 24px - var(--safe-area-top) - var(--safe-area-bottom)));
+    z-index: 1100;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+  }
+
+  .tz-options-list {
+    max-height: none;
+    flex: 1;
+  }
+}
+
+@media (max-width: 360px) {
+  .navbar .tz-icon {
+    display: none;
+  }
+
+  .navbar .tz-pill-btn {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+}

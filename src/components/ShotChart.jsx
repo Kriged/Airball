@@ -32,8 +32,10 @@ function ShotChart({ shots = [], homeName = 'Home', awayName = 'Away', homeAbbr 
     const rect = svgRef.current.getBoundingClientRect();
     const scaleX = rect.width / 500;
     const scaleY = rect.height / 470;
+    const rawLeft = shot.x * scaleX + 10;
+    const maxLeft = Math.max(8, rect.width - 172);
     setTooltipPos({
-      left: shot.x * scaleX + 10,
+      left: Math.min(Math.max(8, rawLeft), maxLeft),
       top: Math.max(10, shot.y * scaleY - 35)
     });
     setActiveTooltip(shot);

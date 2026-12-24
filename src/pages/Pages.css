@@ -416,6 +416,26 @@
   border-color: var(--theme-accent-border);
 }
 
+@media (max-width: 768px) {
+  .game-team {
+    min-width: 0;
+  }
+
+  .game-team-name {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .leader-info {
+    min-width: 0;
+  }
+
+  .standings-legend {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}
+
 @media (max-width: 480px) {
   .game-date,
   .game-matchup,
@@ -425,6 +445,10 @@
 
   .game-matchup {
     gap: 8px;
+  }
+
+  .game-matchup.nba-centered-matchup {
+    gap: 10px;
   }
 
   .game-team {
@@ -442,11 +466,33 @@
     font-size: 1.15rem;
   }
 
+  .game-vs {
+    flex-shrink: 0;
+  }
+
+  .game-meta {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .game-arena {
-    max-width: 45%;
+    max-width: 50%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .games-toolbar {
+    gap: 8px;
+  }
+
+  .games-last-updated {
+    white-space: normal;
+  }
+
+  .season-detail {
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
   .standings-legend {
@@ -473,6 +519,88 @@
 
   .leader-bar-wrapper {
     display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .nba-card-team-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .nba-logo-fallback {
+    min-width: 30px;
+    height: 30px;
+    font-size: 0.7rem;
+  }
+}
+
+/* --- 404 Not Found Page --- */
+.not-found-section {
+  padding-top: calc(var(--nav-height) + 72px);
+  padding-bottom: 88px;
+}
+
+.not-found-card {
+  max-width: 580px;
+  margin: 0 auto;
+  padding: 52px 32px;
+  background: var(--court-card);
+  border: 1px solid var(--court-border);
+  border-radius: var(--radius-lg);
+}
+
+.not-found-code {
+  font-family: var(--font-mono);
+  font-size: 3.25rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--text-primary);
+  line-height: 1;
+  margin-bottom: 12px;
+}
+
+.not-found-title {
+  font-size: 1.6rem;
+  margin-bottom: 10px;
+}
+
+.not-found-text {
+  margin-bottom: 28px;
+  color: var(--text-secondary);
+}
+
+.not-found-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .not-found-section {
+    padding-top: 40px;
+    padding-bottom: calc(56px + var(--safe-area-bottom));
+  }
+}
+
+@media (max-width: 480px) {
+  .not-found-card {
+    padding: 32px 18px;
+  }
+
+  .not-found-code {
+    font-size: 2.6rem;
+  }
+
+  .not-found-actions {
+    gap: 8px;
+  }
+
+  .not-found-actions .filter-tab {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 }
 

@@ -63,6 +63,11 @@ EDGE_TTL_RULES = {
     "/football/games/today": (180, 3600),
     "/football/games/": (300, 86400),
     "/football/games": (600, 86400),
+    "/apisports/games": (300, 3600),
+    "/ufc/events": (120, 600),
+    "/ufc/calendar": (300, 1800),
+    "/ufc/matchup": (1800, 86400),
+    "/ufc/fights": (1800, 86400),
     "/games/today": (45, 300),
     "/playbyplay": (15, 120),
     "/boxscore": (20, 120),
@@ -74,7 +79,9 @@ EDGE_TTL_RULES = {
     "/europe": (1800, 86400),
     "/stats/": (1800, 86400),
     "/rankings": (3600, 86400),
+    "/team/": (600, 3600),
     "/teams": (43200, 86400),
+    "/fighter/": (43200, 86400),
     "/fighters": (43200, 86400),
 }
 
@@ -82,7 +89,14 @@ EDGE_TTL_RULES = {
 @app.after_request
 def add_vercel_edge_cache_headers(response):
     """Make successful GET API results shareable by Vercel's Edge CDN."""
+    profile = response.headers.pop("X-Airball-Cache-Profile", None)
     if request.method == "GET" and response.status_code == 200:
+        if profile == "final":
+            response.headers["Cache-Control"] = (
+                "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+            )
+            return response
+
         s_maxage, stale = 120, 600
         for pattern, values in EDGE_TTL_RULES.items():
             if pattern in request.path:

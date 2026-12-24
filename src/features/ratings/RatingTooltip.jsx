@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   formatDelta,
   formatImpact,
@@ -192,7 +193,7 @@ export function RatingTooltip({
       ? `${trimmedName} — Rating Breakdown`
       : 'Rating Breakdown';
 
-  return (
+  const tooltipNode = (
     <div
       ref={tooltipRef}
       id={id}
@@ -324,6 +325,11 @@ export function RatingTooltip({
       )}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(tooltipNode, document.body);
+  }
+  return tooltipNode;
 }
 
 export default RatingTooltip;

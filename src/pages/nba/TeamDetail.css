@@ -482,9 +482,186 @@
   color: var(--theme-text-muted);
 }
 
+.td-state-content {
+  padding-top: calc(var(--nav-height) + 60px);
+}
+
+.td-team-logo {
+  height: 40px;
+  vertical-align: middle;
+  margin-right: 12px;
+}
+
 .td-stat-cell {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+  .td-header {
+    padding-top: 0;
+  }
+
+  .td-state-content {
+    padding-top: 32px;
+  }
+
+  .td-header-content {
+    padding-top: 18px;
+    padding-bottom: 28px;
+  }
+
+  .td-team-info-block {
+    min-width: 0;
+  }
+
+  .td-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+
+  .td-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .td-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 0.8rem;
+    scroll-snap-align: start;
+  }
+
+  .td-sched-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+  }
+
+  .td-sched-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .td-sched-filter {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+  }
+
+  .td-recent-form {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .td-form-pills {
+    flex-wrap: wrap;
+  }
+
+  .td-table-wrapper {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-inline: contain;
+  }
+
+  .td-player-toggle {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .td-stats-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .td-stat-card {
+    min-width: 0;
+  }
+
+  .td-game-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'date date arena arena'
+      'loc opp score result';
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px;
+  }
+
+  .td-game-row:hover {
+    transform: none;
+  }
+
+  .td-game-date {
+    grid-area: date;
+    width: auto;
+    font-size: 0.7rem;
+  }
+
+  .td-game-arena {
+    grid-area: arena;
+    max-width: none;
+    text-align: right;
+    font-size: 0.68rem;
+  }
+
+  .td-game-location {
+    grid-area: loc;
+    width: auto;
+    font-size: 0.74rem;
+  }
+
+  .td-game-opponent {
+    grid-area: opp;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .td-opp-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .td-game-score {
+    grid-area: score;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  .td-game-result {
+    grid-area: result;
+    flex-shrink: 0;
+  }
+
+  .td-table {
+    min-width: 620px;
+    font-size: 0.78rem;
+  }
+
+  .td-table th,
+  .td-table td {
+    padding: 10px 10px;
+    white-space: nowrap;
+  }
+
+  .td-player-bio-drawer {
+    white-space: normal;
+  }
 }
 
 @media (max-width: 480px) {
@@ -499,15 +676,27 @@
   }
 
   .td-team-abbr {
-    font-size: 2.5rem;
+    font-size: 2.3rem;
   }
 
   .td-team-name {
-    font-size: 1.65rem;
+    font-size: 1.5rem;
+    line-height: 1.18;
+    overflow-wrap: break-word;
+  }
+
+  .td-team-logo {
+    height: 30px;
+    margin-right: 8px;
   }
 
   .td-stats-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .td-stat-value {
+    font-size: 1.15rem;
   }
 
   .td-game-opponent {
@@ -518,5 +707,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 390px) {
+  .td-team-identity {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .td-game-row {
+    gap: 5px 8px;
+    padding: 10px;
+  }
+
+  .td-opp-abbr {
+    font-size: 0.72rem;
   }
 }

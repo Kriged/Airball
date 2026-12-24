@@ -2,29 +2,41 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import PageLayout from '../../components/PageLayout';
 import LoadingState from '../../components/LoadingState';
-import { cachedResponseFetch, getCached, setCached } from '../../utils/cache';
+import { cachedResponseFetch, getCached, setCached, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 
 const STANDINGS_CACHE_KEY = 'standings';
 
 function Standings() {
   const [standingsData, setStandingsData] = useState(() => {
-    const cached = getCached(STANDINGS_CACHE_KEY, 120000);
-    return cached ? cached.data : { Eastern: [], Western: [] };
+    const cached = getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS);
+    if (cached?.data) return cached.data;
+    const persisted = peekCachedFetch('/api/standings');
+    return persisted || { Eastern: [], Western: [] };
   });
-  const [loading, setLoading] = useState(() => !getCached(STANDINGS_CACHE_KEY, 120000));
+  const [loading, setLoading] = useState(
+    () => !(getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS) || peekCachedFetch('/api/standings'))
+  );
   const [activeConf, setActiveConf] = useState('Eastern');
   
   const teamLogos = useTeamLogos('nba');
 
   useEffect(() => {
-    const cached = getCached(STANDINGS_CACHE_KEY, 120000);
+    const cached = getCached(STANDINGS_CACHE_KEY, STANDINGS_TTL_MS);
     if (cached && !cached.isStale) {
       return;
     }
 
     let isMounted = true;
-    cachedResponseFetch('/api/standings')
+    cachedResponseFetch('/api/standings', {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (fresh) => {
+        if (!isMounted || !fresh) return;
+        setStandingsData(fresh);
+        setCached(STANDINGS_CACHE_KEY, fresh);
+      },
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP error ${res.status}`);
         return res.json();

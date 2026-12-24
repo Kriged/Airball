@@ -80,6 +80,31 @@
   transition: transform 0.16s ease;
 }
 
+.bball-court-slot-pg {
+  left: 50%;
+  top: 18%;
+}
+
+.bball-court-slot-sf {
+  left: 18%;
+  top: 40%;
+}
+
+.bball-court-slot-sg {
+  left: 82%;
+  top: 40%;
+}
+
+.bball-court-slot-pf {
+  left: 26%;
+  top: 70%;
+}
+
+.bball-court-slot-c {
+  left: 74%;
+  top: 70%;
+}
+
 .bball-court-node:hover {
   transform: translate(-50%, -53%) scale(1.04);
   z-index: 5;
@@ -188,13 +213,40 @@
   color: var(--theme-text-muted);
 }
 
+@media (max-width: 640px) {
+  .bball-court-wrap {
+    aspect-ratio: 320 / 315;
+  }
+
+  .bball-court-slot-pg {
+    top: 22%;
+  }
+
+  .bball-court-slot-sf,
+  .bball-court-slot-sg {
+    top: 48%;
+  }
+
+  .bball-court-slot-pf,
+  .bball-court-slot-c {
+    top: 76%;
+  }
+}
+
 @media (max-width: 480px) {
   .top-performers-card {
+    min-width: 0;
+    max-width: 100%;
     padding: 14px;
   }
 
+  .top-performers-header {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .bball-court-node {
-    max-width: 82px;
+    max-width: 78px;
     gap: 2px;
   }
 
@@ -212,12 +264,37 @@
 
   .bball-court-name {
     font-size: 0.6rem;
-    max-width: 78px;
+    max-width: 74px;
     padding: 1px 5px;
   }
 
   .bball-court-meta {
     font-size: 0.53rem;
     padding: 1px 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .top-performers-card {
+    padding: 12px;
+  }
+
+  .bball-court-node {
+    max-width: 72px;
+  }
+
+  .bball-court-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.62rem;
+  }
+
+  .bball-court-name {
+    max-width: 68px;
+    font-size: 0.58rem;
+  }
+
+  .bball-court-meta {
+    font-size: 0.5rem;
   }
 }

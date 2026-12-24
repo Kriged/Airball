@@ -83,116 +83,126 @@ function UFCDateStrip({
   };
 
   return (
-    <div className="ufc-center-strip-shell" role="region" aria-label="UFC Event Calendar">
-      <div className="ufc-center-strip-controls">
-        <div className="ufc-center-strip-brand">
-          <span className="ufc-center-octagon-mark" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
-            </svg>
-          </span>
-          <span className="ufc-center-strip-title">Fight Calendar</span>
+    <div className="ufc-family-top" role="region" aria-label="UFC Event Calendar">
+      {/* Sub-Nav Bar — matches NBA/NFL court-subnav */}
+      <nav className="court-subnav ufc-subnav" aria-label="UFC calendar controls">
+        <div className="container court-subnav-inner">
+          <div className="date-carousel" role="group" aria-label="Calendar range">
+            {onRangeFilterChange && (
+              <>
+                <button
+                  type="button"
+                  className={`date-btn ${rangeFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => onRangeFilterChange('all')}
+                >
+                  <span>All Events</span>
+                </button>
+                <button
+                  type="button"
+                  className={`date-btn ${rangeFilter === 'past6m' ? 'active' : ''}`}
+                  onClick={() => onRangeFilterChange('past6m')}
+                >
+                  <span>Past 6M</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="filter-pills">
+            {defaultEventId && (
+              <button
+                type="button"
+                className="ufc-center-next-pill"
+                onClick={onJumpNextFight}
+                title="Jump to next or live UFC event"
+              >
+                <span className="ufc-center-next-dot" aria-hidden="true" />
+                Next Fight
+              </button>
+            )}
+          </div>
         </div>
+      </nav>
 
-        <div className="ufc-center-strip-actions">
-          {onRangeFilterChange && (
-            <div className="ufc-center-range-group" role="group" aria-label="Calendar range">
-              <button
-                type="button"
-                className={`ufc-center-pill-btn ${rangeFilter === 'all' ? 'is-active' : ''}`}
-                onClick={() => onRangeFilterChange('all')}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                className={`ufc-center-pill-btn ${rangeFilter === 'past6m' ? 'is-active' : ''}`}
-                onClick={() => onRangeFilterChange('past6m')}
-              >
-                Past 6M
-              </button>
-            </div>
-          )}
+      {/* Scoreboard Calendar Carousel Bar — matches NBA/NFL scoreboard-bar */}
+      <section className="scoreboard-bar ufc-scoreboard-bar">
+        <div className="container">
+          <div className="scoreboard-bar-header">
+            <span className="ufc-scoreboard-label">
+              UFC • Fight Calendar
+            </span>
+            <span className="ufc-scoreboard-hint">
+              Select a date to inspect Fight Card &amp; Tale of the Tape
+            </span>
+          </div>
 
-          {defaultEventId && (
+          <div className="ufc-center-strip-row">
             <button
               type="button"
-              className="ufc-center-next-pill"
-              onClick={onJumpNextFight}
-              title="Jump to next or live UFC event"
+              className="ufc-center-nav-btn"
+              onClick={() => scrollStrip(-1)}
+              aria-label="Scroll calendar left"
             >
-              <span className="ufc-center-next-dot" aria-hidden="true" />
-              Next Fight
+              <ChevronLeftIcon />
             </button>
-          )}
-        </div>
-      </div>
 
-      <div className="ufc-center-strip-row">
-        <button
-          type="button"
-          className="ufc-center-nav-btn"
-          onClick={() => scrollStrip(-1)}
-          aria-label="Scroll calendar left"
-        >
-          <ChevronLeftIcon />
-        </button>
+            <div className="ufc-center-strip-track" ref={scrollerRef}>
+              {loading && events.length === 0 ? (
+                <div className="ufc-center-strip-skeletons" aria-hidden="true">
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <span key={idx} className="ufc-center-chip-skeleton" />
+                  ))}
+                </div>
+              ) : events.length === 0 ? (
+                <span className="ufc-center-strip-empty">No UFC dates in range</span>
+              ) : (
+                events.map((ev) => {
+                  const idStr = String(ev.id);
+                  const isSelected = String(selectedEventId) === idStr;
+                  const status = String(ev.status || '').toUpperCase();
+                  const isLive = status === 'LIVE';
+                  const isCompleted = status === 'COMPLETED';
+                  const label = formatShortDayMonth(ev);
 
-        <div className="ufc-center-strip-track" ref={scrollerRef}>
-          {loading && events.length === 0 ? (
-            <div className="ufc-center-strip-skeletons" aria-hidden="true">
-              {Array.from({ length: 10 }).map((_, idx) => (
-                <span key={idx} className="ufc-center-chip-skeleton" />
-              ))}
+                  return (
+                    <button
+                      key={idStr}
+                      ref={(node) => {
+                        if (node) chipRefs.current.set(idStr, node);
+                        else chipRefs.current.delete(idStr);
+                      }}
+                      type="button"
+                      className={[
+                        'ufc-center-date-chip',
+                        isSelected ? 'is-selected' : '',
+                        isLive ? 'is-live' : '',
+                        isCompleted ? 'is-completed' : 'is-upcoming',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => onSelectEvent(idStr)}
+                      aria-pressed={isSelected}
+                      title={`${ev.name || 'UFC Event'} (${label})`}
+                    >
+                      {isLive && <span className="ufc-center-chip-live-dot" aria-hidden="true" />}
+                      <span>{label}</span>
+                    </button>
+                  );
+                })
+              )}
             </div>
-          ) : events.length === 0 ? (
-            <span className="ufc-center-strip-empty">No UFC dates in range</span>
-          ) : (
-            events.map((ev) => {
-              const idStr = String(ev.id);
-              const isSelected = String(selectedEventId) === idStr;
-              const status = String(ev.status || '').toUpperCase();
-              const isLive = status === 'LIVE';
-              const isCompleted = status === 'COMPLETED';
-              const label = formatShortDayMonth(ev);
 
-              return (
-                <button
-                  key={idStr}
-                  ref={(node) => {
-                    if (node) chipRefs.current.set(idStr, node);
-                    else chipRefs.current.delete(idStr);
-                  }}
-                  type="button"
-                  className={[
-                    'ufc-center-date-chip',
-                    isSelected ? 'is-selected' : '',
-                    isLive ? 'is-live' : '',
-                    isCompleted ? 'is-completed' : 'is-upcoming',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  onClick={() => onSelectEvent(idStr)}
-                  aria-pressed={isSelected}
-                  title={`${ev.name || 'UFC Event'} (${label})`}
-                >
-                  {isLive && <span className="ufc-center-chip-live-dot" aria-hidden="true" />}
-                  <span>{label}</span>
-                </button>
-              );
-            })
-          )}
+            <button
+              type="button"
+              className="ufc-center-nav-btn"
+              onClick={() => scrollStrip(1)}
+              aria-label="Scroll calendar right"
+            >
+              <ChevronRightIcon />
+            </button>
+          </div>
         </div>
-
-        <button
-          type="button"
-          className="ufc-center-nav-btn"
-          onClick={() => scrollStrip(1)}
-          aria-label="Scroll calendar right"
-        >
-          <ChevronRightIcon />
-        </button>
-      </div>
+      </section>
     </div>
   );
 }

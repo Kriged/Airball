@@ -2,9 +2,13 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTeamLogos } from '../../utils/useTeamLogos';
 import { useTimezone } from '../../context/useTimezone';
-import { cachedResponseFetch } from '../../utils/cache';
+import { cachedResponseFetch, peekCachedFetch, STANDINGS_TTL_MS } from '../../utils/cache';
 import LoadingState from '../../components/LoadingState';
 import '../nba/TeamDetail.css';
+import './NFL.css';
+
+const isValidTeamInfo = (d) => Boolean(d && typeof d === 'object' && typeof d.wins === 'number');
+const isValidRoster = (d) => Array.isArray(d) && d.length > 0;
 
 function normalizeNflAbbr(value) {
   const upper = (value || '').toUpperCase();
@@ -31,13 +35,27 @@ function NFLTeamDetail() {
 
 function NFLTeamDetailContent({ abbr }) {
   const { formatDate, formatDateTime } = useTimezone();
-  const [teamInfo, setTeamInfo] = useState(null);
-  const [schedule, setSchedule] = useState([]);
-  const [roster, setRoster] = useState([]);
+  const [teamInfo, setTeamInfo] = useState(() =>
+    peekCachedFetch(`/api/nfl/team/${abbr}/info`, { validate: isValidTeamInfo })
+  );
+  const [schedule, setSchedule] = useState(() => {
+    const cached = peekCachedFetch(`/api/nfl/team/${abbr}/schedule`);
+    return Array.isArray(cached) ? cached : [];
+  });
+  const [roster, setRoster] = useState(() => {
+    const cached = peekCachedFetch(`/api/nfl/team/${abbr}/roster`, { validate: isValidRoster });
+    return Array.isArray(cached) ? cached : [];
+  });
   const [activeTab, setActiveTab] = useState('schedule');
-  const [loadingInfo, setLoadingInfo] = useState(true);
-  const [loadingSchedule, setLoadingSchedule] = useState(true);
-  const [loadingRoster, setLoadingRoster] = useState(true);
+  const [loadingInfo, setLoadingInfo] = useState(
+    () => !peekCachedFetch(`/api/nfl/team/${abbr}/info`, { validate: isValidTeamInfo })
+  );
+  const [loadingSchedule, setLoadingSchedule] = useState(
+    () => !Array.isArray(peekCachedFetch(`/api/nfl/team/${abbr}/schedule`))
+  );
+  const [loadingRoster, setLoadingRoster] = useState(
+    () => !peekCachedFetch(`/api/nfl/team/${abbr}/roster`, { validate: isValidRoster })
+  );
   const [error, setError] = useState(null);
   const [rosterError, setRosterError] = useState(null);
   const [rosterRetryCount, setRosterRetryCount] = useState(0);
@@ -50,7 +68,12 @@ function NFLTeamDetailContent({ abbr }) {
     let cancelled = false;
 
     cachedResponseFetch(`/api/nfl/team/${abbr}/info`, {
-      validate: (d) => Boolean(d && typeof d === 'object' && typeof d.wins === 'number'),
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      validate: isValidTeamInfo,
+      onRevalidate: (info) => {
+        if (!cancelled && isValidTeamInfo(info)) setTeamInfo(info);
+      },
     })
       .then((r) => {
         if (!r.ok) {
@@ -61,7 +84,7 @@ function NFLTeamDetailContent({ abbr }) {
       })
       .then((info) => {
         if (cancelled) return;
-        if (info?.error || !info || typeof info !== 'object' || typeof info.wins !== 'number') {
+        if (info?.error || !isValidTeamInfo(info)) {
           setError(info?.error || 'Failed to load team data');
           setLoadingInfo(false);
           return;
@@ -85,7 +108,13 @@ function NFLTeamDetailContent({ abbr }) {
   useEffect(() => {
     let cancelled = false;
 
-    cachedResponseFetch(`/api/nfl/team/${abbr}/schedule`)
+    cachedResponseFetch(`/api/nfl/team/${abbr}/schedule`, {
+      ttlMs: STANDINGS_TTL_MS,
+      swr: true,
+      onRevalidate: (sched) => {
+        if (!cancelled && Array.isArray(sched)) setSchedule(sched);
+      },
+    })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP error ${r.status}`);
         return r.json();
@@ -110,7 +139,13 @@ function NFLTeamDetailContent({ abbr }) {
     let cancelled = false;
 
     cachedResponseFetch(`/api/nfl/team/${abbr}/roster`, {
-      validate: (d) => Array.isArray(d) && d.length > 0,
+      force: rosterRetryCount > 0,
+      ttlMs: STANDINGS_TTL_MS,
+      swr: rosterRetryCount === 0,
+      validate: isValidRoster,
+      onRevalidate: (rost) => {
+        if (!cancelled && isValidRoster(rost)) setRoster(rost);
+      },
     })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP error ${r.status}`);
@@ -229,7 +264,7 @@ function NFLTeamDetailContent({ abbr }) {
                   <img
                     src={teamLogos[teamInfo.abbr]}
                     alt=""
-                    style={{ height: '40px', verticalAlign: 'middle', marginRight: '12px' }}
+                    className="nfl-td-hero-logo"
                     onError={(e) => { e.currentTarget.style.display = 'none'; }}
                   />
                 )}

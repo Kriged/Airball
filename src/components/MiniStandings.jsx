@@ -43,38 +43,40 @@ function MiniStandings({ liveStandings, teamLogos, loading = false }) {
       {loading && list.length === 0 ? (
         <LoadingState variant="table" count={5} showLabel={false} label="Loading standings..." />
       ) : list.length > 0 ? (
-        <table className="mini-standings-table">
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'left', paddingLeft: 4 }}># Team</th>
-              <th>W</th>
-              <th>L</th>
-              <th>PCT</th>
-              <th style={{ textAlign: 'right', paddingRight: 4 }}>GB</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((item) => (
-              <tr key={item.abbr || item.team}>
-                <td>
-                  <Link to={`/teams/${item.abbr}`} className="mini-standings-team-cell">
-                    <span className="mini-standings-rank">{item.rank}</span>
-                    {teamLogos && teamLogos[item.abbr] ? (
-                      <img src={teamLogos[item.abbr]} alt="" className="table-team-logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
-                    ) : null}
-                    <span>{item.team}</span>
-                  </Link>
-                </td>
-                <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{item.w}</td>
-                <td>{item.l}</td>
-                <td>{item.pct}</td>
-                <td style={{ textAlign: 'right', paddingRight: 4, color: 'var(--court-text-muted)' }}>
-                  {item.gb}
-                </td>
+        <div className="mini-standings-table-wrap">
+          <table className="mini-standings-table">
+            <thead>
+              <tr>
+                <th style={{ textAlign: 'left', paddingLeft: 4 }}># Team</th>
+                <th>W</th>
+                <th>L</th>
+                <th>PCT</th>
+                <th style={{ textAlign: 'right', paddingRight: 4 }}>GB</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.map((item) => (
+                <tr key={item.abbr || item.team}>
+                  <td>
+                    <Link to={`/teams/${item.abbr}`} className="mini-standings-team-cell">
+                      <span className="mini-standings-rank">{item.rank}</span>
+                      {teamLogos && teamLogos[item.abbr] ? (
+                        <img src={teamLogos[item.abbr]} alt="" className="table-team-logo" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                      ) : null}
+                      <span>{item.team}</span>
+                    </Link>
+                  </td>
+                  <td style={{ fontWeight: 800, color: '#FFFFFF' }}>{item.w}</td>
+                  <td>{item.l}</td>
+                  <td>{item.pct}</td>
+                  <td style={{ textAlign: 'right', paddingRight: 4, color: 'var(--court-text-muted)' }}>
+                    {item.gb}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div style={{ padding: '24px 8px', textAlign: 'center', color: 'var(--court-text-muted)', fontSize: '0.75rem' }}>
           Conference standings will populate as games are played.

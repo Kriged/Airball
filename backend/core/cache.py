@@ -144,6 +144,14 @@ class Cache:
             self._persist_locked()
         return None
 
+    def get_fresh(self, key):
+        """Return the cached value only while it is within its soft TTL."""
+        with self.lock:
+            entry = self.store.get(key)
+            if entry and time.time() < entry['soft_expiry']:
+                return entry['value']
+        return None
+
     def set(self, key, value, ttl=60, swr_ttl=3600):
         with self.lock:
             now = time.time()

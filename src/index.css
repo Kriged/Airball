@@ -338,6 +338,19 @@ ul, ol {
 .delay-5 { animation-delay: 0.40s; opacity: 0; }
 
 @media (max-width: 768px) {
+  body {
+    min-height: 100dvh;
+  }
+
+  #root {
+    min-height: 100dvh;
+    min-width: 0;
+  }
+
+  .section-title {
+    overflow-wrap: break-word;
+  }
+
   input[type='text'],
   input[type='search'],
   input[type='email'],

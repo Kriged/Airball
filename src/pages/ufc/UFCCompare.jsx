@@ -23,11 +23,12 @@ function FighterAvatar({ name }) {
     <img
       src={photoUrl}
       alt={name}
+      className="ufc-compare-avatar"
       style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--theme-border)', background: 'var(--theme-hover)' }}
       onError={(e) => { e.currentTarget.style.display = 'none'; }}
     />
   ) : (
-    <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--theme-hover)', border: '1px solid var(--theme-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
+    <div className="ufc-compare-avatar-fallback" style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--theme-hover)', border: '1px solid var(--theme-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>
       🥊
     </div>
   );
@@ -148,8 +149,8 @@ function UFCCompare() {
       bannerImage="/images/standings.png"
     >
       {/* Featured Matchups Quick Bar */}
-      <div style={{ marginBottom: '20px' }}>
-        <span style={{ fontSize: '0.78rem', color: 'var(--court-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: '10px' }}>
+      <div className="ufc-compare-featured-wrap" style={{ marginBottom: '20px' }}>
+        <span className="ufc-compare-featured-label" style={{ fontSize: '0.78rem', color: 'var(--court-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginRight: '10px' }}>
           Featured Matchups:
         </span>
         <div className="ufc-compare-featured" style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px', alignItems: 'center' }}>
@@ -176,7 +177,7 @@ function UFCCompare() {
 
       {/* Fighter Selectors */}
       <div className="ufc-filter-row ufc-compare-selectors" style={{ alignItems: 'center', gap: '16px', background: 'var(--theme-card)', padding: '16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--theme-border)', marginBottom: '24px' }}>
-        <div style={{ flex: 1 }}>
+        <div className="ufc-compare-selector-field" style={{ flex: 1 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
             <span>Fighter 1</span>
             {fightersLoading && allFighters.length === 0 && (
@@ -211,7 +212,7 @@ function UFCCompare() {
           ⇄
         </button>
 
-        <div style={{ flex: 1 }}>
+        <div className="ufc-compare-selector-field" style={{ flex: 1 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--court-text-muted)', marginBottom: '4px', textTransform: 'uppercase' }}>
             <span>Fighter 2</span>
             {fightersLoading && allFighters.length === 0 && (
@@ -283,7 +284,7 @@ function UFCCompare() {
             <h3 style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', color: '#e5e5e5', letterSpacing: '0.05em' }}>
               Stat Advantage Breakdown
             </h3>
-            <div className="ufc-advantages-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '12px' }}>
+            <div className="ufc-advantages-grid">
               <div>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ffffff' }}>{f1.name} Edge:</span>
                 <div className="ufc-advantage-list">
@@ -314,7 +315,7 @@ function UFCCompare() {
 
           {/* Head-to-Head Comparative Metric Bars */}
           <div className="ufc-leaderboard-card">
-            <div className="ufc-leaderboard-title">
+            <div className="ufc-leaderboard-title ufc-compare-stats-title">
               <span>{f1.name}</span>
               <span style={{ color: 'var(--court-text-muted)', fontSize: '0.8rem' }}>STATISTICAL COMPARISON</span>
               <span>{f2.name}</span>
@@ -368,7 +369,7 @@ function UFCCompare() {
             <div className="ufc-leaderboard-title">
               <span>Physical Attributes</span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', textAlign: 'center' }}>
+            <div className="ufc-compare-physical-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', textAlign: 'center' }}>
               <div className="ufc-stat-box">
                 <div className="ufc-stat-box-lbl">Height</div>
                 <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#ffffff', marginTop: '4px' }}>
