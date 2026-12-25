@@ -45,17 +45,21 @@ class FailFastSession(requests.Session):
             return f"ext:{parsed.hostname or 'unknown'}"
 
         path_parts = [part for part in parsed.path.split('/') if part]
+        league_index = next((index for index, part in enumerate(path_parts) if part == 'leagues'), None)
         sport_index = next((index for index, part in enumerate(path_parts) if part == 'sports'), None)
         if sport_index is not None and len(path_parts) > sport_index + 2:
-            league = path_parts[sport_index + 2]
-            endpoint = path_parts[-1] if path_parts[-1] != league else 'root'
-            provider_key = f"{FailFastSession.provider_name}:{league}:{endpoint}"
+            segment = path_parts[sport_index + 2]
+            if segment == 'leagues' and league_index is not None and len(path_parts) > league_index + 1:
+                league = path_parts[league_index + 1]
+                endpoint = path_parts[-1] if path_parts[-1] != league else 'root'
+                return f"{FailFastSession.provider_name}:{league}:{endpoint}"
+            endpoint = path_parts[-1] if path_parts[-1] != segment else 'root'
+            provider_key = f"{FailFastSession.provider_name}:{segment}:{endpoint}"
             dates = parse_qs(parsed.query).get('dates', [])
             if endpoint == 'scoreboard' and dates:
                 provider_key = f"{provider_key}:{dates[0]}"
             return provider_key
 
-        league_index = next((index for index, part in enumerate(path_parts) if part == 'leagues'), None)
         if league_index is not None and len(path_parts) > league_index + 1:
             league = path_parts[league_index + 1]
             endpoint = path_parts[-1] if path_parts[-1] != league else 'root'

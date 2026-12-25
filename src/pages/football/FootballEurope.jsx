@@ -211,11 +211,10 @@ function FootballEurope() {
 
   // Matchdays state (past & future fixtures for UCL, UEL, UECL)
   const [matchdaysByComp, setMatchdaysByComp] = useState({});
-  const [loadingMatchdays, setLoadingMatchdays] = useState(false);
+  const [matchdaysErrorByComp, setMatchdaysErrorByComp] = useState({});
   const [selectedDateByComp, setSelectedDateByComp] = useState({});
   const [gamesByKey, setGamesByKey] = useState({});
-  const [loadingGamesKey, setLoadingGamesKey] = useState(null);
-  const [gamesError, setGamesError] = useState(null);
+  const [gamesErrorByKey, setGamesErrorByKey] = useState({});
 
   useEffect(() => {
     const cacheKey = getCacheKey(activeComp);
@@ -277,8 +276,6 @@ function FootballEurope() {
     if (matchdaysByComp[activeComp]) return undefined;
 
     let isMounted = true;
-    setLoadingMatchdays(true);
-    setGamesError(null);
 
     cachedResponseFetch(`/api/football/matchdays/${encodeURIComponent(activeComp)}`, {
       ttlMs: STANDINGS_TTL_MS,
@@ -291,14 +288,16 @@ function FootballEurope() {
       .then((data) => {
         if (!isMounted) return;
         setMatchdaysByComp((prev) => ({ ...prev, [activeComp]: data || { dates: [], matchdays: [] } }));
-        setLoadingMatchdays(false);
+        setMatchdaysErrorByComp((prev) => (prev[activeComp] ? { ...prev, [activeComp]: null } : prev));
       })
       .catch((err) => {
         if (!isMounted) return;
         console.error('Failed to fetch European matchdays:', err);
         setMatchdaysByComp((prev) => ({ ...prev, [activeComp]: { dates: [], matchdays: [] } }));
-        setGamesError(err.message || 'Unable to load matchdays right now.');
-        setLoadingMatchdays(false);
+        setMatchdaysErrorByComp((prev) => ({
+          ...prev,
+          [activeComp]: err.message || 'Unable to load matchdays right now.',
+        }));
       });
 
     return () => {
@@ -339,11 +338,9 @@ function FootballEurope() {
   // Fetch games for selected matchday date
   useEffect(() => {
     if (activeView !== 'matchdays' || !selectedDate || !gamesKey) return undefined;
-    if (gamesByKey[gamesKey] !== undefined) return undefined;
+    if (gamesByKey[gamesKey] !== undefined || gamesErrorByKey[gamesKey]) return undefined;
 
     let isMounted = true;
-    setLoadingGamesKey(gamesKey);
-    setGamesError(null);
 
     cachedResponseFetch(
       `/api/football/games?league=${encodeURIComponent(activeComp)}&date=${encodeURIComponent(selectedDate)}`,
@@ -356,19 +353,21 @@ function FootballEurope() {
       .then((data) => {
         if (!isMounted) return;
         setGamesByKey((prev) => ({ ...prev, [gamesKey]: extractGamesList(data) }));
-        setLoadingGamesKey((cur) => (cur === gamesKey ? null : cur));
+        setGamesErrorByKey((prev) => (prev[gamesKey] ? { ...prev, [gamesKey]: null } : prev));
       })
       .catch((err) => {
         if (!isMounted) return;
         console.error('Failed to fetch European matchday fixtures:', err);
-        setGamesError(err.message || 'Unable to load fixtures for this matchday.');
-        setLoadingGamesKey((cur) => (cur === gamesKey ? null : cur));
+        setGamesErrorByKey((prev) => ({
+          ...prev,
+          [gamesKey]: err.message || 'Unable to load fixtures for this matchday.',
+        }));
       });
 
     return () => {
       isMounted = false;
     };
-  }, [activeView, activeComp, selectedDate, gamesKey, gamesByKey]);
+  }, [activeView, activeComp, selectedDate, gamesKey, gamesByKey, gamesErrorByKey]);
 
   const currentData = dataByComp[activeComp] ?? readInitialStandings(activeComp) ?? null;
   const error = errorByComp[activeComp] || null;
@@ -402,6 +401,8 @@ function FootballEurope() {
   };
 
   const handleSelectDate = (iso) => {
+    const key = `${activeComp}:${iso}`;
+    setGamesErrorByKey((prev) => (prev[key] ? { ...prev, [key]: null } : prev));
     setSelectedDateByComp((prev) => ({ ...prev, [activeComp]: iso }));
   };
 
@@ -412,8 +413,10 @@ function FootballEurope() {
       ? dateEntries[selectedIndex + 1].date
       : null;
 
+  const loadingMatchdays = activeView === 'matchdays' && !matchdaysByComp[activeComp];
   const dayGames = gamesKey ? (gamesByKey[gamesKey] || []) : [];
-  const isLoadingDayGames = loadingGamesKey === gamesKey;
+  const gamesError = (gamesKey && gamesErrorByKey[gamesKey]) || matchdaysErrorByComp[activeComp] || null;
+  const isLoadingDayGames = activeView === 'matchdays' && Boolean(gamesKey) && gamesByKey[gamesKey] === undefined && !gamesErrorByKey[gamesKey];
 
   return (
     <PageLayout

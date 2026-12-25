@@ -106,3 +106,64 @@ export function resolveMatchKitColors(game) {
     awayAlt,
   };
 }
+
+function getRelativeLuminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+}
+
+function isVisibleOnDarkSurface(hex, surfaceHex = '#11241f') {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return false;
+  return getRelativeLuminance(norm) >= 0.08 && colorDistance(norm, surfaceHex) >= 65;
+}
+
+/**
+ * Resolve high-contrast match-worn kit colors specifically for the dark
+ * momentum wave panel (keeps home & away clearly distinct AND clearly visible
+ * against both the Football forest-green surface and Mono dark surface).
+ */
+export function resolveMomentumColors(game, surfaceHex = '#11241f') {
+  const resolved = resolveMatchKitColors(game);
+  let home = resolved.home;
+  let away = resolved.away;
+
+  if (!isVisibleOnDarkSurface(home, surfaceHex)) {
+    if (
+      resolved.homeAlt
+      && isVisibleOnDarkSurface(resolved.homeAlt, surfaceHex)
+      && colorDistance(resolved.homeAlt, away) >= KIT_CLASH_THRESHOLD
+    ) {
+      home = resolved.homeAlt;
+    } else {
+      home = isLightColor(away) ? '#60a5fa' : '#e5e7eb';
+    }
+  }
+
+  if (!isVisibleOnDarkSurface(away, surfaceHex)) {
+    if (
+      resolved.awayAlt
+      && isVisibleOnDarkSurface(resolved.awayAlt, surfaceHex)
+      && colorDistance(resolved.awayAlt, home) >= KIT_CLASH_THRESHOLD
+    ) {
+      away = resolved.awayAlt;
+    } else {
+      away = isLightColor(home) ? '#94a3b8' : '#e5e7eb';
+    }
+  }
+
+  if (colorDistance(home, away) < KIT_CLASH_THRESHOLD) {
+    if (
+      resolved.awayAlt
+      && isVisibleOnDarkSurface(resolved.awayAlt, surfaceHex)
+      && colorDistance(resolved.awayAlt, home) >= KIT_CLASH_THRESHOLD
+    ) {
+      away = resolved.awayAlt;
+    } else {
+      away = isLightColor(home) ? '#64748b' : '#f1f5f9';
+    }
+  }
+
+  return { home, away };
+}

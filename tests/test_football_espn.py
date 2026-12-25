@@ -190,6 +190,27 @@ def test_get_game_detail_parses_summary_and_caches_final_immutably():
     def _fake_get(url, *args, **kwargs):
         if "/summary" in url:
             return _mock_resp(SAMPLE_SUMMARY)
+        if "/momentum" in url:
+            return _mock_resp({
+                "items": [
+                    {
+                        "clock": 60.0,
+                        "addedClock": 0.0,
+                        "displayClock": "1'",
+                        "period": 1,
+                        "probability": 0.0425,
+                        "competitor": {"$ref": "https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/events/401879202/competitions/401879202/competitors/363?lang=en&region=us"},
+                    },
+                    {
+                        "clock": 540.0,
+                        "addedClock": 0.0,
+                        "displayClock": "9'",
+                        "period": 1,
+                        "probability": 0.095,
+                        "competitor": {"$ref": "https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/events/401879202/competitions/401879202/competitors/362?lang=en&region=us"},
+                    },
+                ]
+            })
         if "/competitors/363/statistics" in url:
             return _mock_resp(core_stats_home)
         if "/competitors/362/statistics" in url:
@@ -200,11 +221,17 @@ def test_get_game_detail_parses_summary_and_caches_final_immutably():
         first = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
         second = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
 
-    assert mock_get.call_count == 4
+    assert mock_get.call_count == 5
     assert first["stats"]["possession"] == {"home": 68.1, "away": 31.9}
     assert first["stats"]["passAccuracy"] == {"home": 90, "away": 70}
     assert first["stats"]["xG"] == {"home": 1.42, "away": 0.88}
     assert first["stats"]["bigChances"] == {"home": 2, "away": 1}
+    assert first["momentumSource"] == "espn"
+    assert len(first["momentum"]) == 2
+    assert first["momentum"][0]["team"] == "home"
+    assert first["momentum"][0]["value"] == 50.0
+    assert first["momentum"][1]["team"] == "away"
+    assert first["momentum"][1]["value"] == -100.0
     assert len(first["events"]) == 2
     assert first["events"][0]["detail"] == "Assist: J. Manzambi"
     assert first["lineups"]["home"]["starters"][0]["formationPlace"] == "1"
@@ -213,6 +240,7 @@ def test_get_game_detail_parses_summary_and_caches_final_immutably():
     assert first["awayKitColor"] == "#f5f2dc"
     assert first["awayKitType"] == "away"
     assert second["id"] == "espn-epl-401879202"
+    assert len(second["momentum"]) == 2
 
 
 def test_resolve_match_kit_colors_uses_uniforms_and_falls_back_on_clash():
@@ -509,3 +537,181 @@ def test_get_league_matchdays_clusters_uefa_dates():
     assert md["matchdays"][1]["dates"] == ["2027-01-19", "2027-01-20"]
     assert md["matchdays"][0]["label"] == "Matchday 1"
     assert md["matchdays"][1]["label"] == "Matchday 2"
+
+
+def test_final_game_missing_xg_is_not_frozen_immutably():
+    local_cache = Cache()
+    uniform_payload = {"items": []}
+
+    def _fail_core(url, *args, **kwargs):
+        if "/summary" in url:
+            return _mock_resp(SAMPLE_SUMMARY)
+        if "/competitors/" in url:
+            return _mock_resp({}, status_code=503)
+        return _mock_resp(uniform_payload)
+
+    with patch.object(espn_soccer.session, "get", side_effect=_fail_core):
+        first = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
+
+    assert "xG" not in first["stats"]
+    assert local_cache.get("espn:soccer:final_game:v5:espn-epl-401879202") is None
+
+    # Verify short TTL was used (not the 7-day immutable final TTL)
+    swr_entry = local_cache.store["espn:soccer:game_detail:v5:espn-epl-401879202"]
+    assert swr_entry["soft_expiry"] - swr_entry["hard_expiry"] <= 0
+    assert (swr_entry["soft_expiry"] - __import__("time").time()) <= espn_soccer.DETAIL_FINAL_NO_XG_TTL + 5
+
+    # Now simulate ESPN Core returning xG and momentum once the short SWR entries expire
+    local_cache.store.pop("espn:soccer:game_detail:v5:espn-epl-401879202", None)
+    local_cache.store.pop("espn:soccer:momentum:v1:401879202", None)
+    core_ok_h = {"splits": {"categories": [{"stats": [{"name": "expectedGoals", "displayValue": "1.65"}]}]}}
+    core_ok_a = {"splits": {"categories": [{"stats": [{"name": "expectedGoals", "value": 0.91}]}]}}
+
+    def _ok_core(url, *args, **kwargs):
+        if "/summary" in url:
+            return _mock_resp(SAMPLE_SUMMARY)
+        if "/momentum" in url:
+            return _mock_resp({
+                "items": [
+                    {
+                        "clock": 60.0,
+                        "displayClock": "1'",
+                        "period": 1,
+                        "probability": 0.05,
+                        "competitor": {"$ref": "https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/events/401879202/competitions/401879202/competitors/363"},
+                    }
+                ]
+            })
+        if "/competitors/363/statistics" in url:
+            return _mock_resp(core_ok_h)
+        if "/competitors/362/statistics" in url:
+            return _mock_resp(core_ok_a)
+        return _mock_resp(uniform_payload)
+
+    with patch.object(espn_soccer.session, "get", side_effect=_ok_core):
+        second = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
+
+    assert second["stats"]["xG"] == {"home": 1.65, "away": 0.91}
+    assert len(second["momentum"]) == 1
+    assert local_cache.get("espn:soccer:final_game:v5:espn-epl-401879202") is not None
+
+
+def test_provider_key_scopes_espn_core_soccer_stats_per_league():
+    from backend.core.provider_client import FailFastSession
+
+    epl_url = (
+        "https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1"
+        "/events/401878739/competitions/401878739/competitors/331/statistics"
+    )
+    laliga_url = (
+        "https://sports.core.api.espn.com/v2/sports/soccer/leagues/esp.1"
+        "/events/401882759/competitions/401882759/competitors/101/statistics"
+    )
+    assert FailFastSession.provider_key(epl_url) == "espn:eng.1:statistics"
+    assert FailFastSession.provider_key(laliga_url) == "espn:esp.1:statistics"
+
+
+def test_parse_clock_parts_and_key_event_added_time():
+    assert espn_soccer._parse_clock_parts("9'") == (9, 0)
+    assert espn_soccer._parse_clock_parts("45'+3'") == (45, 3)
+    assert espn_soccer._parse_clock_parts("90'+11'") == (90, 11)
+    assert espn_soccer._parse_clock_parts("") == (None, 0)
+
+    raw_events = [
+        {
+            "type": {"text": "Goal - Header", "type": "goal---header"},
+            "shortText": "Kevin Danso Goal - Header",
+            "clock": {"value": 5400.0, "displayValue": "90'+5'"},
+            "scoringPlay": True,
+            "team": {"id": "363"},
+            "participants": [{"athlete": {"id": "123", "displayName": "Kevin Danso"}}],
+        }
+    ]
+    events, goals, _ = espn_soccer._normalize_key_events(
+        raw_events, "363", "362", "CHE", "AVL", "chelsea", "aston-villa"
+    )
+    assert events[0]["minute"] == 90
+    assert events[0]["addedTime"] == 5
+    assert goals[0]["minute"] == 90
+    assert goals[0]["addedTime"] == 5
+
+
+def test_normalize_momentum_sorts_caps_and_signs():
+    raw_items = [
+        {"minute": 46, "addedTime": 0, "period": 2, "clock": "46'", "competitorId": "362", "prob": 0.12},
+        {"minute": 45, "addedTime": 2, "period": 1, "clock": "45'+2'", "competitorId": "363", "prob": 0.0425},
+        {"minute": 45, "addedTime": 0, "period": 1, "clock": "45'", "competitorId": "363", "prob": 0.0},
+        {"minute": 10, "addedTime": 0, "period": 1, "clock": "10'", "competitorId": "999", "prob": 0.05},
+    ]
+    points = espn_soccer._normalize_momentum(raw_items, "363", "362")
+    assert [p["clock"] for p in points] == ["45'", "45'+2'", "46'"]
+    assert points[0]["value"] == 0.0
+    assert points[1]["team"] == "home"
+    assert points[1]["addedTime"] == 2
+    assert points[1]["value"] == 50.0
+    assert points[2]["team"] == "away"
+    assert points[2]["value"] == -100.0
+
+
+def test_legacy_final_cache_entry_is_upgraded_with_momentum():
+    local_cache = Cache()
+    legacy_detail = {
+        "id": "espn-epl-401879202",
+        "espnId": "401879202",
+        "status": "FINAL",
+        "homeId": "363",
+        "awayId": "362",
+        "stats": {"possession": {"home": 60, "away": 40}, "xG": {"home": 1.2, "away": 0.8}},
+    }
+    final_key = "espn:soccer:final_game:v5:espn-epl-401879202"
+    local_cache.set(final_key, legacy_detail, ttl=3600, swr_ttl=7200)
+
+    def _fake_get(url, *args, **kwargs):
+        assert "/momentum" in url
+        return _mock_resp({
+            "items": [
+                {
+                    "clock": 120.0,
+                    "displayClock": "2'",
+                    "period": 1,
+                    "probability": 0.085,
+                    "competitor": {"$ref": "https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/events/401879202/competitions/401879202/competitors/363"},
+                }
+            ]
+        })
+
+    with patch.object(espn_soccer.session, "get", side_effect=_fake_get) as mock_get:
+        upgraded = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
+        cached_again = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
+
+    assert mock_get.call_count == 1
+    assert upgraded["momentumSource"] == "espn"
+    assert upgraded["momentum"][0]["value"] == 100.0
+    assert cached_again["momentum"][0]["value"] == 100.0
+
+
+def test_final_game_missing_momentum_does_not_freeze_recent_match():
+    local_cache = Cache()
+    today_iso = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date().isoformat()
+    recent_summary = __import__("copy").deepcopy(SAMPLE_SUMMARY)
+    recent_summary["header"]["competitions"][0]["date"] = f"{today_iso}T15:00Z"
+
+    def _fake_get(url, *args, **kwargs):
+        if "/summary" in url:
+            return _mock_resp(recent_summary)
+        if "/momentum" in url:
+            return _mock_resp({"items": []})
+        if "/competitors/363/statistics" in url:
+            return _mock_resp({"splits": {"categories": [{"stats": [{"name": "expectedGoals", "value": 1.1}]}]}})
+        if "/competitors/362/statistics" in url:
+            return _mock_resp({"splits": {"categories": [{"stats": [{"name": "expectedGoals", "value": 0.7}]}]}})
+        return _mock_resp({"items": []})
+
+    with patch.object(espn_soccer.session, "get", side_effect=_fake_get):
+        first = espn_soccer.get_game_detail("espn-epl-401879202", cache_obj=local_cache)
+
+    assert first["stats"]["xG"] == {"home": 1.1, "away": 0.7}
+    assert first["momentum"] == []
+    assert "_momentumPending" not in first
+    assert local_cache.get("espn:soccer:final_game:v5:espn-epl-401879202") is None
+

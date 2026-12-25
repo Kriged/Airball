@@ -64,8 +64,21 @@ DETAIL_LIVE_TTL = 25
 DETAIL_LIVE_SWR = 300
 DETAIL_FINAL_TTL = 604800     # 7 day soft
 DETAIL_FINAL_SWR = 2592000    # 30 day hard
+DETAIL_FINAL_NO_XG_TTL = 300  # 5 min soft when FINAL match is missing xG (so it retries)
+DETAIL_FINAL_NO_XG_SWR = 1800 # 30 min hard
 UNIFORMS_TTL = 604800         # 7 day soft
 UNIFORMS_SWR = 2592000        # 30 day hard
+MOMENTUM_FINAL_TTL = 604800   # 7 day soft
+MOMENTUM_FINAL_SWR = 2592000  # 30 day hard
+MOMENTUM_LIVE_TTL = 25        # 25s soft during live matches
+MOMENTUM_LIVE_SWR = 300       # 5 min hard
+MOMENTUM_EMPTY_TTL = 300      # 5 min soft when ESPN hasn't published momentum yet
+MOMENTUM_EMPTY_SWR = 1800     # 30 min hard
+MOMENTUM_PROB_CAP = 0.085     # Scales ESPN threat probability into crisp 0-100 peaks
+MOMENTUM_URL_LIMIT = 200      # Full 90+stoppage (and ET) fits in one page
+
+_COMPETITOR_ID_RE = re.compile(r"/competitors/(\d+)")
+_CLOCK_PARTS_RE = re.compile(r"^(\d+)(?:\s*'\s*)?(?:\+\s*(\d+))?")
 
 _POS_MAP: dict[str, str] = {
     "G": "GK",
@@ -302,11 +315,21 @@ def _extract_score_int(raw_score: Any) -> int:
         return 0
 
 
-def _parse_minute_from_clock(display_clock: str) -> Optional[int]:
+def _parse_clock_parts(display_clock: str) -> tuple[Optional[int], int]:
+    """Parse ESPN soccer clocks like \"45'+3'\" or \"9'\" -> (minute, added_time)."""
     if not display_clock:
-        return None
-    m = re.match(r"^(\d+)", str(display_clock).strip())
-    return int(m.group(1)) if m else None
+        return None, 0
+    m = _CLOCK_PARTS_RE.match(str(display_clock).strip())
+    if not m:
+        return None, 0
+    minute = int(m.group(1))
+    added = int(m.group(2)) if m.group(2) else 0
+    return minute, added
+
+
+def _parse_minute_from_clock(display_clock: str) -> Optional[int]:
+    minute, _added = _parse_clock_parts(display_clock)
+    return minute
 
 
 def _normalize_status(status_obj: dict[str, Any]) -> tuple[str, Optional[int], Optional[str], str]:
@@ -1003,9 +1026,10 @@ def _normalize_key_events(
             continue
 
         clock_display = str((ev.get("clock") or {}).get("displayValue") or "")
-        minute = _parse_minute_from_clock(clock_display)
+        minute, added_time = _parse_clock_parts(clock_display)
         if minute is None:
             minute = int(((ev.get("clock") or {}).get("value") or 0) / 60)
+            added_time = 0
 
         ev_team_id = str((ev.get("team") or {}).get("id") or "")
         is_home = ev_team_id == home_team_id if ev_team_id else True
@@ -1033,7 +1057,7 @@ def _normalize_key_events(
             else:
                 score_away += 1
             detail = f"Assist: {assist_name}" if assist_name else str(ev.get("shortText") or detail)
-            goals.append({
+            goal_entry: dict[str, Any] = {
                 "team": side,
                 "teamSlug": tslug,
                 "scorer": player_name,
@@ -1042,7 +1066,10 @@ def _normalize_key_events(
                 "assistId": assist_id,
                 "minute": minute,
                 "type": ev_type,
-            })
+            }
+            if added_time > 0:
+                goal_entry["addedTime"] = added_time
+            goals.append(goal_entry)
             cir_events.append({
                 "minute": minute,
                 "type": ev_type,
@@ -1091,6 +1118,8 @@ def _normalize_key_events(
             "scoreHome": score_home,
             "scoreAway": score_away,
         }
+        if added_time > 0:
+            ev_obj["addedTime"] = added_time
         if ev_type == "substitution":
             ev_obj["playerIn"] = player_name
             ev_obj["playerInId"] = player_id
@@ -1099,6 +1128,17 @@ def _normalize_key_events(
         events.append(ev_obj)
 
     return events, goals, cir_events
+
+
+def _has_xg(stats: Any) -> bool:
+    if not isinstance(stats, dict):
+        return False
+    xg = stats.get("xG") if "xG" in stats else stats.get("xg")
+    return (
+        isinstance(xg, dict)
+        and xg.get("home") is not None
+        and xg.get("away") is not None
+    )
 
 
 def _extract_core_stat_map(payload: dict[str, Any]) -> dict[str, float]:
@@ -1116,6 +1156,8 @@ def _extract_core_stat_map(payload: dict[str, Any]) -> dict[str, float]:
                 continue
             name = st.get("name")
             val = st.get("value")
+            if val is None:
+                val = st.get("displayValue")
             if not name or val is None:
                 continue
             try:
@@ -1123,6 +1165,143 @@ def _extract_core_stat_map(payload: dict[str, Any]) -> dict[str, float]:
             except (TypeError, ValueError):
                 continue
     return out
+
+
+def _extract_competitor_id_from_ref(competitor_obj: Any) -> str:
+    if not isinstance(competitor_obj, dict):
+        return ""
+    ref = str(competitor_obj.get("$ref") or "")
+    m = _COMPETITOR_ID_RE.search(ref)
+    return m.group(1) if m else str(competitor_obj.get("id") or "")
+
+
+def _fetch_match_momentum_raw(
+    espn_code: str,
+    event_id: str,
+    cache_obj=None,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Fetch raw minute-by-minute momentum items from ESPN Core API.
+
+    Returns (items, ok) where `ok` distinguishes an empty 200 response from a
+    transient HTTP/network error so we never freeze transient failures.
+    """
+    momentum_key = f"espn:soccer:momentum:v1:{event_id}"
+    if cache_obj is not None:
+        cached = cache_obj.get_fresh(momentum_key)
+        if isinstance(cached, list):
+            return cached, True
+
+    url = f"{ESPN_CORE_SOCCER}/{espn_code}/events/{event_id}/competitions/{event_id}/momentum"
+    try:
+        resp = session.get(url, params={"limit": MOMENTUM_URL_LIMIT})
+        if resp.status_code != 200:
+            stale = cache_obj.get(momentum_key) if cache_obj is not None else None
+            return (stale if isinstance(stale, list) else []), False
+        data = resp.json()
+    except (ProviderUnavailableError, Exception) as e:
+        print(f"[ESPN-SOCCER] Momentum fetch error for {espn_code}/{event_id}: {e}")
+        stale = cache_obj.get(momentum_key) if cache_obj is not None else None
+        return (stale if isinstance(stale, list) else []), False
+
+    raw_items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(raw_items, list):
+        return [], True
+
+    compact: list[dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        display_clock = str(item.get("displayClock") or "").strip()
+        minute, added_time = _parse_clock_parts(display_clock)
+        if minute is None:
+            raw_clk = item.get("clock")
+            try:
+                minute = int(round(float(raw_clk) / 60.0)) if raw_clk is not None else None
+            except (TypeError, ValueError):
+                minute = None
+            raw_added = item.get("addedClock")
+            try:
+                added_time = int(round(float(raw_added) / 60.0)) if raw_added else 0
+            except (TypeError, ValueError):
+                added_time = 0
+        if minute is None:
+            continue
+        if not display_clock:
+            display_clock = f"{minute}'+{added_time}'" if added_time > 0 else f"{minute}'"
+        try:
+            period = int(item.get("period") or (2 if minute > 45 else 1))
+        except (TypeError, ValueError):
+            period = 2 if minute > 45 else 1
+        try:
+            prob = max(0.0, float(item.get("probability") or 0.0))
+        except (TypeError, ValueError):
+            prob = 0.0
+        comp_id = _extract_competitor_id_from_ref(item.get("competitor"))
+        if not comp_id:
+            continue
+        compact.append({
+            "minute": minute,
+            "addedTime": added_time,
+            "period": period,
+            "clock": display_clock,
+            "competitorId": comp_id,
+            "prob": round(prob, 5),
+        })
+
+    if cache_obj is not None:
+        if compact:
+            cache_obj.set(momentum_key, compact, ttl=MOMENTUM_LIVE_TTL, swr_ttl=MOMENTUM_LIVE_SWR)
+        else:
+            cache_obj.set(momentum_key, [], ttl=MOMENTUM_EMPTY_TTL, swr_ttl=MOMENTUM_EMPTY_SWR)
+    return compact, True
+
+
+def _normalize_momentum(
+    raw_items: Any,
+    home_team_id: str,
+    away_team_id: str,
+) -> list[dict[str, Any]]:
+    """Convert raw ESPN momentum entries into signed home(+)/away(-) chart points."""
+    if not isinstance(raw_items, list) or not raw_items:
+        return []
+    home_id_str = str(home_team_id or "")
+    away_id_str = str(away_team_id or "")
+    points: list[dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        comp_id = str(item.get("competitorId") or "")
+        if comp_id == home_id_str:
+            side = "home"
+            sign = 1.0
+        elif comp_id == away_id_str:
+            side = "away"
+            sign = -1.0
+        else:
+            continue
+        try:
+            prob = max(0.0, float(item.get("prob") or 0.0))
+        except (TypeError, ValueError):
+            prob = 0.0
+        magnitude = min(100.0, (prob / MOMENTUM_PROB_CAP) * 100.0) if MOMENTUM_PROB_CAP > 0 else 0.0
+        value = round(sign * magnitude, 1)
+        minute = int(item.get("minute") or 0)
+        added_time = int(item.get("addedTime") or 0)
+        period = int(item.get("period") or (2 if minute > 45 else 1))
+        point: dict[str, Any] = {
+            "minute": minute,
+            "period": period,
+            "clock": str(item.get("clock") or f"{minute}'"),
+            "team": side,
+            "value": value,
+            "prob": round(prob, 5),
+        }
+        if added_time > 0:
+            point["addedTime"] = added_time
+        points.append(point)
+
+    points.sort(key=lambda pt: (pt["period"], pt["minute"], pt.get("addedTime", 0)))
+    return points
 
 
 def _fetch_core_match_advanced_stats(
@@ -1180,11 +1359,26 @@ def get_game_detail(
         return None
     espn_code = LEAGUE_SLUG_TO_ESPN[league_slug]
 
-    final_key = f"espn:soccer:final_game:v4:{game_id}"
+    final_key = f"espn:soccer:final_game:v5:{game_id}"
+    momentum_key = f"espn:soccer:momentum:v1:{event_id}"
     if cache_obj is not None:
         cached_final = cache_obj.get(final_key)
-        if cached_final is not None:
-            return cached_final
+        if cached_final is not None and _has_xg(cached_final.get("stats")):
+            if "momentum" in cached_final:
+                return cached_final
+            # Upgrade legacy cached final matches in place without re-fetching summary/uniforms/xG.
+            raw_momentum, mom_ok = _fetch_match_momentum_raw(espn_code, event_id, cache_obj=cache_obj)
+            upgraded = dict(cached_final)
+            upgraded["momentum"] = _normalize_momentum(
+                raw_momentum,
+                str(cached_final.get("homeId") or ""),
+                str(cached_final.get("awayId") or ""),
+            )
+            upgraded["momentumSource"] = "espn" if upgraded["momentum"] else ""
+            if mom_ok and upgraded["momentum"]:
+                cache_obj.set(momentum_key, raw_momentum, ttl=MOMENTUM_FINAL_TTL, swr_ttl=MOMENTUM_FINAL_SWR)
+                cache_obj.set(final_key, upgraded, ttl=DETAIL_FINAL_TTL, swr_ttl=DETAIL_FINAL_SWR)
+            return upgraded
 
     def _compute() -> Optional[dict[str, Any]]:
         def _fetch_summary() -> Optional[dict[str, Any]]:
@@ -1200,17 +1394,36 @@ def get_game_detail(
         uniform_key = f"espn:soccer:uniforms:{event_id}"
         cached_uniforms = cache_obj.get(uniform_key) if cache_obj is not None else None
         has_cached_uniforms = isinstance(cached_uniforms, dict) and bool(cached_uniforms)
-        skip_uniforms = has_cached_uniforms or _is_cached_upcoming(cache_obj, league_slug, game_id)
+        is_upcoming_cached = _is_cached_upcoming(cache_obj, league_slug, game_id)
+        skip_uniforms = has_cached_uniforms or is_upcoming_cached
+        cached_momentum = cache_obj.get_fresh(momentum_key) if cache_obj is not None else None
+        has_cached_momentum = isinstance(cached_momentum, list)
+        skip_momentum = has_cached_momentum or is_upcoming_cached
 
-        if skip_uniforms:
+        if skip_uniforms and skip_momentum:
             raw = _fetch_summary()
             uniforms = cached_uniforms if has_cached_uniforms else {}
+            raw_momentum = cached_momentum if has_cached_momentum else []
+            momentum_ok = has_cached_momentum or is_upcoming_cached
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                 fut_summary = pool.submit(_fetch_summary)
-                fut_uniforms = pool.submit(_fetch_match_uniforms, espn_code, event_id, cache_obj)
+                fut_uniforms = None if skip_uniforms else pool.submit(_fetch_match_uniforms, espn_code, event_id, cache_obj)
+                fut_momentum = None if skip_momentum else pool.submit(_fetch_match_momentum_raw, espn_code, event_id, cache_obj)
                 raw = fut_summary.result()
-                uniforms = fut_uniforms.result() if raw else {}
+                uniforms = (
+                    cached_uniforms
+                    if has_cached_uniforms
+                    else (fut_uniforms.result() if fut_uniforms is not None and raw else {})
+                )
+                if has_cached_momentum:
+                    raw_momentum = cached_momentum
+                    momentum_ok = True
+                elif fut_momentum is not None and raw:
+                    raw_momentum, momentum_ok = fut_momentum.result()
+                else:
+                    raw_momentum = []
+                    momentum_ok = is_upcoming_cached
 
         if not raw:
             return None
@@ -1272,6 +1485,10 @@ def get_game_detail(
         away_alt = _extract_color(away_t, "", field="alternateColor")
         kits = _resolve_match_kit_colors(home_color, home_alt, away_color, away_alt, uniforms=uniforms)
 
+        momentum = [] if status == "UPCOMING" else _normalize_momentum(raw_momentum, home_id, away_id)
+        if status == "FINAL" and raw_momentum and cache_obj is not None:
+            cache_obj.set(momentum_key, raw_momentum, ttl=MOMENTUM_FINAL_TTL, swr_ttl=MOMENTUM_FINAL_SWR)
+
         detail: dict[str, Any] = {
             "id": game_id,
             "espnId": event_id,
@@ -1315,26 +1532,52 @@ def get_game_detail(
             "goals": goals,
             "lineups": lineups,
             "stats": stats,
+            "momentum": momentum,
+            "momentumSource": "espn" if momentum else "",
             "cirEvents": cir_events,
         }
 
-        if status == "FINAL" and cache_obj is not None:
+        is_stale_final_no_momentum = False
+        if status == "FINAL" and momentum_ok and not momentum and date_str:
+            try:
+                match_age_days = (
+                    datetime.datetime.now(datetime.timezone.utc).date()
+                    - datetime.date.fromisoformat(date_str)
+                ).days
+                is_stale_final_no_momentum = match_age_days >= 2
+            except ValueError:
+                is_stale_final_no_momentum = False
+
+        if status == "FINAL" and _has_xg(stats) and (bool(momentum) or is_stale_final_no_momentum) and cache_obj is not None:
             cache_obj.set(final_key, detail, ttl=DETAIL_FINAL_TTL, swr_ttl=DETAIL_FINAL_SWR)
+        if not momentum and not is_stale_final_no_momentum:
+            detail["_momentumPending"] = True
         return detail
 
+    def _detail_ttl_resolver(g: Any) -> tuple[int, int]:
+        if isinstance(g, dict) and str(g.get("status", "")).upper() == "FINAL":
+            if _has_xg(g.get("stats")) and not g.get("_momentumPending"):
+                return DETAIL_FINAL_TTL, DETAIL_FINAL_SWR
+            return DETAIL_FINAL_NO_XG_TTL, DETAIL_FINAL_NO_XG_SWR
+        return DETAIL_LIVE_TTL, DETAIL_LIVE_SWR
+
     if cache_obj is not None:
-        return cache_obj.get_with_swr(
-            f"espn:soccer:game_detail:v4:{game_id}",
+        result = cache_obj.get_with_swr(
+            f"espn:soccer:game_detail:v5:{game_id}",
             _compute,
             ttl=DETAIL_LIVE_TTL,
             swr_ttl=DETAIL_LIVE_SWR,
-            ttl_resolver=lambda g: (
-                (DETAIL_FINAL_TTL, DETAIL_FINAL_SWR)
-                if isinstance(g, dict) and str(g.get("status", "")).upper() == "FINAL"
-                else (DETAIL_LIVE_TTL, DETAIL_LIVE_SWR)
-            ),
+            ttl_resolver=_detail_ttl_resolver,
         )
-    return _compute()
+        if isinstance(result, dict) and "_momentumPending" in result:
+            cleaned = dict(result)
+            cleaned.pop("_momentumPending", None)
+            return cleaned
+        return result
+    result = _compute()
+    if isinstance(result, dict):
+        result.pop("_momentumPending", None)
+    return result
 
 
 def _infer_zone(description: str) -> str:

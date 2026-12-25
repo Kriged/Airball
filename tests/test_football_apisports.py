@@ -173,19 +173,33 @@ def test_final_fixture_detail_cached_immutably():
 
 
 def test_football_home_shows_real_historical_games_when_no_games_today(client):
+    from backend.adapters import espn_soccer
+    from backend.core.cache import cache as app_cache
+
     historical = apisports_football.format_fixture(SAMPLE_EPL_FINAL_FIXTURE, include_events=False)
-    with patch.object(apisports_football, "is_live_api_enabled", return_value=True), \
-         patch.object(apisports_football, "get_league_fixtures", return_value=[historical]), \
-         patch.object(apisports_football, "get_standings", return_value=None):
-        res = client.get("/api/football/home?league=epl")
+    app_cache.store.pop("football:espn:home:epl", None)
+    app_cache.store.pop("football:espn:home:lkg:epl", None)
+    try:
+        # /api/football/home is now ESPN-primary to conserve API-Sports quota;
+        # verify historical FINAL fixtures populate `current` and API-Sports is not called.
+        with patch.object(espn_soccer, "is_live_api_enabled", return_value=True), \
+             patch.object(espn_soccer, "get_league_scoreboard", return_value=[{**historical, "dataSource": "espn"}]), \
+             patch.object(espn_soccer, "get_standings", return_value=None), \
+             patch.object(apisports_football, "get_league_fixtures") as mock_apifb_fixtures:
+            res = client.get("/api/football/home?league=epl")
+    finally:
+        app_cache.store.pop("football:espn:home:epl", None)
+        app_cache.store.pop("football:espn:home:lkg:epl", None)
+
     assert res.status_code == 200
     data = res.get_json()
     assert data["league"]["slug"] == "epl"
-    assert data["dataSource"] == "apisports"
+    assert data["dataSource"] == "espn"
     assert len(data["current"]) == 1
     assert data["current"][0]["id"] == "apifb-1208398"
     assert data["current"][0]["status"] == "FINAL"
     assert data["upcoming"] == []
+    mock_apifb_fixtures.assert_not_called()
 
 
 def test_football_home_rejects_live_world_slug(client):

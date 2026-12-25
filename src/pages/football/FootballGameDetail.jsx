@@ -29,8 +29,25 @@ function isUpcomingStatus(status) {
   return s === 'UPCOMING' || s === 'SCHEDULED' || s === 'PRE' || s === 'TIMED';
 }
 
-function getFootballDetailTtl(status) {
-  if (isFinalStatus(status)) return FINAL_TTL_MS;
+function hasXg(game) {
+  const stats = game?.stats ?? game?.teamStats;
+  if (!stats || typeof stats !== 'object') return false;
+  const xg = stats.xG ?? stats.xg;
+  return Boolean(xg && typeof xg === 'object' && xg.home !== null && xg.home !== undefined && xg.away !== null && xg.away !== undefined);
+}
+
+function hasMomentumField(game) {
+  return Boolean(game && typeof game === 'object' && Array.isArray(game.momentum));
+}
+
+function getFootballDetailTtl(gameOrStatus) {
+  const status = typeof gameOrStatus === 'object' ? gameOrStatus?.status : gameOrStatus;
+  if (isFinalStatus(status)) {
+    if (typeof gameOrStatus === 'object' && gameOrStatus && (!hasXg(gameOrStatus) || !hasMomentumField(gameOrStatus))) {
+      return UPCOMING_TTL_MS;
+    }
+    return FINAL_TTL_MS;
+  }
   if (isLiveStatus(status)) return LIVE_TTL_MS;
   return UPCOMING_TTL_MS;
 }
@@ -56,7 +73,7 @@ function FootballGameDetail() {
     let cancelled = false;
     const url = `/api/football/games/${encodeURIComponent(gameId)}`;
     const seeded = normalizeDetailPayload(peekCachedFetch(url));
-    const ttlMs = getFootballDetailTtl(seeded?.status);
+    const ttlMs = getFootballDetailTtl(seeded);
 
     const timer = setTimeout(() => {
       if (!cancelled) {

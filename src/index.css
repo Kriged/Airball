@@ -169,9 +169,9 @@ ul, ol {
 /* --- Utility Classes --- */
 .container {
   width: 100%;
-  max-width: 1920px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 0 clamp(20px, 2.5vw, 40px);
+  padding: 0 clamp(20px, 3vw, 48px);
 }
 
 /* Keep component content from expanding a grid or flex parent past the viewport. */

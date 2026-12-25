@@ -1,4 +1,5 @@
 import FootballCrest from './FootballCrest';
+import FootballMomentum from './FootballMomentum';
 
 const STAT_DEFS = [
   { key: 'possession', aliases: ['possession', 'ballPossession'], label: 'Possession', suffix: '%' },
@@ -81,6 +82,8 @@ function formatDisplay(val, suffix, decimals) {
 function FootballMatchStats({ game, stats, loading = false }) {
   const isUpcoming = String(game?.status || '').toUpperCase() === 'UPCOMING';
   const rows = isUpcoming ? [] : buildRows(stats ?? game?.stats ?? game?.teamStats);
+  const momentum = isUpcoming ? [] : (Array.isArray(game?.momentum) ? game.momentum : []);
+  const hasMomentum = momentum.length > 0;
 
   const homeName = game?.homeTeam?.name || game?.home || 'Home';
   const awayName = game?.awayTeam?.name || game?.away || 'Away';
@@ -117,7 +120,7 @@ function FootballMatchStats({ game, stats, loading = false }) {
             <div key={idx} className="fb-skeleton-block" style={{ height: 34 }} />
           ))}
         </div>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !hasMomentum ? (
         <div className="fb-empty-state">
           <h3>No Statistics Available</h3>
           <p>Detailed match stats are not yet recorded for this fixture.</p>
@@ -138,6 +141,11 @@ function FootballMatchStats({ game, stats, loading = false }) {
             </span>
           </div>
 
+          {hasMomentum && (
+            <FootballMomentum game={game} momentum={momentum} events={game?.events} />
+          )}
+
+          {rows.length > 0 && (
           <div className="fb-stats-list">
             {rows.map((row) => {
               const homeNum = parseNumeric(row.home);
@@ -177,6 +185,7 @@ function FootballMatchStats({ game, stats, loading = false }) {
               );
             })}
           </div>
+          )}
         </>
       )}
     </section>
