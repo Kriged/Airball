@@ -37,9 +37,23 @@ dist-ssr
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
 
 # Dev patch scripts
 fix.py
 patch_boxscore.py
 patch_boxscore2.py
 rewrite.py
+
+# Design, planning, audit, and agent files (not required for web app runtime)
+Color Hunt Palette *.png
+DESIGN.md
+NOTES.md
+AUDIT_CHECKLIST.md
+security_best_practices_report.md
+cir_v1_0_*.md
+Agents/
+docs/
