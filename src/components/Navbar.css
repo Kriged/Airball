@@ -214,8 +214,14 @@
   position: relative;
   flex: 1 1 320px;
   width: 100%;
-  max-width: 320px;
+  max-width: 360px;
   min-width: 120px;
+}
+
+@media (min-width: 1440px) {
+  .nav-search-wrapper {
+    max-width: 440px;
+  }
 }
 
 .nav-search-bar {

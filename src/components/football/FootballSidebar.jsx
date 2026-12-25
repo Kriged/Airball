@@ -279,7 +279,7 @@ function sanitizeHexColor(raw) {
 }
 
 /**
- * Compact top-6 league table widget linking to team pages and /football/domestic.
+ * Compact top-6 league table widget linking to team pages and /football/standings.
  */
 export function FootballMiniTable({ table = [], leagueName = 'League Table', loading = false }) {
   const rows = (Array.isArray(table) ? table : []).slice(0, 6);
@@ -372,7 +372,7 @@ export function FootballMiniTable({ table = [], leagueName = 'League Table', loa
       )}
 
       <div className="fb-mini-table-footer">
-        <Link to="/football/domestic" className="fb-view-all-link">
+        <Link to="/football/standings" className="fb-view-all-link">
           View Full Table →
         </Link>
       </div>

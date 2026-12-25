@@ -1194,8 +1194,21 @@
 
 @media (min-width: 1024px) {
   .fb-workspace-grid {
-    grid-template-columns: 8fr 4fr;
+    grid-template-columns: minmax(0, 8fr) minmax(300px, 4fr);
     align-items: start;
+  }
+}
+
+@media (min-width: 1440px) {
+  .fb-workspace-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    gap: 26px;
+  }
+}
+
+@media (min-width: 1800px) {
+  .fb-workspace-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(390px, 460px);
   }
 }
 
@@ -2433,6 +2446,7 @@
   }
 
   /* Smooth touch-scroll wrappers for standings, squad, and mini tables */
+  #football-standings-table,
   #football-domestic-table,
   #football-europe-table,
   .fb-team-detail-page .td-table-wrapper,
@@ -2442,6 +2456,8 @@
     max-width: 100%;
   }
 
+  #football-standings-table .data-table th,
+  #football-standings-table .data-table td,
   #football-domestic-table .data-table th,
   #football-domestic-table .data-table td,
   #football-europe-table .data-table th,
@@ -3192,6 +3208,8 @@
     padding: 14px;
   }
 
+  #football-standings-table .data-table th,
+  #football-standings-table .data-table td,
   #football-domestic-table .data-table th,
   #football-domestic-table .data-table td,
   #football-europe-table .data-table th,

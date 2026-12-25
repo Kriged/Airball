@@ -30,6 +30,7 @@ import {
 import { layoutLineupOnPitch } from '../../components/football/footballFormation';
 import { resolveMatchKitColors } from '../../components/football/kitColors';
 import './Football.css';
+import '../../components/UnifiedScoreboard.css';
 
 const SPORT = 'football';
 
@@ -86,6 +87,11 @@ function normalizeHomePayload(payload) {
       currentGames = payload.games.filter((g) => !isUpcomingStatus(g?.status));
     }
   }
+
+  // Always show live matches first
+  currentGames = [...currentGames].sort(
+    (a, b) => (isLiveStatus(a?.status) ? 0 : 1) - (isLiveStatus(b?.status) ? 0 : 1)
+  );
 
   const rawTable = payload.miniStandings ?? payload.miniTable ?? payload.table ?? payload.standings;
   let miniTable = [];
@@ -198,38 +204,40 @@ function MatchCard({ game, isActive, onSelect, onPrefetch, formatTime }) {
     <button
       type="button"
       id={`fb-match-card-${game.id}`}
-      className={`fb-match-card ${isActive ? 'is-active' : ''}`}
+      className={`unified-match-card ${isActive ? 'is-active' : ''}`}
       onClick={() => onSelect(game.id)}
       onMouseEnter={() => onPrefetch?.(game)}
       onFocus={() => onPrefetch?.(game)}
       aria-pressed={isActive}
     >
-      <div className="fb-match-card-top">
-        <span>{game.matchday ? `MD ${String(game.matchday).replace(/\D/g, '') || game.matchday}` : (game.leagueName || 'Match')}</span>
-        <span className={`fb-match-card-status ${status.cls}`}>
-          {status.live && <span className="fb-live-dot" aria-hidden="true" />}
+      <div className="unified-match-card-top">
+        <span className="unified-match-card-label">
+          {game.matchday ? `MD ${String(game.matchday).replace(/\D/g, '') || game.matchday}` : (game.leagueName || 'Match')}
+        </span>
+        <span className={`unified-match-card-status ${status.cls}`}>
+          {status.live && <span className="unified-live-dot" aria-hidden="true" />}
           <span>{status.text}</span>
         </span>
       </div>
 
       {/* Home Row (Left/Top football convention) */}
-      <div className="fb-match-card-row">
-        <span className="fb-match-card-team">
+      <div className="unified-match-card-row">
+        <span className="unified-match-card-team">
           <FootballCrest abbr={home.abbr} name={home.name} color={home.color} logo={home.logo} size="sm" />
-          <span className="fb-match-card-name">{home.name}</span>
+          <span className="unified-match-card-name">{home.name}</span>
         </span>
-        <span className={`fb-match-card-score ${homeWins ? 'is-winner' : ''}`}>
+        <span className={`unified-match-card-score ${homeWins ? 'is-winner' : ''}`}>
           {upcoming ? '—' : (home.score ?? 0)}
         </span>
       </div>
 
       {/* Away Row */}
-      <div className="fb-match-card-row">
-        <span className="fb-match-card-team">
+      <div className="unified-match-card-row">
+        <span className="unified-match-card-team">
           <FootballCrest abbr={away.abbr} name={away.name} color={away.color} logo={away.logo} size="sm" />
-          <span className="fb-match-card-name">{away.name}</span>
+          <span className="unified-match-card-name">{away.name}</span>
         </span>
-        <span className={`fb-match-card-score ${awayWins ? 'is-winner' : ''}`}>
+        <span className={`unified-match-card-score ${awayWins ? 'is-winner' : ''}`}>
           {upcoming ? '—' : (away.score ?? 0)}
         </span>
       </div>
@@ -534,6 +542,9 @@ function FootballHome() {
   const activeLeagueTitle = homeData.leagueName || activeLeagueMeta?.name || activeLeagueMeta?.label || 'Premier League';
 
   const sidebarPerformers = useMemo(() => {
+    if (!activeGame || isUpcomingStatus(activeGame?.status)) {
+      return [];
+    }
     const pool = [];
     const seen = new Set();
     const pushPlayer = (p, teamName = '', teamColor = '', teamAltColor = '') => {
@@ -615,113 +626,113 @@ function FootballHome() {
 
   return (
     <main className="fb-page">
-      {/* Top Scoreboard Shell: Compact toggle + league bar above full-width match grid */}
-      <section className="fb-scoreboard-shell" aria-label="Football live and upcoming fixtures">
+      {/* Sub-Nav Toggle & League Bar */}
+      <nav className="unified-subnav" aria-label="Football fixture view and leagues">
+        <div className="container unified-subnav-inner">
+          <div className="unified-tab-group" role="tablist" aria-label="Fixture view">
+            <button
+              type="button"
+              role="tab"
+              id="fb-toggle-current-btn"
+              aria-selected={scoreboardView === 'current'}
+              className={`unified-tab-btn ${scoreboardView === 'current' ? 'is-active' : ''}`}
+              onClick={() => setScoreboardView('current')}
+            >
+              {liveCount > 0 && <span className="unified-live-dot" aria-hidden="true" />}
+              <span>{showingRecentResults ? 'Recent Results' : 'Current Games'}</span>
+              <span className={`unified-tab-count ${liveCount > 0 ? 'is-live' : ''}`}>
+                {homeData.currentGames.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="fb-toggle-upcoming-btn"
+              aria-selected={scoreboardView === 'upcoming'}
+              className={`unified-tab-btn ${scoreboardView === 'upcoming' ? 'is-active' : ''}`}
+              onClick={() => setScoreboardView('upcoming')}
+            >
+              <span>Upcoming Games</span>
+              <span className="unified-tab-count">{homeData.upcomingGames.length}</span>
+            </button>
+          </div>
+
+          <aside className="fb-league-rail" aria-label="Football leagues">
+            <FootballLeagueBar
+              leagues={DEFAULT_LEAGUES}
+              activeLeague={activeLeague}
+              onSelect={handleLeagueSelect}
+              idPrefix="fb-league"
+              ariaLabel="Switch football league"
+            />
+          </aside>
+        </div>
+      </nav>
+
+      {/* Scoreboard Matchups Carousel Bar */}
+      <section className="unified-scoreboard-bar" aria-label="Football live and upcoming fixtures">
         <div className="container">
-          <div className="fb-scoreboard-layout">
-            {/* Unified Header: Toggle Tabs (Left) + 5 League Switcher Pills (Right) */}
-            <div className="fb-scoreboard-topbar">
-              <div className="fb-row-toggle-bar" role="tablist" aria-label="Fixture view">
-                <button
-                  type="button"
-                  role="tab"
-                  id="fb-toggle-current-btn"
-                  aria-selected={scoreboardView === 'current'}
-                  className={`fb-row-toggle-btn ${scoreboardView === 'current' ? 'is-active' : ''}`}
-                  onClick={() => setScoreboardView('current')}
-                >
-                  {liveCount > 0 && <span className="fb-live-dot" aria-hidden="true" />}
-                  <span>{showingRecentResults ? 'Recent Results' : 'Current Games'}</span>
-                  <span className={`fb-games-row-count ${liveCount > 0 ? 'is-live' : ''}`}>
-                    {homeData.currentGames.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="fb-toggle-upcoming-btn"
-                  aria-selected={scoreboardView === 'upcoming'}
-                  className={`fb-row-toggle-btn ${scoreboardView === 'upcoming' ? 'is-active' : ''}`}
-                  onClick={() => setScoreboardView('upcoming')}
-                >
-                  <span>Upcoming Games</span>
-                  <span className="fb-games-row-count">{homeData.upcomingGames.length}</span>
-                </button>
-              </div>
+          <div className="unified-scoreboard-header">
+            <span className="unified-scoreboard-title">
+              {scoreboardView === 'upcoming'
+                ? `${activeLeagueTitle} • Upcoming Games`
+                : `${activeLeagueTitle} • ${showingRecentResults ? 'Recent Results' : 'Current Games'}`}
+            </span>
+            <span className="unified-scoreboard-hint">
+              Select a match to view live stats, lineups &amp; ratings
+            </span>
+          </div>
 
-              <aside className="fb-league-rail" aria-label="Football leagues">
-                <FootballLeagueBar
-                  leagues={DEFAULT_LEAGUES}
-                  activeLeague={activeLeague}
-                  onSelect={handleLeagueSelect}
-                  idPrefix="fb-league"
-                  ariaLabel="Switch football league"
-                />
-              </aside>
-            </div>
-
-            {/* Full-Width Match Grid */}
+          <div className="unified-scoreboard-list">
             {scoreboardView === 'current' ? (
-              <div className="fb-games-row" aria-label={showingRecentResults ? 'Recent results' : 'Current games'}>
-                {loading && homeData.currentGames.length === 0 ? (
-                  <div className="fb-games-strip" aria-hidden="true">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="fb-skeleton-block fb-match-card-skeleton"
-                        style={{ '--skel-i': idx }}
-                      />
-                    ))}
-                  </div>
-                ) : homeData.currentGames.length > 0 ? (
-                  <div className="fb-games-strip">
-                    {homeData.currentGames.map((game) => (
-                      <MatchCard
-                        key={game.id}
-                        game={game}
-                        isActive={game.id === activeGameId}
-                        onSelect={setSelectedGameId}
-                        onPrefetch={prefetchMatch}
-                        formatTime={formatTime}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="fb-games-empty">
-                    No recent or live {activeLeagueTitle} matches right now. Click Upcoming Games to see scheduled fixtures.
-                  </div>
-                )}
-              </div>
+              loading && homeData.currentGames.length === 0 ? (
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="fb-skeleton-block unified-match-card-skeleton"
+                    style={{ '--skel-i': idx }}
+                    aria-hidden="true"
+                  />
+                ))
+              ) : homeData.currentGames.length > 0 ? (
+                homeData.currentGames.map((game) => (
+                  <MatchCard
+                    key={game.id}
+                    game={game}
+                    isActive={game.id === activeGameId}
+                    onSelect={setSelectedGameId}
+                    onPrefetch={prefetchMatch}
+                    formatTime={formatTime}
+                  />
+                ))
+              ) : (
+                <div className="unified-scoreboard-empty">
+                  No recent or live {activeLeagueTitle} matches right now. Click Upcoming Games to see scheduled fixtures.
+                </div>
+              )
+            ) : loading && homeData.upcomingGames.length === 0 ? (
+              Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="fb-skeleton-block unified-match-card-skeleton"
+                  style={{ '--skel-i': idx }}
+                  aria-hidden="true"
+                />
+              ))
+            ) : homeData.upcomingGames.length > 0 ? (
+              homeData.upcomingGames.map((game) => (
+                <MatchCard
+                  key={game.id}
+                  game={game}
+                  isActive={game.id === activeGameId}
+                  onSelect={setSelectedGameId}
+                  onPrefetch={prefetchMatch}
+                  formatTime={formatTime}
+                />
+              ))
             ) : (
-              <div className="fb-games-row" aria-label="Upcoming games">
-                {loading && homeData.upcomingGames.length === 0 ? (
-                  <div className="fb-games-strip" aria-hidden="true">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="fb-skeleton-block fb-match-card-skeleton"
-                        style={{ '--skel-i': idx }}
-                      />
-                    ))}
-                  </div>
-                ) : homeData.upcomingGames.length > 0 ? (
-                  <div className="fb-games-strip">
-                    {homeData.upcomingGames.map((game) => (
-                      <MatchCard
-                        key={game.id}
-                        game={game}
-                        isActive={game.id === activeGameId}
-                        onSelect={setSelectedGameId}
-                        onPrefetch={prefetchMatch}
-                        formatTime={formatTime}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="fb-games-empty">
-                    No upcoming {activeLeagueTitle} fixtures available.
-                  </div>
-                )}
+              <div className="unified-scoreboard-empty">
+                No upcoming {activeLeagueTitle} fixtures available.
               </div>
             )}
           </div>

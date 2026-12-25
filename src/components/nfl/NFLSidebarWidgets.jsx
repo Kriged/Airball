@@ -160,9 +160,9 @@ export function NFLTopPerformers({
   const rawGamePerformers = performers ?? game?.topPerformers;
   const gameRows = isUpcoming ? [] : extractGamePerformers(rawGamePerformers);
   const usingGamePerformers = gameRows.length > 0;
-  const rows = usingGamePerformers ? gameRows : buildSeasonLeaderRows(seasonLeaders);
+  const rows = isUpcoming ? [] : (usingGamePerformers ? gameRows : buildSeasonLeaderRows(seasonLeaders));
 
-  const subLabel = usingGamePerformers ? 'GAME LEADERS' : 'SEASON LEADERS';
+  const subLabel = isUpcoming ? '' : (usingGamePerformers ? 'GAME LEADERS' : 'SEASON LEADERS');
 
   return (
     <div className="glass-panel nfl-widget-card">

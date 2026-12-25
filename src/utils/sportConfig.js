@@ -94,11 +94,10 @@ export const SPORTS = {
     athleteLabel: 'Players',
     navItems: [
       { label: 'Games', path: 'games', icon: '📅' },
-      { label: 'Domestic', path: 'domestic', icon: '🏆' },
-      { label: 'Europe', path: 'europe', icon: '⭐' },
+      { label: 'Standings', path: 'standings', icon: '📋' },
     ],
     hasTeams: true,
-    hasStandings: false,
+    hasStandings: true,
     hasRankings: false,
     hasAudio: false,
     eventType: 'game',
@@ -107,13 +106,11 @@ export const SPORTS = {
     subtitles: {
       home: 'Live World Football Scores, Tables & Analytics',
       games: 'Daily fixtures, live match centers, and finished results across top competitions',
-      domestic: 'Top 5 European domestic leagues — standings, fixtures, and form',
-      europe: 'UEFA Champions League, Europa League, and Conference League coverage',
+      standings: 'Top 5 European domestic leagues and UEFA competition tables',
     },
     pageAccents: {
       games: '#091413',
-      domestic: '#091413',
-      europe: '#091413',
+      standings: '#091413',
     },
   },
 

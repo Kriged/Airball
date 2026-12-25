@@ -25,8 +25,7 @@ const NFLStandings = lazy(() => import('./pages/nfl/NFLStandings'));
 const FootballHome = lazy(() => import('./pages/football/FootballHome'));
 const FootballGames = lazy(() => import('./pages/football/FootballGames'));
 const FootballGameDetail = lazy(() => import('./pages/football/FootballGameDetail'));
-const FootballDomestic = lazy(() => import('./pages/football/FootballDomestic'));
-const FootballEurope = lazy(() => import('./pages/football/FootballEurope'));
+const FootballStandings = lazy(() => import('./pages/football/FootballStandings'));
 const FootballTeamDetail = lazy(() => import('./pages/football/FootballTeamDetail'));
 
 // Lazy-loaded UFC Pages
@@ -93,8 +92,9 @@ function AppRoutes() {
           <Route path="/football" element={<FootballHome />} />
           <Route path="/football/games" element={<FootballGames />} />
           <Route path="/football/games/:gameId" element={<FootballGameDetail />} />
-          <Route path="/football/domestic" element={<FootballDomestic />} />
-          <Route path="/football/europe" element={<FootballEurope />} />
+          <Route path="/football/standings" element={<FootballStandings />} />
+          <Route path="/football/domestic" element={<Navigate to="/football/standings" replace />} />
+          <Route path="/football/europe" element={<Navigate to="/football/standings?tab=europe" replace />} />
           <Route path="/football/teams/:teamSlug" element={<FootballTeamDetail />} />
 
           {/* === UFC Routes === */}

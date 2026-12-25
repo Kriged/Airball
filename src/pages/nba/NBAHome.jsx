@@ -31,6 +31,7 @@ import {
   mergeRosterRatings,
 } from '../../features/ratings';
 import './Home.css';
+import '../../components/UnifiedScoreboard.css';
 
 const hasBoxScoreData = (boxScore) =>
   Boolean(boxScore && ((boxScore.home?.length || 0) > 0 || (boxScore.away?.length || 0) > 0));
@@ -123,9 +124,11 @@ function Home() {
     const persisted = peekCachedFetch(initialGamesUrl);
     return Array.isArray(persisted) ? persisted.map(hydrateGameFromCache) : [];
   });
-  const [activeGameId, setActiveGameId] = useState(() => games[0]?.id || null);
+  const [activeGameId, setActiveGameId] = useState(() => {
+    const sorted = [...games].sort((a, b) => (a?.status === 'LIVE' ? 0 : 1) - (b?.status === 'LIVE' ? 0 : 1));
+    return sorted[0]?.id || null;
+  });
   const [activeTab, setActiveTab] = useState('tabShotChart');
-  const [quickFilter, setQuickFilter] = useState('ALL');
   const [pbpFilter, setPbpFilter] = useState('ALL');
   const [boxScoreTeam, setBoxScoreTeam] = useState('HOME');
   const [liveStandings, setLiveStandings] = useState(() => peekCachedFetch('/api/standings'));
@@ -224,10 +227,13 @@ function Home() {
         setGames((prev) => mergeGamesList(prev, data).map(hydrateGameFromCache));
         setCached(cacheKey, data);
         if (data.length > 0) {
+          const sortedData = [...data].sort(
+            (a, b) => (String(a?.status || '').toUpperCase() === 'LIVE' ? 0 : 1) - (String(b?.status || '').toUpperCase() === 'LIVE' ? 0 : 1)
+          );
           const currentActiveId = activeGameIdRef.current;
-          const nextActiveId = currentActiveId && data.some((g) => g.id === currentActiveId)
+          const nextActiveId = currentActiveId && sortedData.some((g) => g.id === currentActiveId)
             ? currentActiveId
-            : data[0].id;
+            : sortedData[0].id;
           const nextActiveGame = data.find((g) => g.id === nextActiveId);
           const wasLive = activeGameStatusRef.current === 'LIVE';
           const shouldRefreshDetail =
@@ -457,17 +463,12 @@ function Home() {
     };
   }, [activeGameIdentity, activeHomeScore, activeAwayScore, activeStatus]);
 
-  // Filter games for carousel
+  // Sort games for carousel with live games first
   const isGamesInitialLoading = gamesPollingLoading && games.length === 0;
   const isGameDetailLoading = Boolean(activeGameId) && detailLoadedGameId !== activeGameId;
-  const filteredGames = games.filter((g) => {
-    if (quickFilter === 'LIVE') return g.status === 'LIVE';
-    if (quickFilter === 'FINAL') return g.status === 'FINAL';
-    if (quickFilter === 'UPCOMING') return g.status === 'UPCOMING';
-    if (quickFilter === 'EAST') return g.awayConference === 'EAST' || g.homeConference === 'EAST';
-    if (quickFilter === 'WEST') return g.awayConference === 'WEST' || g.homeConference === 'WEST';
-    return true;
-  });
+  const filteredGames = [...games].sort(
+    (a, b) => (String(a?.status || '').toUpperCase() === 'LIVE' ? 0 : 1) - (String(b?.status || '').toUpperCase() === 'LIVE' ? 0 : 1)
+  );
 
   const latestPlay = activeGameId ? pbpList[0] : undefined;
 
@@ -483,8 +484,10 @@ function Home() {
   const bench = hasStarters ? rawRoster.filter((p) => !p.starter) : rawRoster.slice(5);
 
   // Derive full player pool from merged boxscore players so the basketball court
-  // picks the highest-rated player in each of the 5 positions (PG, SG, SF, PF, C)
-  const allGamePlayers = activeGame
+  // picks the highest-rated player in each of the 5 positions (PG, SG, SF, PF, C).
+  // Keep Top Performers blank for upcoming games.
+  const isActiveGameUpcoming = String(activeGame?.status || '').toUpperCase() === 'UPCOMING';
+  const allGamePlayers = activeGame && !isActiveGameUpcoming
     ? [
         ...mergedHomeRoster.map((p) => ({ ...p, team: activeGame.homeAbbr, color: activeGame.homeColor })),
         ...mergedAwayRoster.map((p) => ({ ...p, team: activeGame.awayAbbr, color: activeGame.awayColor })),
@@ -546,97 +549,64 @@ function Home() {
   return (
     <main className="home-page">
       {/* Sub-Nav Filter & Date Bar */}
-      <nav className="court-subnav">
-        <div className="container court-subnav-inner">
+      <nav className="unified-subnav" aria-label="NBA game date selector">
+        <div className="container unified-subnav-inner">
           {/* Date Selector */}
-          <div className="date-carousel">
+          <div className="unified-tab-group" role="tablist" aria-label="Game date">
             <button
-              className={`date-btn ${dateFilter === 'YESTERDAY' ? 'active' : ''}`}
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === 'YESTERDAY'}
+              className={`unified-tab-btn ${dateFilter === 'YESTERDAY' ? 'is-active' : ''}`}
               onClick={() => setDateFilter('YESTERDAY')}
             >
               <span>Yesterday</span>
               {dateCarouselLabels?.yesterday && (
-                <span className="date-btn-sub">({dateCarouselLabels.yesterday})</span>
+                <span className="unified-tab-sub">{dateCarouselLabels.yesterday}</span>
               )}
             </button>
             <button
-              className={`date-btn ${dateFilter === 'TODAY' ? 'active' : ''}`}
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === 'TODAY'}
+              className={`unified-tab-btn ${dateFilter === 'TODAY' ? 'is-active' : ''}`}
               onClick={() => setDateFilter('TODAY')}
             >
-              <span className="live-pulse-dot" />
-              <span>TODAY</span>
+              <span className="unified-live-dot" aria-hidden="true" />
+              <span>Today</span>
               {dateCarouselLabels?.today && (
-                <span className="date-btn-sub">({dateCarouselLabels.today})</span>
+                <span className="unified-tab-sub">{dateCarouselLabels.today}</span>
               )}
             </button>
             <button
-              className={`date-btn ${dateFilter === 'TOMORROW' ? 'active' : ''}`}
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === 'TOMORROW'}
+              className={`unified-tab-btn ${dateFilter === 'TOMORROW' ? 'is-active' : ''}`}
               onClick={() => setDateFilter('TOMORROW')}
             >
               <span>Tomorrow</span>
               {dateCarouselLabels?.tomorrow && (
-                <span className="date-btn-sub">({dateCarouselLabels.tomorrow})</span>
+                <span className="unified-tab-sub">{dateCarouselLabels.tomorrow}</span>
               )}
-            </button>
-          </div>
-
-          {/* Quick Filter Pills */}
-          <div className="filter-pills">
-            <button
-              className={`filter-pill ${quickFilter === 'ALL' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('ALL')}
-            >
-              All ({games.length})
-            </button>
-            <button
-              className={`filter-pill ${quickFilter === 'FINAL' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('FINAL')}
-              id="nba-filter-recent-results"
-            >
-              Recent Results ({games.filter((g) => g.status === 'FINAL').length})
-            </button>
-            <button
-              className={`filter-pill ${quickFilter === 'UPCOMING' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('UPCOMING')}
-              id="nba-filter-upcoming-games"
-            >
-              Upcoming Games ({games.filter((g) => g.status === 'UPCOMING').length})
-            </button>
-            <button
-              className={`filter-pill ${quickFilter === 'LIVE' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('LIVE')}
-            >
-              Live ({games.filter((g) => g.status === 'LIVE').length})
-            </button>
-            <button
-              className={`filter-pill ${quickFilter === 'EAST' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('EAST')}
-            >
-              Eastern
-            </button>
-            <button
-              className={`filter-pill ${quickFilter === 'WEST' ? 'active' : ''}`}
-              onClick={() => setQuickFilter('WEST')}
-            >
-              Western
             </button>
           </div>
         </div>
       </nav>
 
       {/* Scoreboard Matchups Carousel Bar */}
-      <section className="scoreboard-bar">
+      <section className="unified-scoreboard-bar" aria-label="NBA matchups scoreboard">
         <div className="container">
-          <div className="scoreboard-bar-header">
-            <span style={{ fontWeight: 800, color: 'var(--court-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          <div className="unified-scoreboard-header">
+            <span className="unified-scoreboard-title">
               NBA Regular Season • Matchups
             </span>
-            <span style={{ color: 'var(--court-text-muted)', fontSize: '0.7rem' }}>
+            <span className="unified-scoreboard-hint">
               Select a game to enter live Match Center
             </span>
           </div>
 
-          <div className="scoreboard-list">
+          <div className="unified-scoreboard-list">
             {isGamesInitialLoading ? (
               <LoadingState
                 variant="card-strip"
@@ -648,78 +618,83 @@ function Home() {
               filteredGames.map((g) => {
                 const isActive = g.id === activeGameId;
                 const isGameLive = g.status === 'LIVE';
+                const isUpcoming = g.status === 'UPCOMING';
 
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={g.id}
-                    className={`match-card ${isActive ? 'active' : ''}`}
+                    className={`unified-match-card ${isActive ? 'is-active' : ''}`}
                     onClick={() => selectGame(g.id)}
                     onMouseEnter={() => prefetchGameDetails(g)}
                     onFocus={() => prefetchGameDetails(g)}
+                    aria-pressed={isActive}
                     id={`match-card-${g.id}`}
                   >
-                    <div className="match-card-top">
-                      <span>{g.awayConference || 'EAST'} vs {g.homeConference || 'WEST'}</span>
+                    <div className="unified-match-card-top">
+                      <span className="unified-match-card-label">
+                        {g.awayConference || 'EAST'} vs {g.homeConference || 'WEST'}
+                      </span>
                       {isGameLive ? (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#FF6B6B' }}>
-                          <span className="live-pulse-dot" style={{ width: 5, height: 5, background: '#FF3B30' }} />
+                        <span className="unified-match-card-status is-live">
+                          <span className="unified-live-dot" style={{ width: 5, height: 5, background: '#FF3B30' }} />
                           <span>{g.time || 'Q4'}</span>
                         </span>
                       ) : (
-                        <span style={{ color: g.status === 'FINAL' ? 'var(--court-text-muted)' : '#FFB800' }}>
+                        <span className={`unified-match-card-status ${g.status === 'FINAL' ? 'is-final' : 'is-upcoming'}`}>
                           {g.status === 'FINAL' ? 'FINAL' : (formatTime(g, { includeDay: true }) || 'Upcoming')}
                         </span>
                       )}
                     </div>
 
                     {/* Away Team */}
-                    <div className="match-card-row">
-                      <div className="match-card-team">
+                    <div className="unified-match-card-row">
+                      <div className="unified-match-card-team">
                         {(g.awayLogo || teamLogos[g.awayAbbr]) ? (
                           <img
                             src={g.awayLogo || teamLogos[g.awayAbbr]}
                             alt={g.awayAbbr}
-                            className="match-card-logo"
+                            className="unified-match-card-logo"
                             onError={(e) => { e.currentTarget.style.display = 'none'; }}
                           />
                         ) : (
-                          <span className="match-card-abbr">{g.awayAbbr}</span>
+                          <span className="unified-match-card-abbr">{g.awayAbbr}</span>
                         )}
-                        <span className="match-card-team-name">
+                        <span className="unified-match-card-name">
                           {g.away}
                         </span>
                       </div>
-                      <span className={`match-card-score ${g.awayScore > g.homeScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
-                        {g.status === 'UPCOMING' ? '—' : g.awayScore}
+                      <span className={`unified-match-card-score ${!isUpcoming && g.awayScore > g.homeScore ? 'is-winner' : ''}`}>
+                        {isUpcoming ? '—' : g.awayScore}
                       </span>
                     </div>
 
                     {/* Home Team */}
-                    <div className="match-card-row">
-                      <div className="match-card-team">
+                    <div className="unified-match-card-row">
+                      <div className="unified-match-card-team">
                         {(g.homeLogo || teamLogos[g.homeAbbr]) ? (
                           <img
                             src={g.homeLogo || teamLogos[g.homeAbbr]}
                             alt={g.homeAbbr}
-                            className="match-card-logo"
+                            className="unified-match-card-logo"
                             onError={(e) => { e.currentTarget.style.display = 'none'; }}
                           />
                         ) : (
-                          <span className="match-card-abbr">{g.homeAbbr}</span>
+                          <span className="unified-match-card-abbr">{g.homeAbbr}</span>
                         )}
-                        <span className="match-card-team-name">
+                        <span className="unified-match-card-name">
                           {g.home}
                         </span>
                       </div>
-                      <span className={`match-card-score ${g.homeScore > g.awayScore && g.status !== 'UPCOMING' ? 'winner' : ''}`}>
-                        {g.status === 'UPCOMING' ? '—' : g.homeScore}
+                      <span className={`unified-match-card-score ${!isUpcoming && g.homeScore > g.awayScore ? 'is-winner' : ''}`}>
+                        {isUpcoming ? '—' : g.homeScore}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })
             ) : (
-              <div style={{ padding: '24px 16px', color: 'var(--court-text-muted)', fontSize: '0.85rem' }}>
+              <div className="unified-scoreboard-empty">
                 No NBA games scheduled for this filter. Games will populate live as the season begins.
               </div>
             )}

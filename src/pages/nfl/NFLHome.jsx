@@ -27,6 +27,7 @@ import {
 import { useLiveRatings } from '../../features/ratings';
 import LoadingState from '../../components/LoadingState';
 import './NFL.css';
+import '../../components/UnifiedScoreboard.css';
 
 const { useTeamLogos } = teamLogoUtils;
 const optimizeLogoUrl =
@@ -199,12 +200,11 @@ function mergeActiveGameSummaryAndDetail(summaryGame, detail) {
   };
 }
 
-function filterGamesList(gamesList, filter) {
-  return gamesList.filter((g) => {
-    if (filter === 'LIVE') return g.status === 'LIVE';
-    if (filter === 'AFC') return g.awayConference === 'AFC' || g.homeConference === 'AFC';
-    if (filter === 'NFC') return g.awayConference === 'NFC' || g.homeConference === 'NFC';
-    return true;
+function sortLiveFirst(gamesList) {
+  return [...gamesList].sort((a, b) => {
+    const aLive = String(a?.status || '').toUpperCase() === 'LIVE' ? 0 : 1;
+    const bLive = String(b?.status || '').toUpperCase() === 'LIVE' ? 0 : 1;
+    return aLive - bLive;
   });
 }
 
@@ -233,13 +233,12 @@ function NFLHome() {
     return initial.recent.length === 0 && initial.upcoming.length > 0 ? 'UPCOMING' : 'RECENT';
   });
 
-  const [quickFilter, setQuickFilter] = useState('ALL');
   const [activeGameId, setActiveGameId] = useState(() => {
     const initial = readInitialMatchCenter(cacheKey);
     const initialBlock = initial.recent.length === 0 && initial.upcoming.length > 0
       ? initial.upcoming
       : initial.recent;
-    return initialBlock[0]?.id || null;
+    return sortLiveFirst(initialBlock)[0]?.id || null;
   });
 
   const [activeTab, setActiveTab] = useState('tabOverview');
@@ -270,8 +269,8 @@ function NFLHome() {
     [matchBlock, upcomingGames, recentGames]
   );
   const filteredGames = useMemo(
-    () => filterGamesList(blockGames, quickFilter),
-    [blockGames, quickFilter]
+    () => sortLiveFirst(blockGames),
+    [blockGames]
   );
   const hasLiveGame =
     recentGames.some((g) => g.status === 'LIVE') ||
@@ -304,7 +303,6 @@ function NFLHome() {
   const activeGameStatusRef = useRef(activeGame?.status ?? null);
   const hasLiveGameRef = useRef(hasLiveGame);
   const matchBlockRef = useRef(matchBlock);
-  const quickFilterRef = useRef(quickFilter);
   const hasAutoSelectedBlockRef = useRef(false);
   const userSelectedBlockRef = useRef(false);
   const hasPolledOnceRef = useRef(false);
@@ -326,10 +324,6 @@ function NFLHome() {
   useEffect(() => {
     matchBlockRef.current = matchBlock;
   }, [matchBlock]);
-
-  useEffect(() => {
-    quickFilterRef.current = quickFilter;
-  }, [quickFilter]);
 
   const prefetchGame = useCallback((game) => {
     if (!game || !game.id) return;
@@ -362,21 +356,7 @@ function NFLHome() {
     setMatchBlock(nextBlock);
 
     const nextBlockGames = nextBlock === 'UPCOMING' ? upcomingGames : recentGames;
-    const nextFiltered = filterGamesList(nextBlockGames, quickFilter);
-    const currentId = activeGameIdRef.current;
-    if (!currentId || !nextFiltered.some((g) => g.id === currentId)) {
-      const nextId = nextFiltered[0]?.id || null;
-      activeGameIdRef.current = nextId;
-      setActiveGameId(nextId);
-      setScoreFlashing(false);
-    }
-  };
-
-  const handleQuickFilterChange = (nextFilter) => {
-    quickFilterRef.current = nextFilter;
-    setQuickFilter(nextFilter);
-
-    const nextFiltered = filterGamesList(blockGames, nextFilter);
+    const nextFiltered = sortLiveFirst(nextBlockGames);
     const currentId = activeGameIdRef.current;
     if (!currentId || !nextFiltered.some((g) => g.id === currentId)) {
       const nextId = nextFiltered[0]?.id || null;
@@ -448,7 +428,7 @@ function NFLHome() {
       }
 
       const activePool = targetBlock === 'UPCOMING' ? normalized.upcoming : normalized.recent;
-      const visibleGames = filterGamesList(activePool, quickFilterRef.current);
+      const visibleGames = sortLiveFirst(activePool);
 
       if (visibleGames.length > 0) {
         const currentActiveId = activeGameIdRef.current;
@@ -720,93 +700,56 @@ function NFLHome() {
   const hasAnyGames = recentGames.length > 0 || upcomingGames.length > 0;
   const gamesLoading = gamesPollingLoading && !hasAnyGames;
 
-  const liveCountInBlock = useMemo(
-    () => blockGames.filter((g) => g.status === 'LIVE').length,
-    [blockGames]
-  );
-
   return (
     <main className="nfl-home-page">
-      {/* Sub-Nav Block Switcher & Quick Filters */}
-      <nav className="court-subnav nfl-subnav" aria-label="NFL schedule block and filters">
-        <div className="container court-subnav-inner">
-          <div className="date-carousel" role="group" aria-label="Match block switcher">
+      {/* Sub-Nav Block Switcher */}
+      <nav className="unified-subnav" aria-label="NFL schedule block">
+        <div className="container unified-subnav-inner">
+          <div className="unified-tab-group" role="tablist" aria-label="Match block switcher">
             <button
               type="button"
-              className={`date-btn ${matchBlock === 'RECENT' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={matchBlock === 'RECENT'}
+              className={`unified-tab-btn ${matchBlock === 'RECENT' ? 'is-active' : ''}`}
               onClick={() => handleBlockChange('RECENT')}
               id="nfl-block-recent"
             >
-              {hasRecentLive && <span className="live-pulse-dot" />}
-              <span>Recent Matches</span>
-              <span className="date-btn-sub">({recentGames.length})</span>
+              {hasRecentLive && <span className="unified-live-dot" aria-hidden="true" />}
+              <span>Recent Results</span>
+              <span className={`unified-tab-count ${hasRecentLive ? 'is-live' : ''}`}>
+                {recentGames.length}
+              </span>
             </button>
             <button
               type="button"
-              className={`date-btn ${matchBlock === 'UPCOMING' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={matchBlock === 'UPCOMING'}
+              className={`unified-tab-btn ${matchBlock === 'UPCOMING' ? 'is-active' : ''}`}
               onClick={() => handleBlockChange('UPCOMING')}
               id="nfl-block-upcoming"
             >
-              <span>Upcoming Matches</span>
-              <span className="date-btn-sub">({upcomingGames.length})</span>
-            </button>
-          </div>
-
-          <div className="filter-pills" role="group" aria-label="Match filters">
-            <button
-              type="button"
-              className={`filter-pill ${quickFilter === 'ALL' ? 'active' : ''}`}
-              onClick={() => handleQuickFilterChange('ALL')}
-            >
-              All ({blockGames.length})
-            </button>
-            <button
-              type="button"
-              className={`filter-pill ${quickFilter === 'LIVE' ? 'active' : ''}`}
-              onClick={() => handleQuickFilterChange('LIVE')}
-            >
-              Live ({liveCountInBlock})
-            </button>
-            <button
-              type="button"
-              className={`filter-pill ${quickFilter === 'AFC' ? 'active' : ''}`}
-              onClick={() => handleQuickFilterChange('AFC')}
-            >
-              AFC
-            </button>
-            <button
-              type="button"
-              className={`filter-pill ${quickFilter === 'NFC' ? 'active' : ''}`}
-              onClick={() => handleQuickFilterChange('NFC')}
-            >
-              NFC
+              <span>Upcoming Games</span>
+              <span className="unified-tab-count">{upcomingGames.length}</span>
             </button>
           </div>
         </div>
       </nav>
 
       {/* Scoreboard Matchups Carousel Bar */}
-      <section className="scoreboard-bar" aria-label="NFL matchups scoreboard">
+      <section className="unified-scoreboard-bar" aria-label="NFL matchups scoreboard">
         <div className="container">
-          <div className="scoreboard-bar-header">
-            <span
-              style={{
-                fontWeight: 800,
-                color: 'var(--court-text-muted)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
-            >
+          <div className="unified-scoreboard-header">
+            <span className="unified-scoreboard-title">
               {matchBlock === 'UPCOMING'
-                ? 'NFL Schedule • Upcoming Matches'
+                ? 'NFL Match Center • Upcoming Games'
                 : 'NFL Match Center • Recent Results'}
             </span>
-            <span style={{ color: 'var(--court-text-muted)', fontSize: '0.7rem' }}>
+            <span className="unified-scoreboard-hint">
               Select a match to view scores, yards &amp; drive telemetry
             </span>
           </div>
 
-          <div className="scoreboard-list">
+          <div className="unified-scoreboard-list">
             {filteredGames.length > 0 ? (
               filteredGames.map((g) => {
                 const isActive = g.id === effectiveActiveGameId;
@@ -820,54 +763,54 @@ function NFLHome() {
                     type="button"
                     key={g.id}
                     id={`match-card-${g.id}`}
-                    className={`match-card ${isActive ? 'active' : ''}`}
+                    className={`unified-match-card ${isActive ? 'is-active' : ''}`}
                     onClick={() => selectGame(g.id)}
                     onMouseEnter={() => prefetchGame(g)}
                     onFocus={() => prefetchGame(g)}
                     aria-pressed={isActive}
                   >
-                    <div className="match-card-top">
-                      <span>
+                    <div className="unified-match-card-top">
+                      <span className="unified-match-card-label">
                         {g.awayConference || 'NFL'} vs {g.homeConference || 'NFL'}
                       </span>
                       {isGameLive ? (
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#FF6B6B' }}>
+                        <span className="unified-match-card-status is-live">
                           <span
-                            className="live-pulse-dot"
+                            className="unified-live-dot"
                             style={{ width: 5, height: 5, background: '#FF3B30' }}
                           />
                           <span>{g.quarter || g.time || 'LIVE'}</span>
                         </span>
                       ) : (
-                        <span style={{ color: g.status === 'FINAL' ? 'var(--court-text-muted)' : '#FFB800' }}>
+                        <span className={`unified-match-card-status ${g.status === 'FINAL' ? 'is-final' : 'is-upcoming'}`}>
                           {g.status === 'FINAL' ? 'FINAL' : formatTime(g, { includeDay: true }) || 'Upcoming'}
                         </span>
                       )}
                     </div>
 
                     {/* Away Team */}
-                    <div className="match-card-row">
-                      <div className="match-card-team">
+                    <div className="unified-match-card-row">
+                      <div className="unified-match-card-team">
                         {awayLogo ? (
                           <img
                             src={awayLogo}
                             alt={g.awayAbbr}
-                            className="match-card-logo"
+                            className="unified-match-card-logo"
                             decoding="async"
                             onError={(e) => {
                               e.currentTarget.style.display = 'none';
                             }}
                           />
                         ) : (
-                          <span className="match-card-abbr">{g.awayAbbr}</span>
+                          <span className="unified-match-card-abbr">{g.awayAbbr}</span>
                         )}
-                        <span className="match-card-team-name">
+                        <span className="unified-match-card-name">
                           {g.away}
                         </span>
                       </div>
                       <span
-                        className={`match-card-score ${
-                          !isUpcoming && g.awayScore > g.homeScore ? 'winner' : ''
+                        className={`unified-match-card-score ${
+                          !isUpcoming && g.awayScore > g.homeScore ? 'is-winner' : ''
                         }`}
                       >
                         {isUpcoming ? '—' : g.awayScore}
@@ -875,28 +818,28 @@ function NFLHome() {
                     </div>
 
                     {/* Home Team */}
-                    <div className="match-card-row">
-                      <div className="match-card-team">
+                    <div className="unified-match-card-row">
+                      <div className="unified-match-card-team">
                         {homeLogo ? (
                           <img
                             src={homeLogo}
                             alt={g.homeAbbr}
-                            className="match-card-logo"
+                            className="unified-match-card-logo"
                             decoding="async"
                             onError={(e) => {
                               e.currentTarget.style.display = 'none';
                             }}
                           />
                         ) : (
-                          <span className="match-card-abbr">{g.homeAbbr}</span>
+                          <span className="unified-match-card-abbr">{g.homeAbbr}</span>
                         )}
-                        <span className="match-card-team-name">
+                        <span className="unified-match-card-name">
                           {g.home}
                         </span>
                       </div>
                       <span
-                        className={`match-card-score ${
-                          !isUpcoming && g.homeScore > g.awayScore ? 'winner' : ''
+                        className={`unified-match-card-score ${
+                          !isUpcoming && g.homeScore > g.awayScore ? 'is-winner' : ''
                         }`}
                       >
                         {isUpcoming ? '—' : g.homeScore}
@@ -913,8 +856,8 @@ function NFLHome() {
                 label="Loading NFL games..."
               />
             ) : (
-              <div style={{ padding: '24px 16px', color: 'var(--court-text-muted)', fontSize: '0.85rem' }}>
-                No NFL matches found for this filter. Switch between Recent and Upcoming Matches or clear conference filters.
+              <div className="unified-scoreboard-empty">
+                No NFL matches found for this filter. Switch between Recent Results and Upcoming Games.
               </div>
             )}
           </div>

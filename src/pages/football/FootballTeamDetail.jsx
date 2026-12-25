@@ -63,8 +63,8 @@ function FootballTeamDetailContent({ slug }) {
   const [activeTab, setActiveTab] = useState('squad');
 
   const cameFromEurope = location.state?.from === 'europe';
-  const backTo = cameFromEurope ? '/football/europe' : '/football/domestic';
-  const backLabel = cameFromEurope ? 'Back to Europe' : 'Back to Domestic';
+  const backTo = cameFromEurope ? '/football/standings?tab=europe' : '/football/standings';
+  const backLabel = 'Back to Standings';
 
   useEffect(() => {
     let cancelled = false;
@@ -114,11 +114,11 @@ function FootballTeamDetailContent({ slug }) {
             <div className="empty-state" role="alert">
               <div className="empty-state-icon" aria-hidden="true">❌</div>
               <p className="empty-state-text">{error}</p>
-              <Link to="/football/domestic" className="back-link" style={{ marginTop: 24, display: 'inline-flex' }}>
+              <Link to="/football/standings" className="back-link" style={{ marginTop: 24, display: 'inline-flex' }}>
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                   <path d="M16 10H4M4 10L9 5M4 10L9 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                <span>Back to Domestic</span>
+                <span>Back to Standings</span>
               </Link>
             </div>
           </div>

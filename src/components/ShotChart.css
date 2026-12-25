@@ -81,10 +81,16 @@
 
 .court-svg-box {
   width: 100%;
-  max-width: 520px;
+  max-width: 580px;
   aspect-ratio: 500 / 470;
   position: relative;
   user-select: none;
+}
+
+@media (min-width: 1600px) {
+  .court-svg-box {
+    max-width: 640px;
+  }
 }
 
 .court-svg-box svg {

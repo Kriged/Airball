@@ -1,0 +1,412 @@
+/* ===== UNIFIED SCOREBOARD & SUB-NAV STRIP =====
+ * Shared layout, sizing, separation, and horizontal scroll behavior
+ * for Football, NFL, and NBA Match Center pages.
+ * All colors come from per-sport --theme-* CSS tokens.
+ */
+
+/* --- Top Toggle / Sub-Nav Bar --- */
+.unified-subnav {
+  background: var(--theme-surface);
+  border-bottom: 1px solid var(--theme-border);
+  padding: 10px 0;
+}
+
+.unified-subnav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.unified-subnav-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.unified-tab-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.unified-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text-secondary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.unified-tab-btn:hover {
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+  color: var(--theme-text);
+}
+
+.unified-tab-btn.is-active {
+  background: var(--theme-active);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent);
+}
+
+.unified-tab-count {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: var(--theme-hover);
+  border: 1px solid var(--theme-subtle);
+  color: var(--theme-text-secondary);
+  line-height: 1.2;
+}
+
+.unified-tab-btn.is-active .unified-tab-count {
+  border-color: var(--theme-accent-border, var(--theme-subtle));
+  color: var(--theme-text-strong);
+}
+
+.unified-tab-count.is-live {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent-text);
+}
+
+.unified-tab-sub {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  color: var(--theme-text-muted);
+}
+
+.unified-tab-btn.is-active .unified-tab-sub {
+  color: var(--theme-text-secondary);
+}
+
+.unified-live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--theme-live, var(--theme-accent));
+  flex-shrink: 0;
+  animation: unifiedPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes unifiedPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* Keep Football's right-side league rail height aligned with the 40px tabs */
+.unified-subnav .fb-league-rail {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.unified-subnav .fb-league-rail .fb-league-btn {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 0.74rem;
+}
+
+/* --- Scoreboard Horizontal Scroll Bar --- */
+.unified-scoreboard-bar {
+  background: var(--theme-bg-deep);
+  border-bottom: 1px solid var(--theme-border);
+  padding: 12px 0 14px;
+}
+
+.unified-scoreboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+
+.unified-scoreboard-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--theme-text-muted);
+}
+
+.unified-scoreboard-hint {
+  font-size: 0.7rem;
+  color: var(--theme-text-muted);
+  white-space: nowrap;
+}
+
+.unified-scoreboard-list {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--theme-scrollbar-thumb) transparent;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+}
+
+.unified-scoreboard-list::-webkit-scrollbar {
+  height: 5px;
+}
+
+.unified-scoreboard-list::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.unified-scoreboard-list::-webkit-scrollbar-thumb {
+  background: var(--theme-scrollbar-thumb);
+  border-radius: 9999px;
+  transition: background-color 0.15s ease;
+}
+
+.unified-scoreboard-list::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-scrollbar-thumb-hover);
+}
+
+.unified-scoreboard-list::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.unified-scoreboard-empty {
+  padding: 18px 16px;
+  color: var(--theme-text-muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* --- Uniform Match Card (248px x 112px across Football, NFL & NBA) --- */
+.unified-match-card {
+  flex: 0 0 248px;
+  width: 248px;
+  height: 112px;
+  min-width: 248px;
+  max-width: 248px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg, 14px);
+  background: var(--theme-card);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.unified-match-card:hover {
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+  transform: translateY(-1px);
+}
+
+.unified-match-card.is-active {
+  background: var(--theme-card-elevated);
+  border-color: var(--theme-accent);
+}
+
+.unified-match-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--theme-border);
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--theme-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.unified-match-card-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.unified-match-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.unified-match-card-status.is-live {
+  color: #FF6B6B;
+}
+
+.unified-match-card-status.is-upcoming {
+  color: #FFB800;
+}
+
+.unified-match-card-status.is-final {
+  color: var(--theme-text-muted);
+}
+
+.unified-match-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+  min-width: 0;
+}
+
+.unified-match-card-team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.unified-match-card-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.unified-match-card-abbr {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--theme-text-muted);
+  width: 28px;
+  flex-shrink: 0;
+}
+
+/* Force Football crests inside unified cards to match NFL/NBA 24px logo size */
+.unified-match-card .fb-crest--sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 0.54rem;
+}
+
+.unified-match-card-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--theme-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.unified-match-card-score {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--theme-text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.unified-match-card-score.is-winner {
+  color: var(--theme-text-strong);
+  font-weight: 900;
+}
+
+/* Uniform skeleton matching card dimensions */
+.unified-match-card-skeleton {
+  flex: 0 0 248px;
+  width: 248px;
+  height: 112px;
+  border-radius: var(--radius-lg, 14px);
+}
+
+/* --- Responsive Adjustments --- */
+@media (max-width: 768px) {
+  .unified-subnav {
+    padding: 8px 0;
+  }
+
+  .unified-subnav-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .unified-tab-group {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .unified-tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .unified-scoreboard-bar {
+    padding: 10px 0 12px;
+  }
+
+  .unified-scoreboard-hint {
+    display: none;
+  }
+
+  .unified-scoreboard-list {
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    gap: 10px;
+  }
+
+  .unified-scoreboard-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .unified-match-card,
+  .unified-match-card-skeleton {
+    flex: 0 0 228px;
+    width: 228px;
+    min-width: 228px;
+    max-width: 228px;
+    scroll-snap-align: start;
+  }
+}

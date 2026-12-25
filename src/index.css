@@ -103,6 +103,9 @@ html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: var(--theme-scrollbar-thumb) transparent;
 }
 
 body {
@@ -166,9 +169,9 @@ ul, ol {
 /* --- Utility Classes --- */
 .container {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1920px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 clamp(20px, 2.5vw, 40px);
 }
 
 /* Keep component content from expanding a grid or flex parent past the viewport. */
@@ -253,12 +256,17 @@ ul, ol {
 .rating-low  { background-color: var(--theme-card-elevated); color: var(--theme-text-muted); }
 
 /* Custom scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--theme-scrollbar-thumb) transparent;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--theme-scrollbar-track);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: var(--theme-scrollbar-thumb);
@@ -266,6 +274,14 @@ ul, ol {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--theme-scrollbar-thumb-hover);
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .table-team-logo {
