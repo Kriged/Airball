@@ -136,17 +136,18 @@ function buildSampleHomePayload(leagueSlug = 'epl') {
 }
 
 describe('Football sportConfig', () => {
-  it('defines football with strictly Games, Domestic, Europe navItems and NO Standings tab', () => {
+  it('defines football with strictly Games and Standings navItems and hasStandings enabled', () => {
     expect(SPORTS.football).toBeDefined();
     const cfg = getSportConfig('football');
     expect(cfg.slug).toBe('football');
-    expect(cfg.hasStandings).toBe(false);
+    expect(cfg.hasStandings).toBe(true);
     expect(cfg.hasTeams).toBe(true);
     const labels = cfg.navItems.map((item) => item.label);
     const paths = cfg.navItems.map((item) => item.path);
-    expect(labels).toEqual(['Games', 'Domestic', 'Europe']);
-    expect(paths).toEqual(['games', 'domestic', 'europe']);
-    expect(labels).not.toContain('Standings');
+    expect(labels).toEqual(['Games', 'Standings']);
+    expect(paths).toEqual(['games', 'standings']);
+    expect(labels).not.toContain('Domestic');
+    expect(labels).not.toContain('Europe');
   });
 });
 

@@ -888,6 +888,8 @@ function FootballHome() {
           player={selectedPlayer.player}
           teamName={selectedPlayer.teamName}
           sport="football"
+          gameId={activeGameId}
+          matchStatus={activeGame?.status}
           onClose={() => setSelectedPlayer(null)}
         />
       )}

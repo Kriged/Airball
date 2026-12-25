@@ -228,6 +228,8 @@ function FootballGameDetail() {
           player={selectedPlayer.player}
           teamName={selectedPlayer.teamName}
           sport="football"
+          gameId={gameId}
+          matchStatus={game?.status}
           onClose={() => setSelectedPlayer(null)}
         />
       )}

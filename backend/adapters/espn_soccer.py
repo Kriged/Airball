@@ -242,17 +242,23 @@ def _fetch_match_uniforms(espn_code: str, event_id: str, cache_obj=None) -> dict
     return uniforms
 
 
-def _is_cached_upcoming(cache_obj, league_slug: str, game_id: str) -> bool:
-    """Check cached league slate to avoid burning a Core API uniforms call pre-kickoff."""
+def _get_cached_slate_game(cache_obj, league_slug: str, game_id: str) -> Optional[dict[str, Any]]:
+    """Lookup cached game summary from the league slate to avoid redundant Core lookups."""
     if cache_obj is None:
-        return False
+        return None
     slate = cache_obj.get(f"espn:soccer:{league_slug}:slate_v1")
     if not isinstance(slate, list):
-        return False
+        return None
     for g in slate:
         if isinstance(g, dict) and g.get("id") == game_id:
-            return str(g.get("status") or "").upper() == "UPCOMING"
-    return False
+            return g
+    return None
+
+
+def _is_cached_upcoming(cache_obj, league_slug: str, game_id: str) -> bool:
+    """Check cached league slate to avoid burning a Core API uniforms call pre-kickoff."""
+    g = _get_cached_slate_game(cache_obj, league_slug, game_id)
+    return bool(g and str(g.get("status") or "").upper() == "UPCOMING")
 
 
 def _resolve_match_kit_colors(
@@ -891,19 +897,50 @@ def _normalize_rosters(
                 pos = _POS_MAP.get(pos_raw) or _POS_MAP.get(base_token) or "MID"
                 detailed_pos = pos_raw if pos_raw else pos
 
-            # Pull quick player stats (goals, assists, cards, substitution minute) from stats & plays arrays
+            # Pull quick player stats directly from ESPN summary roster payload (instant, zero extra call)
             goals = 0
             assists = 0
+            shots = None
+            shots_on_target = None
+            fouls_committed = None
+            fouls_suffered = None
+            own_goals = None
+            saves = None
+            goals_conceded = None
+            shots_faced = None
             yellow = 0
             red = 0
             sub_minute: Optional[str] = None
             for st in entry.get("stats") or []:
                 sname = str(st.get("name") or "").lower()
-                sval = _parse_stat_num(st.get("displayValue") or st.get("value")) or 0
+                sval = _parse_stat_num(st.get("displayValue") or st.get("value"))
+                if sval is None:
+                    continue
+                ival = int(sval)
                 if sname == "totalgoals":
-                    goals = int(sval)
+                    goals = ival
                 elif sname == "goalassists":
-                    assists = int(sval)
+                    assists = ival
+                elif sname == "totalshots":
+                    shots = ival
+                elif sname == "shotsontarget":
+                    shots_on_target = ival
+                elif sname == "foulscommitted":
+                    fouls_committed = ival
+                elif sname == "foulssuffered":
+                    fouls_suffered = ival
+                elif sname == "owngoals":
+                    own_goals = ival
+                elif sname == "saves":
+                    saves = ival
+                elif sname == "goalsconceded":
+                    goals_conceded = ival
+                elif sname == "shotsfaced":
+                    shots_faced = ival
+                elif sname == "yellowcards" and ival > yellow:
+                    yellow = ival
+                elif sname == "redcards" and ival > red:
+                    red = ival
             for pl in entry.get("plays") or []:
                 if not isinstance(pl, dict):
                     continue
@@ -948,6 +985,22 @@ def _normalize_rosters(
                 "subbedInFor": subbed_in_for,
                 "subbedOutFor": subbed_out_for,
             }
+            if shots is not None:
+                player_row["shots"] = shots
+            if shots_on_target is not None:
+                player_row["shotsOnTarget"] = shots_on_target
+            if fouls_committed is not None:
+                player_row["foulsCommitted"] = fouls_committed
+            if fouls_suffered is not None:
+                player_row["foulsSuffered"] = fouls_suffered
+            if own_goals is not None:
+                player_row["ownGoals"] = own_goals
+            if saves is not None and (pos == "GK" or saves > 0):
+                player_row["saves"] = saves
+            if goals_conceded is not None and pos == "GK":
+                player_row["goalsConceded"] = goals_conceded
+            if shots_faced is not None and pos == "GK":
+                player_row["shotsFaced"] = shots_faced
             if is_starter:
                 starters.append(player_row)
             else:
@@ -1394,22 +1447,36 @@ def get_game_detail(
         uniform_key = f"espn:soccer:uniforms:{event_id}"
         cached_uniforms = cache_obj.get(uniform_key) if cache_obj is not None else None
         has_cached_uniforms = isinstance(cached_uniforms, dict) and bool(cached_uniforms)
-        is_upcoming_cached = _is_cached_upcoming(cache_obj, league_slug, game_id)
+        slate_game = _get_cached_slate_game(cache_obj, league_slug, game_id)
+        is_upcoming_cached = bool(slate_game and str(slate_game.get("status") or "").upper() == "UPCOMING")
+        known_home_id = str((slate_game or {}).get("homeId") or "").strip()
+        known_away_id = str((slate_game or {}).get("awayId") or "").strip()
+        can_prefetch_core_stats = (
+            not is_upcoming_cached
+            and known_home_id.isdigit()
+            and known_away_id.isdigit()
+        )
         skip_uniforms = has_cached_uniforms or is_upcoming_cached
         cached_momentum = cache_obj.get_fresh(momentum_key) if cache_obj is not None else None
         has_cached_momentum = isinstance(cached_momentum, list)
         skip_momentum = has_cached_momentum or is_upcoming_cached
+        prefetched_core_stats: Optional[dict[str, dict[str, Any]]] = None
 
-        if skip_uniforms and skip_momentum:
+        if skip_uniforms and skip_momentum and not can_prefetch_core_stats:
             raw = _fetch_summary()
             uniforms = cached_uniforms if has_cached_uniforms else {}
             raw_momentum = cached_momentum if has_cached_momentum else []
             momentum_ok = has_cached_momentum or is_upcoming_cached
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                 fut_summary = pool.submit(_fetch_summary)
                 fut_uniforms = None if skip_uniforms else pool.submit(_fetch_match_uniforms, espn_code, event_id, cache_obj)
                 fut_momentum = None if skip_momentum else pool.submit(_fetch_match_momentum_raw, espn_code, event_id, cache_obj)
+                fut_core_stats = (
+                    pool.submit(_fetch_core_match_advanced_stats, espn_code, event_id, known_home_id, known_away_id)
+                    if can_prefetch_core_stats
+                    else None
+                )
                 raw = fut_summary.result()
                 uniforms = (
                     cached_uniforms
@@ -1424,6 +1491,11 @@ def get_game_detail(
                 else:
                     raw_momentum = []
                     momentum_ok = is_upcoming_cached
+                if fut_core_stats is not None:
+                    try:
+                        prefetched_core_stats = fut_core_stats.result() if raw else None
+                    except Exception:
+                        prefetched_core_stats = None
 
         if not raw:
             return None
@@ -1474,7 +1546,13 @@ def get_game_detail(
         _enrich_lineups_from_events(lineups, events)
         stats = _normalize_boxscore_stats(raw.get("boxscore") or {}, home_id)
         if status != "UPCOMING" and ("xG" not in stats or "bigChances" not in stats):
-            core_stats = _fetch_core_match_advanced_stats(espn_code, event_id, home_id, away_id)
+            core_stats = (
+                prefetched_core_stats
+                if prefetched_core_stats is not None
+                and home_id == known_home_id
+                and away_id == known_away_id
+                else _fetch_core_match_advanced_stats(espn_code, event_id, home_id, away_id)
+            )
             for k, v in core_stats.items():
                 if k not in stats:
                     stats[k] = v
@@ -1792,10 +1870,392 @@ def get_standings(
         }
 
     if cache_obj is not None:
+        key = f"espn:soccer:standings:{slug}" if include_form else f"espn:soccer:standings:base:{slug}"
         return cache_obj.get_with_swr(
-            f"espn:soccer:standings:{slug}",
+            key,
             _compute,
             ttl=STANDINGS_TTL,
             swr_ttl=STANDINGS_SWR,
         )
     return _compute()
+
+
+_PLAYER_STAT_LABEL_OVERRIDES: dict[str, str] = {
+    "penaltyKickPct": "Penalty Kick Percentage",
+    "shootOutPct": "Penalty Shootout Percentage",
+    "partialCleenSheet": "Partial Clean Sheet",
+    "attemptsInBox": "Attempts In Box",
+    "attemptsOutBox": "Attempts Out Box",
+    "shotAssists": "Key Passes (Shot Assists)",
+}
+
+_PLAYER_STAT_CATEGORY_ORDER: dict[str, int] = {
+    "offensive": 0,
+    "defensive": 1,
+    "general": 2,
+    "goalkeeping": 3,
+}
+
+_PLAYER_STAT_CATEGORY_LABELS: dict[str, str] = {
+    "offensive": "Offensive",
+    "defensive": "Defensive",
+    "general": "General",
+    "goalkeeping": "Goalkeeping",
+}
+
+
+def parse_espn_player_id(player_id: str) -> Optional[str]:
+    """Parse 'espn-p-<athlete_id>' or '<athlete_id>' -> numeric athlete_id."""
+    raw = str(player_id or "").strip()
+    if raw.lower().startswith("espn-p-"):
+        raw = raw[len("espn-p-"):].strip()
+    return raw if raw.isdigit() else None
+
+
+def _format_player_stat_value(name: str, raw_val: Any, display_val: Any) -> str:
+    """Format an ESPN Core per-player stat cleanly (fixing ratio Pct and integer floats)."""
+    num: Optional[float] = None
+    if raw_val is not None and raw_val != "":
+        try:
+            num = float(raw_val)
+        except (TypeError, ValueError):
+            num = None
+
+    name_low = str(name or "").lower()
+    if num is not None:
+        if name_low.endswith("pct"):
+            pct = num * 100.0 if -1.0 <= num <= 1.0 else num
+            pct_rounded = round(pct, 1)
+            if pct_rounded.is_integer():
+                return f"{int(pct_rounded)}%"
+            return f"{pct_rounded:.1f}%"
+        if name_low.startswith("expected"):
+            return f"{num:.2f}"
+        if num.is_integer():
+            return str(int(num))
+        if display_val not in (None, ""):
+            return str(display_val)
+        return f"{round(num, 2):.2f}"
+
+    if display_val not in (None, ""):
+        return str(display_val)
+    return "—"
+
+
+def _normalize_player_core_stats(payload: dict[str, Any]) -> dict[str, Any]:
+    """Normalize ESPN Core player match statistics into ordered categories with all fields."""
+    splits = payload.get("splits") if isinstance(payload, dict) else None
+    raw_categories = splits.get("categories") if isinstance(splits, dict) else None
+    if not isinstance(raw_categories, list):
+        return {
+            "categories": [],
+            "summary": {},
+            "played": False,
+            "totalStats": 0,
+            "nonZeroCount": 0,
+        }
+
+    categories: list[dict[str, Any]] = []
+    flat_values: dict[str, Any] = {}
+    total_stats = 0
+    non_zero_count = 0
+
+    for cat in raw_categories:
+        if not isinstance(cat, dict):
+            continue
+        raw_cat_name = str(cat.get("name") or "").strip()
+        cat_key = raw_cat_name.lower() or "other"
+        cat_label = _PLAYER_STAT_CATEGORY_LABELS.get(
+            cat_key,
+            str(cat.get("displayName") or raw_cat_name.title() or "Other"),
+        )
+        stats_out: list[dict[str, Any]] = []
+        cat_non_zero = 0
+
+        for st in cat.get("stats") or []:
+            if not isinstance(st, dict):
+                continue
+            stat_name = str(st.get("name") or "").strip()
+            if not stat_name:
+                continue
+            raw_val = st.get("value")
+            display_raw = st.get("displayValue")
+            num_val: Optional[float] = None
+            if raw_val is not None and raw_val != "":
+                try:
+                    num_val = float(raw_val)
+                except (TypeError, ValueError):
+                    num_val = None
+            formatted = _format_player_stat_value(stat_name, raw_val, display_raw)
+            is_non_zero = num_val is not None and num_val != 0.0
+            if is_non_zero:
+                cat_non_zero += 1
+                non_zero_count += 1
+            total_stats += 1
+
+            label = _PLAYER_STAT_LABEL_OVERRIDES.get(
+                stat_name,
+                str(st.get("displayName") or stat_name),
+            )
+            stats_out.append({
+                "name": stat_name,
+                "label": label,
+                "value": num_val if num_val is not None else raw_val,
+                "displayValue": formatted,
+                "isNonZero": is_non_zero,
+            })
+            if stat_name not in flat_values:
+                flat_values[stat_name] = num_val if num_val is not None else raw_val
+
+        if stats_out:
+            categories.append({
+                "key": cat_key,
+                "label": cat_label,
+                "nonZeroCount": cat_non_zero,
+                "totalCount": len(stats_out),
+                "stats": stats_out,
+            })
+
+    categories.sort(key=lambda c: _PLAYER_STAT_CATEGORY_ORDER.get(c["key"], 99))
+
+    def _int_or_none(stat_name: str) -> Optional[int]:
+        v = flat_values.get(stat_name)
+        if isinstance(v, (int, float)):
+            return int(round(v))
+        return None
+
+    def _float_or_none(stat_name: str, decimals: int = 2) -> Optional[float]:
+        v = flat_values.get(stat_name)
+        if isinstance(v, (int, float)):
+            return round(float(v), decimals)
+        return None
+
+    appearances = _int_or_none("appearances") or 0
+    minutes = _int_or_none("minutes") or 0
+    dnp = _int_or_none("dnp") or 0
+    played = (appearances > 0 or minutes > 0) and dnp == 0
+
+    summary = {
+        "goals": _int_or_none("totalGoals"),
+        "assists": _int_or_none("goalAssists"),
+        "xG": _float_or_none("expectedGoals", 2),
+        "xA": _float_or_none("expectedAssists", 2),
+        "keyPasses": _int_or_none("shotAssists"),
+        "shots": _int_or_none("totalShots"),
+        "shotsOnTarget": _int_or_none("shotsOnTarget"),
+        "minutes": _int_or_none("minutes"),
+        "saves": _int_or_none("saves"),
+        "goalsConceded": _int_or_none("goalsConceded"),
+        "passes": _int_or_none("totalPasses"),
+        "accuratePasses": _int_or_none("accuratePasses"),
+        "passAccuracy": (
+            round(flat_values["passPct"] * 100, 1)
+            if isinstance(flat_values.get("passPct"), (int, float))
+            and -1.0 <= flat_values["passPct"] <= 1.0
+            else _float_or_none("passPct", 1)
+        ),
+        "touches": _int_or_none("touches"),
+        "yellowCards": _int_or_none("yellowCards"),
+        "redCards": _int_or_none("redCards"),
+        "cleanSheet": _int_or_none("cleanSheet"),
+        "goalsPrevented": _float_or_none("goalsPrevented", 2),
+        "appearances": appearances,
+        "dnp": dnp,
+    }
+
+    return {
+        "categories": categories,
+        "summary": summary,
+        "played": played,
+        "totalStats": total_stats,
+        "nonZeroCount": non_zero_count,
+    }
+
+
+def _find_player_team_id_in_detail(detail: Optional[dict[str, Any]], player_id: str) -> Optional[str]:
+    if not isinstance(detail, dict):
+        return None
+    athlete_id = parse_espn_player_id(player_id)
+    if not athlete_id:
+        return None
+    prefixed = f"espn-p-{athlete_id}"
+    lineups = detail.get("lineups") or {}
+    for side in ("home", "away"):
+        side_data = lineups.get(side) or {}
+        if not isinstance(side_data, dict):
+            continue
+        fallback_tid = str(detail.get(f"{side}Id") or "")
+        for group_key in ("starters", "bench"):
+            for p in side_data.get(group_key) or []:
+                if not isinstance(p, dict):
+                    continue
+                pid = str(p.get("id") or p.get("player_id") or "")
+                if pid == prefixed or parse_espn_player_id(pid) == athlete_id:
+                    tid = str(p.get("team_id") or fallback_tid).strip()
+                    if tid.isdigit():
+                        return tid
+    return None
+
+
+def get_player_match_stats(
+    game_id: str,
+    player_id: str,
+    *,
+    team_id: Optional[str] = None,
+    cache_obj=None,
+    teams_by_slug: Optional[dict[str, dict[str, Any]]] = None,
+) -> Optional[dict[str, Any]]:
+    """Fetch ALL per-player match statistics from ESPN Core API for a single match."""
+    league_slug, event_id = parse_espn_game_id(game_id)
+    athlete_id = parse_espn_player_id(player_id)
+    if not league_slug or not event_id or not athlete_id:
+        return None
+    espn_code = LEAGUE_SLUG_TO_ESPN[league_slug]
+
+    detail_status = ""
+    if cache_obj is not None:
+        cached_final = cache_obj.get(f"espn:soccer:final_game:v5:{game_id}")
+        cached_detail = cached_final or cache_obj.get(f"espn:soccer:game_detail:v5:{game_id}")
+        if isinstance(cached_detail, dict):
+            detail_status = str(cached_detail.get("status") or "").upper()
+            if not team_id:
+                team_id = _find_player_team_id_in_detail(cached_detail, athlete_id)
+
+    clean_team_id = str(team_id or "").strip()
+    if not clean_team_id.isdigit():
+        detail = get_game_detail(game_id, cache_obj=cache_obj, teams_by_slug=teams_by_slug)
+        if isinstance(detail, dict):
+            detail_status = str(detail.get("status") or "").upper()
+            clean_team_id = _find_player_team_id_in_detail(detail, athlete_id) or ""
+        if not clean_team_id.isdigit():
+            return None
+
+    is_final = detail_status in ("FINAL", "FT", "AET", "PEN", "COMPLETED", "FINISHED")
+    is_upcoming = detail_status == "UPCOMING"
+    if is_upcoming:
+        return {
+            "gameId": game_id,
+            "playerId": f"espn-p-{athlete_id}",
+            "teamId": clean_team_id,
+            "status": "UPCOMING",
+            "dataSource": "espn",
+            "categories": [],
+            "summary": {},
+            "played": False,
+            "totalStats": 0,
+            "nonZeroCount": 0,
+        }
+
+    cache_key = f"espn:soccer:player_stats:v1:{event_id}:{clean_team_id}:{athlete_id}"
+    if cache_obj is not None:
+        cached_stats = cache_obj.get_fresh(cache_key)
+        if isinstance(cached_stats, dict) and cached_stats.get("categories"):
+            return cached_stats
+
+    def _compute() -> Optional[dict[str, Any]]:
+        url = (
+            f"{ESPN_CORE_SOCCER}/{espn_code}/events/{event_id}"
+            f"/competitions/{event_id}/competitors/{clean_team_id}"
+            f"/roster/{athlete_id}/statistics/0"
+        )
+        try:
+            resp = session.get(url)
+            if resp.status_code != 200:
+                return None
+            raw = resp.json()
+        except (ProviderUnavailableError, Exception) as e:
+            print(f"[ESPN-SOCCER] Player stats fetch error for {game_id}/{athlete_id}: {e}")
+            return None
+
+        if not isinstance(raw, dict):
+            return None
+
+        normalized = _normalize_player_core_stats(raw)
+        if not normalized["categories"]:
+            return None
+
+        return {
+            "gameId": game_id,
+            "playerId": f"espn-p-{athlete_id}",
+            "teamId": clean_team_id,
+            "status": detail_status or "",
+            "dataSource": "espn",
+            **normalized,
+        }
+
+    ttl = DETAIL_FINAL_TTL if is_final else DETAIL_LIVE_TTL
+    swr_ttl = DETAIL_FINAL_SWR if is_final else DETAIL_LIVE_SWR
+
+    def _ttl_resolver(val: Any) -> tuple[int, int]:
+        if is_final and isinstance(val, dict) and val.get("categories"):
+            return DETAIL_FINAL_TTL, DETAIL_FINAL_SWR
+        return DETAIL_LIVE_TTL, DETAIL_LIVE_SWR
+
+    if cache_obj is not None:
+        return cache_obj.get_with_swr(
+            cache_key,
+            _compute,
+            ttl=ttl,
+            swr_ttl=swr_ttl,
+            ttl_resolver=_ttl_resolver,
+        )
+    return _compute()
+
+
+def get_team_players_match_stats(
+    game_id: str,
+    team_id: str,
+    player_ids: list[str],
+    *,
+    cache_obj=None,
+    teams_by_slug: Optional[dict[str, dict[str, Any]]] = None,
+) -> dict[str, Any]:
+    """Fetch full match stats for multiple players on one team concurrently (for instant modal opens)."""
+    league_slug, event_id = parse_espn_game_id(game_id)
+    clean_team_id = str(team_id or "").strip()
+    if not league_slug or not event_id or not clean_team_id.isdigit():
+        return {"gameId": game_id, "teamId": clean_team_id, "status": "", "players": {}}
+
+    clean_ids: list[str] = []
+    seen: set[str] = set()
+    for raw_pid in player_ids[:25]:
+        aid = parse_espn_player_id(raw_pid)
+        if aid and aid not in seen:
+            seen.add(aid)
+            clean_ids.append(f"espn-p-{aid}")
+
+    if not clean_ids:
+        return {"gameId": game_id, "teamId": clean_team_id, "status": "", "players": {}}
+
+    players_out: dict[str, dict[str, Any]] = {}
+    status_out = ""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, len(clean_ids))) as pool:
+        futures = {
+            pool.submit(
+                get_player_match_stats,
+                game_id,
+                pid,
+                team_id=clean_team_id,
+                cache_obj=cache_obj,
+                teams_by_slug=teams_by_slug,
+            ): pid
+            for pid in clean_ids
+        }
+        for fut in concurrent.futures.as_completed(futures):
+            pid = futures[fut]
+            try:
+                res = fut.result()
+            except Exception:
+                continue
+            if isinstance(res, dict) and res.get("categories"):
+                players_out[pid] = res
+                if not status_out and res.get("status"):
+                    status_out = str(res["status"])
+
+    return {
+        "gameId": game_id,
+        "teamId": clean_team_id,
+        "status": status_out,
+        "dataSource": "espn",
+        "players": players_out,
+    }

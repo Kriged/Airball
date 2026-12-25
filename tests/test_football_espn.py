@@ -715,3 +715,170 @@ def test_final_game_missing_momentum_does_not_freeze_recent_match():
     assert "_momentumPending" not in first
     assert local_cache.get("espn:soccer:final_game:v5:espn-epl-401879202") is None
 
+
+def test_get_player_match_stats_parses_all_categories_and_formats_values():
+    local_cache = Cache()
+    local_cache.set(
+        "espn:soccer:final_game:v5:espn-epl-401879202",
+        {
+            "id": "espn-epl-401879202",
+            "status": "FINAL",
+            "homeId": "363",
+            "awayId": "362",
+            "lineups": {
+                "home": {"starters": [], "bench": []},
+                "away": {
+                    "starters": [
+                        {"id": "espn-p-308524", "player_id": "espn-p-308524", "team_id": "362", "name": "Test Player"}
+                    ],
+                    "bench": [],
+                },
+            },
+        },
+        ttl=600,
+        swr_ttl=1200,
+    )
+    sample_core_stats = {
+        "splits": {
+            "categories": [
+                {
+                    "name": "general",
+                    "displayName": "General",
+                    "stats": [
+                        {"name": "appearances", "displayName": "Appearances", "value": 1.0, "displayValue": "1"},
+                        {"name": "minutes", "displayName": "Minutes", "value": 88.0, "displayValue": "88"},
+                        {"name": "passPct", "displayName": "Pass Percentage", "value": 0.727, "displayValue": "0.7"},
+                        {"name": "dnp", "displayName": "Did Not Play", "value": 0.0, "displayValue": "0"},
+                    ],
+                },
+                {
+                    "name": "offensive",
+                    "displayName": "Offensive",
+                    "stats": [
+                        {"name": "totalGoals", "displayName": "Total Goals", "value": 1.0, "displayValue": "1"},
+                        {"name": "goalAssists", "displayName": "Assists", "value": 0.0, "displayValue": "0"},
+                        {"name": "expectedGoals", "displayName": "Expected Goals", "value": 0.119, "displayValue": "0.12"},
+                        {"name": "shotAssists", "displayName": "Shot Assists", "value": 3.0, "displayValue": "3"},
+                        {"name": "penaltyKickPct", "displayName": "Penatly Kick Percentage", "value": 0.0, "displayValue": "0.0"},
+                    ],
+                },
+                {
+                    "name": "defensive",
+                    "displayName": "Defensive",
+                    "stats": [
+                        {"name": "effectiveTackles", "displayName": "Tackles Won", "value": 2.0, "displayValue": "2"},
+                    ],
+                },
+            ]
+        }
+    }
+
+    with patch.object(espn_soccer.session, "get", return_value=_mock_resp(sample_core_stats)) as mock_get:
+        res = espn_soccer.get_player_match_stats("espn-epl-401879202", "espn-p-308524", cache_obj=local_cache)
+        res_cached = espn_soccer.get_player_match_stats("espn-epl-401879202", "espn-p-308524", cache_obj=local_cache)
+
+    assert mock_get.call_count == 1
+    assert "/competitors/362/roster/308524/statistics/0" in mock_get.call_args[0][0]
+    assert res == res_cached
+    assert res["played"] is True
+    assert res["totalStats"] == 10
+    assert res["nonZeroCount"] == 7
+    assert [c["key"] for c in res["categories"]] == ["offensive", "defensive", "general"]
+    assert res["summary"]["goals"] == 1
+    assert res["summary"]["xG"] == 0.12
+    assert res["summary"]["keyPasses"] == 3
+    assert res["summary"]["passAccuracy"] == 72.7
+    gen_map = {s["name"]: s for s in next(c for c in res["categories"] if c["key"] == "general")["stats"]}
+    assert gen_map["passPct"]["displayValue"] == "72.7%"
+    off_map = {s["name"]: s for s in next(c for c in res["categories"] if c["key"] == "offensive")["stats"]}
+    assert off_map["penaltyKickPct"]["label"] == "Penalty Kick Percentage"
+    assert off_map["shotAssists"]["label"] == "Key Passes (Shot Assists)"
+
+
+def test_player_match_stats_route_validation_and_final_header(client):
+    payload = {
+        "gameId": "espn-epl-401879202",
+        "playerId": "espn-p-308524",
+        "teamId": "362",
+        "status": "FINAL",
+        "dataSource": "espn",
+        "played": True,
+        "totalStats": 1,
+        "nonZeroCount": 1,
+        "summary": {"goals": 1, "minutes": 90},
+        "categories": [
+            {
+                "key": "offensive",
+                "label": "Offensive",
+                "nonZeroCount": 1,
+                "totalCount": 1,
+                "stats": [{"name": "totalGoals", "label": "Total Goals", "displayValue": "1", "value": 1.0, "isNonZero": True}],
+            }
+        ],
+    }
+
+    bad_team = client.get("/api/football/games/espn-epl-401879202/players/espn-p-308524/stats?team_id=abc")
+    assert bad_team.status_code == 400
+
+    bad_pid = client.get("/api/football/games/espn-epl-401879202/players/not-an-id/stats")
+    assert bad_pid.status_code == 400
+
+    with patch.object(espn_soccer, "get_player_match_stats", return_value=payload):
+        res = client.get("/api/football/games/espn-epl-401879202/players/espn-p-308524/stats?team_id=362")
+    assert res.status_code == 200
+    assert res.get_json()["summary"]["goals"] == 1
+    assert "s-maxage=86400" in res.headers.get("Cache-Control", "")
+
+
+def test_batch_players_match_stats_route(client):
+    def _fake_one(gid, pid, *, team_id=None, cache_obj=None, teams_by_slug=None):
+        return {
+            "gameId": gid,
+            "playerId": pid,
+            "teamId": team_id,
+            "status": "FINAL",
+            "played": True,
+            "totalStats": 1,
+            "nonZeroCount": 1,
+            "summary": {"goals": 0, "minutes": 90},
+            "categories": [{"key": "general", "label": "General", "nonZeroCount": 1, "totalCount": 1, "stats": []}],
+        }
+
+    bad = client.get("/api/football/games/espn-epl-401879202/players/stats?team_id=abc&ids=espn-p-1")
+    assert bad.status_code == 400
+
+    missing_ids = client.get("/api/football/games/espn-epl-401879202/players/stats?team_id=362")
+    assert missing_ids.status_code == 400
+
+    with patch.object(espn_soccer, "get_player_match_stats", side_effect=_fake_one):
+        res = client.get("/api/football/games/espn-epl-401879202/players/stats?team_id=362&ids=espn-p-1,espn-p-2")
+    assert res.status_code == 200
+    body = res.get_json()
+    assert set(body["players"].keys()) == {"espn-p-1", "espn-p-2"}
+    assert "s-maxage=86400" in res.headers.get("Cache-Control", "")
+
+
+def test_football_home_skips_form_and_mock_top_performers(client):
+    from backend.core.cache import cache as app_cache
+
+    with app_cache.lock:
+        app_cache.store.pop("football:espn:home:epl", None)
+        app_cache.store.pop("football:espn:home:lkg:epl", None)
+
+    game = espn_soccer._format_scoreboard_event(SAMPLE_SCOREBOARD["events"][0], "epl")
+    standings = {
+        "league": {"slug": "epl", "name": "Premier League", "season": "2026-27"},
+        "zones": [],
+        "standings": [{"rank": 1, "teamSlug": "arsenal", "team": "Arsenal", "pts": 37, "mp": 16, "gd": 14}],
+        "season": "2026-27",
+        "dataSource": "espn",
+    }
+    with patch.object(espn_soccer, "is_live_api_enabled", return_value=True), \
+         patch.object(espn_soccer, "get_league_scoreboard", return_value=[game]), \
+         patch.object(espn_soccer, "get_standings", return_value=standings) as mock_standings:
+        res = client.get("/api/football/home?league=epl")
+    assert res.status_code == 200
+    assert mock_standings.call_args.kwargs.get("include_form") is False
+    assert res.get_json()["topPerformers"] == []
+
+

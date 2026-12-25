@@ -1,6 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { RatingBadge, mergeRosterRatings } from '../../features/ratings';
 import { shortenPlayerName, getPlayerInitials } from '../../utils/playerName';
+import {
+  cachedFetch,
+  seedCachedFetch,
+  prefetchCachedFetch,
+  isCachedFresh,
+  isFinalStatus,
+  LIVE_TTL_MS,
+  FINAL_TTL_MS,
+  UPCOMING_TTL_MS,
+} from '../../utils/cache';
 import { layoutLineupOnPitch } from './footballFormation';
 import {
   resolveMatchKitColors,
@@ -270,7 +280,18 @@ function SubArrowDownIcon() {
   );
 }
 
-function PitchPlayerNode({ node, teamName, teamColor, teamAltColor, lastDelta, onSelectPlayer }) {
+function buildPlayerStatsUrl(gameId, player) {
+  if (!gameId || !String(gameId).toLowerCase().startsWith('espn-')) return null;
+  const pid = player?.id ?? player?.player_id ?? player?.playerId;
+  if (!pid) return null;
+  const p = String(pid).trim();
+  if (!p.toLowerCase().startsWith('espn-p-') && !/^\d+$/.test(p)) return null;
+  const base = `/api/football/games/${encodeURIComponent(String(gameId).trim())}/players/${encodeURIComponent(p)}/stats`;
+  const tid = String(player?.team_id ?? player?.teamId ?? '').trim();
+  return /^\d+$/.test(tid) ? `${base}?team_id=${encodeURIComponent(tid)}` : base;
+}
+
+function PitchPlayerNode({ node, teamName, teamColor, teamAltColor, lastDelta, onSelectPlayer, onPrefetchPlayer }) {
   const { player, x, y, posLabel } = node;
   const pid = player.id ?? player.player_id ?? player.playerId;
   const fullName = player.name || player.playerName || 'Player';
@@ -305,6 +326,8 @@ function PitchPlayerNode({ node, teamName, teamColor, teamAltColor, lastDelta, o
       title={titleText}
       aria-label={titleText}
       onClick={() => onSelectPlayer?.(player, teamName)}
+      onMouseEnter={() => onPrefetchPlayer?.(player)}
+      onFocus={() => onPrefetchPlayer?.(player)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -379,7 +402,7 @@ function PitchPlayerNode({ node, teamName, teamColor, teamAltColor, lastDelta, o
   );
 }
 
-function BenchPlayerRow({ player, teamName, lastDelta, onSelectPlayer, isUpcoming }) {
+function BenchPlayerRow({ player, teamName, lastDelta, onSelectPlayer, onPrefetchPlayer, isUpcoming }) {
   const posRaw = player.detailedPosition || player.detailedPos || player.pos || player.position || 'SUB';
   const posBadge = normalizePosLabel(posRaw);
   const posCls = getPosClass(posRaw);
@@ -402,6 +425,8 @@ function BenchPlayerRow({ player, teamName, lastDelta, onSelectPlayer, isUpcomin
       tabIndex={0}
       className={`fb-lineup-row ${isSubbedIn ? 'is-subbed-in' : ''}`}
       onClick={() => onSelectPlayer?.(player, teamName)}
+      onMouseEnter={() => onPrefetchPlayer?.(player)}
+      onFocus={() => onPrefetchPlayer?.(player)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -503,6 +528,74 @@ function FootballLineups({
   const hasAny = starting.length > 0 || bench.length > 0;
   const isUpcoming = isUpcomingGameStatus(game?.status);
   const isAnnouncedOnly = hasAny && isUpcoming;
+  const gameId = game?.id || '';
+  const isFinal = isFinalStatus(game?.status);
+  const isLive = !isUpcoming && !isFinal;
+  const statsTtlMs = isFinal ? FINAL_TTL_MS : (isLive ? LIVE_TTL_MS : UPCOMING_TTL_MS);
+  const warmedBatchesRef = useRef(new Set());
+
+  const handlePrefetchPlayer = useCallback((player) => {
+    if (isUpcoming || !gameId || !player) return;
+    const url = buildPlayerStatsUrl(gameId, player);
+    if (!url) return;
+    prefetchCachedFetch(url, { ttlMs: statsTtlMs });
+  }, [isUpcoming, gameId, statsTtlMs]);
+
+  // Prewarm active team's Starting XI + subbed-in players in one parallel backend call
+  // so clicking any player opens their full 146-stat modal instantaneously.
+  useEffect(() => {
+    if (isUpcoming || !gameId || !String(gameId).toLowerCase().startsWith('espn-')) return undefined;
+    const teamId = String(
+      starting[0]?.team_id
+      ?? starting[0]?.teamId
+      ?? (activeSide === 'home' ? game?.homeId : game?.awayId)
+      ?? '',
+    ).trim();
+    if (!/^\d+$/.test(teamId)) return undefined;
+
+    const batchKey = `${gameId}:${teamId}`;
+    if (warmedBatchesRef.current.has(batchKey)) return undefined;
+
+    const targets = [...starting, ...bench.filter((p) => p?._sub?.subbedIn)];
+    const missingIds = [];
+    for (const p of targets) {
+      const url = buildPlayerStatsUrl(gameId, p);
+      if (!url || isCachedFresh(url, statsTtlMs)) continue;
+      const pid = String(p.id ?? p.player_id ?? p.playerId ?? '').trim();
+      if (pid && !missingIds.includes(pid)) missingIds.push(pid);
+    }
+    if (missingIds.length === 0) {
+      warmedBatchesRef.current.add(batchKey);
+      return undefined;
+    }
+
+    warmedBatchesRef.current.add(batchKey);
+    const controller = new AbortController();
+    let cancelled = false;
+    const batchUrl = `/api/football/games/${encodeURIComponent(gameId)}/players/stats?team_id=${encodeURIComponent(teamId)}&ids=${encodeURIComponent(missingIds.join(','))}`;
+
+    cachedFetch(batchUrl, {
+      ttlMs: statsTtlMs,
+      persist: false,
+      signal: controller.signal,
+    })
+      .then((batch) => {
+        if (cancelled || !batch || typeof batch.players !== 'object') return;
+        for (const [pid, payload] of Object.entries(batch.players)) {
+          if (!payload || !Array.isArray(payload.categories)) continue;
+          const singleUrl = `/api/football/games/${encodeURIComponent(gameId)}/players/${encodeURIComponent(pid)}/stats?team_id=${encodeURIComponent(teamId)}`;
+          seedCachedFetch(singleUrl, payload, { persist: false });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) warmedBatchesRef.current.delete(batchKey);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isUpcoming, gameId, activeSide, game?.homeId, game?.awayId, starting, bench, statsTtlMs]);
 
   const pitchLayout = layoutLineupOnPitch(starting, sideData.formation);
   const displayFormation = sideData.formation || pitchLayout.formation;
@@ -615,6 +708,7 @@ function FootballLineups({
                       teamAltColor={activeTeamAltColor}
                       lastDelta={pid != null ? lastDeltas?.[pid] : undefined}
                       onSelectPlayer={onSelectPlayer}
+                      onPrefetchPlayer={handlePrefetchPlayer}
                     />
                   );
                 })}
@@ -643,6 +737,7 @@ function FootballLineups({
                       teamName={activeTeamName}
                       lastDelta={pid != null ? lastDeltas?.[pid] : undefined}
                       onSelectPlayer={onSelectPlayer}
+                      onPrefetchPlayer={handlePrefetchPlayer}
                       isUpcoming={isUpcoming}
                     />
                   );

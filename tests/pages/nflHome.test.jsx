@@ -215,7 +215,7 @@ function buildLiveGameDetail(id = 'nfl-live-1') {
 }
 
 describe('NFLHome Match Center', () => {
-  it('renders Recent/Upcoming switcher and filter pills, and loads /api/nfl/games/matchcenter', async () => {
+  it('renders Recent/Upcoming switcher and live-sorted carousel, and loads /api/nfl/games/matchcenter', async () => {
     vi.useFakeTimers();
     const { liveGame, finalGame, upcomingGame1 } = buildSampleGames();
 
@@ -254,19 +254,18 @@ describe('NFLHome Match Center', () => {
     const upcomingBtn = document.getElementById('nfl-block-upcoming');
     expect(recentBtn).not.toBeNull();
     expect(upcomingBtn).not.toBeNull();
-    expect(recentBtn.classList.contains('active')).toBe(true);
-    expect(within(recentBtn).getByText('Recent Matches')).toBeDefined();
-    expect(within(recentBtn).getByText('(2)')).toBeDefined();
-    expect(within(upcomingBtn).getByText('Upcoming Matches')).toBeDefined();
-    expect(within(upcomingBtn).getByText('(1)')).toBeDefined();
+    expect(recentBtn.classList.contains('is-active')).toBe(true);
+    expect(recentBtn.getAttribute('aria-selected')).toBe('true');
+    expect(within(recentBtn).getByText('Recent Results')).toBeDefined();
+    const recentCount = recentBtn.querySelector('.unified-tab-count');
+    expect(recentCount.textContent).toBe('2');
+    expect(recentCount.classList.contains('is-live')).toBe(true);
+    expect(within(upcomingBtn).getByText('Upcoming Games')).toBeDefined();
+    expect(upcomingBtn.querySelector('.unified-tab-count').textContent).toBe('1');
 
-    const filterGroup = screen.getByRole('group', { name: 'Match filters' });
-    expect(within(filterGroup).getByRole('button', { name: 'All (2)' })).toBeDefined();
-    expect(within(filterGroup).getByRole('button', { name: 'Live (1)' })).toBeDefined();
-    expect(within(filterGroup).getByRole('button', { name: 'AFC' })).toBeDefined();
-    expect(within(filterGroup).getByRole('button', { name: 'NFC' })).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Match filters' })).toBeNull();
 
-    const carousel = container.querySelector('.scoreboard-list');
+    const carousel = container.querySelector('.unified-scoreboard-list');
     expect(within(carousel).getByText('Kansas City Chiefs')).toBeDefined();
     expect(within(carousel).getByText('Philadelphia Eagles')).toBeDefined();
     expect(within(carousel).queryByText('Baltimore Ravens')).toBeNull();
@@ -399,10 +398,10 @@ describe('NFLHome Match Center', () => {
     fireEvent.click(document.getElementById('nfl-block-upcoming'));
     await flushTimersAndEffects();
 
-    expect(screen.getByText('NFL Schedule • Upcoming Matches')).toBeDefined();
+    expect(screen.getByText('NFL Match Center • Upcoming Games')).toBeDefined();
 
     // Carousel updated to upcoming games; first upcoming game selected
-    const carousel = container.querySelector('.scoreboard-list');
+    const carousel = container.querySelector('.unified-scoreboard-list');
     expect(within(carousel).queryByText('Kansas City Chiefs')).toBeNull();
     expect(within(carousel).getByText('Baltimore Ravens')).toBeDefined();
     expect(within(carousel).getByText('Detroit Lions')).toBeDefined();
@@ -616,7 +615,7 @@ describe('NFLHome Match Center', () => {
     expect(within(timeline).queryByText('Three-and-out forced by Chiefs defense')).toBeNull();
   });
 
-  it('filters carousel by AFC, NFC, and Live pills and updates active game when current selection is filtered out', async () => {
+  it('sorts live games first in the unified carousel and defaults selection to the first live game', async () => {
     vi.useFakeTimers();
 
     const nfcLive = {
@@ -660,7 +659,7 @@ describe('NFLHome Match Center', () => {
 
     globalThis.fetch = vi.fn((url) => {
       if (url.includes('/api/nfl/games/matchcenter')) {
-        return jsonResponse({ recent: [nfcLive, afcFinal, interFinal], upcoming: [] });
+        return jsonResponse({ recent: [afcFinal, interFinal, nfcLive], upcoming: [] });
       }
       if (url.includes('/api/nfl/games/g-')) {
         const id = url.split('/api/nfl/games/')[1].split('?')[0];
@@ -676,38 +675,23 @@ describe('NFLHome Match Center', () => {
     const { container } = renderNFLHome();
     await flushTimersAndEffects();
 
-    // Initially g-nfc-live is selected
+    expect(screen.queryByRole('group', { name: 'Match filters' })).toBeNull();
+
+    const carousel = container.querySelector('.unified-scoreboard-list');
+    const cardIds = Array.from(carousel.querySelectorAll('.unified-match-card')).map((el) => el.id);
+    expect(cardIds).toEqual(['match-card-g-nfc-live', 'match-card-g-afc-final', 'match-card-g-inter-final']);
+
+    // Live game is sorted first and selected by default
     expect(document.getElementById('match-card-g-nfc-live').getAttribute('aria-pressed')).toBe('true');
+    expect(within(container.querySelector('.nfl-scorebug-hero')).getByRole('heading', { name: 'San Francisco 49ers' })).toBeDefined();
 
-    const filterGroup = screen.getByRole('group', { name: 'Match filters' });
-    const carousel = container.querySelector('.scoreboard-list');
-
-    // Click AFC: g-nfc-live is filtered out -> active game switches to g-afc-final
-    fireEvent.click(within(filterGroup).getByRole('button', { name: 'AFC' }));
+    // Selecting another card switches the active game inline
+    fireEvent.click(document.getElementById('match-card-g-afc-final'));
     await flushTimersAndEffects();
 
-    expect(document.getElementById('match-card-g-nfc-live')).toBeNull();
     expect(document.getElementById('match-card-g-afc-final').getAttribute('aria-pressed')).toBe('true');
-    expect(within(carousel).getByText('Miami Dolphins')).toBeDefined();
-    expect(within(carousel).getByText('Pittsburgh Steelers')).toBeDefined();
+    expect(document.getElementById('match-card-g-nfc-live').getAttribute('aria-pressed')).toBe('false');
     expect(within(container.querySelector('.nfl-scorebug-hero')).getByRole('heading', { name: 'Miami Dolphins' })).toBeDefined();
-
-    // Click NFC: g-afc-final is filtered out -> active game switches to g-nfc-live
-    fireEvent.click(within(filterGroup).getByRole('button', { name: 'NFC' }));
-    await flushTimersAndEffects();
-
-    expect(document.getElementById('match-card-g-afc-final')).toBeNull();
-    expect(document.getElementById('match-card-g-nfc-live').getAttribute('aria-pressed')).toBe('true');
-    expect(within(carousel).getByText('San Francisco 49ers')).toBeDefined();
-    expect(within(carousel).getByText('Pittsburgh Steelers')).toBeDefined();
-
-    // Click Live (1): only g-nfc-live remains in carousel
-    fireEvent.click(within(filterGroup).getByRole('button', { name: 'Live (1)' }));
-    await flushTimersAndEffects();
-
-    expect(document.getElementById('match-card-g-nfc-live')).not.toBeNull();
-    expect(document.getElementById('match-card-g-inter-final')).toBeNull();
-    expect(document.getElementById('match-card-g-afc-final')).toBeNull();
   });
 
   it('falls back to /api/nfl/games/today when /api/nfl/games/matchcenter fails', async () => {
@@ -739,8 +723,11 @@ describe('NFLHome Match Center', () => {
     expect(fetchUrls.some((u) => u.includes('/api/nfl/games/today'))).toBe(true);
 
     // Fallback data normalized into Recent (1) and Upcoming (1)
-    expect(within(document.getElementById('nfl-block-recent')).getByText('(1)')).toBeDefined();
-    expect(within(document.getElementById('nfl-block-upcoming')).getByText('(1)')).toBeDefined();
+    const recentCount = document.getElementById('nfl-block-recent').querySelector('.unified-tab-count');
+    const upcomingCount = document.getElementById('nfl-block-upcoming').querySelector('.unified-tab-count');
+    expect(recentCount.textContent).toBe('1');
+    expect(recentCount.classList.contains('is-live')).toBe(true);
+    expect(upcomingCount.textContent).toBe('1');
 
     const hero = container.querySelector('.nfl-scorebug-hero');
     expect(within(hero).getByRole('heading', { name: 'Kansas City Chiefs' })).toBeDefined();
@@ -859,11 +846,15 @@ describe('NFLHome Match Center', () => {
     });
     expect(container.querySelector('.nfl-scorebug-numbers-row.animate-score-flash')).toBeNull();
 
-    // Switching to Upcoming switches Top Performers to Season Leaders
+    // Switching to Upcoming clears Top Performers to its empty state
     fireEvent.click(document.getElementById('nfl-block-upcoming'));
     await flushTimersAndEffects();
-    expect(within(sidebar).getByText('SEASON LEADERS')).toBeDefined();
-    expect(within(sidebar).getByText('Joe Burrow')).toBeDefined();
+    expect(within(sidebar).queryByText('SEASON LEADERS')).toBeNull();
+    expect(within(sidebar).queryByText('GAME LEADERS')).toBeNull();
+    expect(within(sidebar).queryByText('Joe Burrow')).toBeNull();
+    expect(
+      within(sidebar).getByText('Top performers will appear once game or season statistics load.')
+    ).toBeDefined();
   });
 
   it('forces refresh when cached FINAL game detail in localStorage is missing boxScore and renders players', async () => {
@@ -1078,7 +1069,7 @@ describe('NFLHome Match Center', () => {
     await flushTimersAndEffects();
 
     // /api/nfl/teams/logos is still pending, yet instant combiner logos are rendered immediately
-    const cardLogos = Array.from(container.querySelectorAll('.match-card-logo'));
+    const cardLogos = Array.from(container.querySelectorAll('.unified-match-card-logo'));
     expect(cardLogos.length).toBeGreaterThanOrEqual(4);
 
     for (const img of cardLogos) {

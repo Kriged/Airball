@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cachedFetch, cachedResponseFetch } from '../../src/utils/cache';
+import { cachedFetch, cachedResponseFetch, clearCache } from '../../src/utils/cache';
 
 afterEach(() => {
+  clearCache();
   localStorage.clear();
   vi.restoreAllMocks();
 });

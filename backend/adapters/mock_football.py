@@ -990,6 +990,7 @@ def register_routes(app, cache):
                             cache_obj=cache,
                             league_meta=league_meta,
                             teams_by_slug=TEAMS_BY_SLUG,
+                            include_form=False,
                         )
                     except Exception as e:
                         print(f"[FOOTBALL] ESPN standings error for {league_slug}: {e}")
@@ -1055,7 +1056,7 @@ def register_routes(app, cache):
 
             table_entry = live_standings or STANDINGS.get(league_slug) or {}
             mini_standings = (table_entry.get('standings') or [])[:6]
-            top_performers = _compute_top_performers(league_slug, raw_league_games, cache=cache, limit=6)
+            top_performers = [] if real_league_games else _compute_top_performers(league_slug, raw_league_games, cache=cache, limit=6)
 
             payload = {
                 'league': (live_standings or {}).get('league') or league_meta,
@@ -1361,6 +1362,73 @@ def register_routes(app, cache):
         if _is_final_game(game):
             resp.headers['X-Airball-Cache-Profile'] = 'final'
         return resp
+
+    @app.route('/api/football/games/<game_id>/players/stats')
+    def football_players_batch_match_stats(game_id):
+        _ensure_data_loaded()
+        gid = str(game_id or '').strip()
+        if not gid or not SAFE_SLUG_REGEX.match(gid):
+            return jsonify({'error': 'Invalid game ID'}), 400
+
+        team_id_param = (request.args.get('team_id') or '').strip()
+        if not team_id_param or not team_id_param.isdigit():
+            return jsonify({'error': 'Valid numeric team_id is required'}), 400
+
+        ids_param = (request.args.get('ids') or '').strip()
+        if not ids_param:
+            return jsonify({'error': 'ids query parameter is required'}), 400
+        player_ids = [part.strip() for part in ids_param.split(',') if part.strip()]
+        if not player_ids or len(player_ids) > 25 or any(not SAFE_SLUG_REGEX.match(p) for p in player_ids):
+            return jsonify({'error': 'Invalid ids parameter'}), 400
+
+        if not espn_soccer.is_espn_game_id(gid):
+            return jsonify({'error': 'Detailed match stats unavailable for this data source', 'gameId': gid}), 404
+
+        batch = espn_soccer.get_team_players_match_stats(
+            gid,
+            team_id_param,
+            player_ids,
+            cache_obj=cache,
+            teams_by_slug=TEAMS_BY_SLUG,
+        )
+        resp = jsonify(batch)
+        if str(batch.get('status') or '').upper() in _FINAL_SNAPSHOT_TOKENS:
+            resp.headers['X-Airball-Cache-Profile'] = 'final'
+        return resp
+
+    @app.route('/api/football/games/<game_id>/players/<player_id>/stats')
+    def football_player_match_stats(game_id, player_id):
+        _ensure_data_loaded()
+        gid = str(game_id or '').strip()
+        pid = str(player_id or '').strip()
+        if not gid or not SAFE_SLUG_REGEX.match(gid):
+            return jsonify({'error': 'Invalid game ID'}), 400
+        if not pid or not SAFE_SLUG_REGEX.match(pid):
+            return jsonify({'error': 'Invalid player ID'}), 400
+
+        team_id_param = (request.args.get('team_id') or '').strip()
+        if team_id_param and not team_id_param.isdigit():
+            return jsonify({'error': 'Invalid team_id'}), 400
+
+        if espn_soccer.is_espn_game_id(gid):
+            if not espn_soccer.parse_espn_player_id(pid):
+                return jsonify({'error': 'Invalid ESPN player ID'}), 400
+            stats_payload = espn_soccer.get_player_match_stats(
+                gid,
+                pid,
+                team_id=team_id_param or None,
+                cache_obj=cache,
+                teams_by_slug=TEAMS_BY_SLUG,
+            )
+            if stats_payload is None:
+                return jsonify({'error': 'Player match stats not found', 'gameId': gid, 'playerId': pid}), 404
+            resp = jsonify(stats_payload)
+            status_upper = str(stats_payload.get('status') or '').upper()
+            if status_upper in _FINAL_SNAPSHOT_TOKENS:
+                resp.headers['X-Airball-Cache-Profile'] = 'final'
+            return resp
+
+        return jsonify({'error': 'Detailed match stats unavailable for this data source', 'gameId': gid, 'playerId': pid}), 404
 
     @app.route('/api/football/standings/<league_slug>')
     def football_standings(league_slug):

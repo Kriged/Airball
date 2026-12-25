@@ -114,10 +114,14 @@ function writePersistentCache(url, data) {
 }
 
 /**
- * Seed the memory + localStorage API cache directly (e.g., from a parent list payload).
+ * Seed the memory (and optionally localStorage) API cache directly (e.g., from a parent list or batch payload).
  */
-export function seedCachedFetch(url, data) {
+export function seedCachedFetch(url, data, { persist = true } = {}) {
   if (!url || data === undefined) return;
+  if (!persist) {
+    apiMemoryCache.set(url, { timestamp: Date.now(), data });
+    return;
+  }
   writePersistentCache(url, data);
 }
 
@@ -186,6 +190,7 @@ export async function cachedFetch(url, options = {}) {
     validate,
     ttlMs = MEMORY_TTL_MS,
     swr = false,
+    persist = true,
     onRevalidate,
     ...fetchOptions
   } = options;
@@ -227,7 +232,11 @@ export async function cachedFetch(url, options = {}) {
           return cached.data;
         }
         if (!validate || validate(data)) {
-          writePersistentCache(url, data);
+          if (persist) {
+            writePersistentCache(url, data);
+          } else {
+            apiMemoryCache.set(url, { timestamp: Date.now(), data });
+          }
         }
         return data;
       })

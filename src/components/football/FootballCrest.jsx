@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { optimizeLogoUrl } from '../../utils/useTeamLogos';
 
 /**
  * Clean football club crest badge showing a 3-letter abbreviation with
@@ -27,7 +28,8 @@ function FootballCrest({
       }
     : undefined;
 
-  const showLogo = Boolean(logo) && !imgFailed;
+  const optimizedLogo = logo ? optimizeLogoUrl(logo, safeSize === 'lg' ? 128 : 96) : '';
+  const showLogo = Boolean(optimizedLogo) && !imgFailed;
 
   return (
     <span
@@ -38,7 +40,7 @@ function FootballCrest({
     >
       {showLogo ? (
         <img
-          src={logo}
+          src={optimizedLogo}
           alt={name || normalizedAbbr}
           className="fb-crest-img"
           loading="lazy"
